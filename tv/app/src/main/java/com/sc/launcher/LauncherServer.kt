@@ -1,0 +1,586 @@
+package com.sc.launcher
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.os.Handler
+import android.os.Looper
+import android.util.Base64
+import android.util.Log
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.BufferedReader
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.io.FileOutputStream
+import java.io.InputStreamReader
+import java.net.DatagramPacket
+import java.net.DatagramSocket
+import java.net.InetAddress
+import java.net.ServerSocket
+import java.net.Socket
+import java.security.SecureRandom
+
+/**
+ * Embedded LAN server for the phone companion — EXACT protocol contract
+ * shared with the phone app (see README.md at the repo root).
+ *
+ * - Raw ServerSocket, minimal HTTP/1.1 parsing, no external dependencies.
+ * - TCP port 4567 (JSON bodies), UDP discovery broadcast on port 4568
+ *   every 2 s: {"type":"sc-launcher","name":"SC Launcher","port":4567}.
+ * - After pairing, clients must send header X-SC-Token with the stored
+ *   token (except /api/pair and /api/ping).
+ *
+ * All state changes post to the main thread and notify [listener] so the
+ * visible UI refreshes live.
+ */
+class LauncherServer(
+    private val context: Context,
+    private val prefs: Prefs,
+    private val repo: AppRepository
+) {
+    interface Listener {
+        /** Any setting that changes what the home screen shows. */
+        fun onDataChanged()
+    }
+
+    var listener: Listener? = null
+    private val main = Handler(Looper.getMainLooper())
+    private var running = false
+    private var httpThread: Thread? = null
+    private var udpThread: Thread? = null
+
+    fun start() {
+        if (running) return
+        running = true
+        httpThread = Thread({ serveHttp() }, "sc-http").apply { isDaemon = true; start() }
+        udpThread = Thread({ serveUdp() }, "sc-udp").apply { isDaemon = true; start() }
+    }
+
+    fun stop() {
+        running = false
+        try { httpThread?.interrupt() } catch (e: Exception) { }
+        try { udpThread?.interrupt() } catch (e: Exception) { }
+    }
+
+    // ---------------- HTTP ----------------
+
+    private fun serveHttp() {
+        try {
+            ServerSocket(PORT).use { server ->
+                server.soTimeout = 1000
+                while (running) {
+                    try {
+                        val socket = server.accept()
+                        Thread({ handle(socket) }, "sc-http-conn").apply { isDaemon = true }.start()
+                    } catch (e: java.net.SocketTimeoutException) {
+                        // loop again so stop() is honoured
+                    }
+                }
+            }
+        } catch (e: Exception) {
+            Log.e(TAG, "HTTP server failed", e)
+        }
+    }
+
+    private fun handle(socket: Socket) {
+        try {
+            socket.use { s ->
+                val reader = BufferedReader(InputStreamReader(s.getInputStream(), Charsets.UTF_8))
+                val requestLine = reader.readLine() ?: return
+                val parts = requestLine.split(" ")
+                if (parts.size < 2) return
+                val method = parts[0]
+                val path = parts[1].substringBefore("?")
+                val headers = mutableMapOf<String, String>()
+                var line: String?
+                var contentLength = 0
+                while (reader.readLine().also { line = it } != null && line!!.isNotEmpty()) {
+                    val idx = line!!.indexOf(':')
+                    if (idx > 0) {
+                        val name = line!!.substring(0, idx).trim().lowercase()
+                        val value = line!!.substring(idx + 1).trim()
+                        headers[name] = value
+                        if (name == "content-length") contentLength = value.toIntOrNull() ?: 0
+                    }
+                }
+                val bodyChars = CharArray(contentLength)
+                var read = 0
+                while (read < contentLength) {
+                    val n = reader.read(bodyChars, read, contentLength - read)
+                    if (n < 0) break
+                    read += n
+                }
+                val body = String(bodyChars, 0, read)
+                val (status, json) = route(method, path, headers, body)
+                val payload = json.toString().toByteArray(Charsets.UTF_8)
+                val out = s.getOutputStream()
+                val head = "HTTP/1.1 $status\r\nContent-Type: application/json\r\n" +
+                    "Content-Length: ${payload.size}\r\nConnection: close\r\n\r\n"
+                out.write(head.toByteArray(Charsets.UTF_8))
+                out.write(payload)
+                out.flush()
+            }
+        } catch (e: Exception) {
+            Log.e(TAG, "connection failed", e)
+        }
+    }
+
+    private fun route(
+        method: String, path: String,
+        headers: Map<String, String>, body: String
+    ): Pair<String, Any> {
+        val needsAuth = path != "/api/pair" && path != "/api/ping"
+        if (needsAuth) {
+            val token = prefs.phoneToken
+            val supplied = headers["x-sc-token"]
+            if (token == null || supplied == null || supplied != token) {
+                return "401 Unauthorized" to JSONObject().put("ok", false).put("error", "unauthorized")
+            }
+        }
+        return try {
+            when {
+                method == "GET" && path == "/api/ping" ->
+                    "200 OK" to JSONObject()
+                        .put("ok", true).put("name", "SC Launcher").put("version", "1.0.0")
+
+                method == "GET" && path == "/api/themes" -> "200 OK" to Themes.toJsonArray()
+                method == "POST" && path == "/api/themes/apply" -> {
+                    val ok = Themes.apply(prefs, JSONObject(body).optString("themeId", ""))
+                    notifyChanged()
+                    "200 OK" to JSONObject().put("ok", ok)
+                }
+
+                method == "GET" && path == "/api/backup" -> "200 OK" to BackupManager.exportJson(prefs)
+                method == "POST" && path == "/api/backup/restore" -> {
+                    val ok = BackupManager.importJson(prefs, JSONObject(body))
+                    notifyChanged()
+                    "200 OK" to JSONObject().put("ok", ok)
+                }
+
+                method == "GET" && path == "/api/device-info" -> "200 OK" to deviceInfoJson()
+
+                method == "POST" && path == "/api/pair" -> pair(body)
+
+                method == "POST" && path == "/api/key" -> {
+                    val key = JSONObject(body).optString("key", "")
+                    handleKey(key)
+                    "200 OK" to JSONObject().put("ok", true)
+                }
+
+                method == "GET" && path == "/api/apps" -> "200 OK" to appsJson()
+
+                method == "POST" && path == "/api/launch" -> launchApp(body)
+
+                method == "POST" && path == "/api/apps/lock" -> {
+                    val j = JSONObject(body)
+                    prefs.setLocked(j.optString("package", ""), j.optBoolean("locked", false))
+                    notifyChanged()
+                    "200 OK" to JSONObject().put("ok", true)
+                }
+
+                method == "POST" && path == "/api/apps/order" -> {
+                    val arr = JSONObject(body).optJSONArray("order") ?: JSONArray()
+                    val order = (0 until arr.length()).map { arr.optString(it) }
+                    prefs.appOrder = order
+                    notifyChanged()
+                    "200 OK" to JSONObject().put("ok", true)
+                }
+
+                method == "POST" && path == "/api/apps/hidden" -> {
+                    val j = JSONObject(body)
+                    prefs.setHidden(j.optString("package", ""), j.optBoolean("hidden", false))
+                    notifyChanged()
+                    "200 OK" to JSONObject().put("ok", true)
+                }
+
+                method == "POST" && path == "/api/apps/favorite" -> {
+                    val j = JSONObject(body)
+                    prefs.setFavorite(j.optString("package", ""), j.optBoolean("favorite", false))
+                    notifyChanged()
+                    "200 OK" to JSONObject().put("ok", true)
+                }
+
+                method == "POST" && path == "/api/apps/uninstall" -> {
+                    val pkg = JSONObject(body).optString("package", "")
+                    mainCall { repo.requestUninstall(pkg) }
+                    notifyChanged()
+                    "200 OK" to JSONObject().put("ok", true)
+                }
+
+                method == "GET" && path == "/api/defaults" -> "200 OK" to defaultsJson()
+                method == "POST" && path == "/api/defaults" -> {
+                    val j = JSONObject(body)
+                    when (j.optString("action", "")) {
+                        "iptv" -> prefs.defaultIptv = j.optString("package", "").ifBlank { null }
+                        "video" -> prefs.defaultVideo = j.optString("package", "").ifBlank { null }
+                    }
+                    notifyChanged()
+                    "200 OK" to JSONObject().put("ok", true)
+                }
+
+                method == "POST" && path == "/api/wallpaper" -> setWallpaper(body)
+
+                method == "POST" && path == "/api/theme" -> {
+                    val accent = JSONObject(body).optString("accent", "")
+                    if (accent.matches(Regex("#[0-9A-Fa-f]{6}"))) {
+                        prefs.accentColor = android.graphics.Color.parseColor(accent)
+                        notifyChanged()
+                    }
+                    "200 OK" to JSONObject().put("ok", true)
+                }
+
+                method == "GET" && path == "/api/personalization" -> "200 OK" to personalizationJson()
+                method == "POST" && path == "/api/personalization" -> {
+                    applyPersonalization(JSONObject(body))
+                    "200 OK" to JSONObject().put("ok", true)
+                }
+
+                method == "GET" && path == "/api/modes" -> "200 OK" to modesJson()
+                method == "POST" && path == "/api/modes" -> setModes(body)
+
+                method == "GET" && path == "/api/kids/apps" -> "200 OK" to JSONObject()
+                    .put("allowed", JSONArray(prefs.kidsAllowed.toList()))
+                method == "POST" && path == "/api/kids/apps" -> {
+                    val arr = JSONObject(body).optJSONArray("allowed") ?: JSONArray()
+                    prefs.kidsAllowed = (0 until arr.length()).map { arr.optString(it) }.toSet()
+                    notifyChanged()
+                    "200 OK" to JSONObject().put("ok", true)
+                }
+
+                method == "POST" && path == "/api/kids/pin" -> {
+                    val j = JSONObject(body)
+                    if (j.optString("current", "") != prefs.kidsPin) {
+                        "403 Forbidden" to JSONObject().put("ok", false).put("error", "wrong_pin")
+                    } else {
+                        prefs.kidsPin = j.optString("new", "")
+                        "200 OK" to JSONObject().put("ok", true)
+                    }
+                }
+
+                else -> "404 Not Found" to JSONObject().put("ok", false).put("error", "not_found")
+            }
+        } catch (e: Exception) {
+            Log.e(TAG, "route $method $path failed", e)
+            "500 Internal Server Error" to JSONObject().put("ok", false).put("error", "server_error")
+        }
+    }
+
+    /**
+     * POST /api/launch {"package":..} with optional {"pin":"1234"}.
+     * A PIN-locked app needs the parent PIN: missing PIN -> pin_required,
+     * wrong PIN -> wrong_pin. In both cases the PIN prompt is ALSO shown
+     * on the TV screen so the parent can unlock it with the remote.
+     * A successful launch (here or from the TV) records the Recent row
+     * via AppRepository.launch.
+     */
+    private fun launchApp(body: String): Pair<String, Any> {
+        val j = JSONObject(body)
+        val pkg = j.optString("package", "")
+        if (prefs.isLocked(pkg)) {
+            val pin = j.optString("pin", "")
+            if (pin.isEmpty()) {
+                promptPinOnTv(pkg)
+                return "200 OK" to JSONObject().put("ok", false).put("error", "pin_required")
+            }
+            if (pin != prefs.kidsPin) {
+                promptPinOnTv(pkg)
+                return "200 OK" to JSONObject().put("ok", false).put("error", "wrong_pin")
+            }
+        }
+        val ok = mainCall { repo.launch(pkg) }
+        return "200 OK" to JSONObject().put("ok", ok)
+    }
+
+    /** Show the D-pad PIN prompt on the TV for a locked app. */
+    private fun promptPinOnTv(pkg: String) {
+        main.post {
+            val label = repo.loadAll().firstOrNull { it.packageName == pkg }?.label ?: pkg
+            val intent = android.content.Intent(context, KidsPinActivity::class.java)
+                .putExtra("mode", "unlock")
+                .putExtra("package", pkg)
+                .putExtra("label", label)
+                .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+            try { context.startActivity(intent) } catch (e: Exception) { }
+        }
+    }
+
+    private fun pair(body: String): Pair<String, Any> {
+        val code = JSONObject(body).optString("code", "")
+        if (code != prefs.pairingCode) {
+            return "403 Forbidden" to JSONObject().put("ok", false).put("error", "wrong_code")
+        }
+        val bytes = ByteArray(16)
+        SecureRandom().nextBytes(bytes)
+        val token = bytes.joinToString("") { "%02x".format(it) }
+        prefs.phoneToken = token
+        return "200 OK" to JSONObject().put("token", token)
+    }
+
+    /** GET /api/apps returns a bare JSON array per the contract. */
+    private fun appsJson(): JSONArray {
+        val arr = JSONArray()
+        for (app in repo.loadAll()) {
+            arr.put(
+                JSONObject()
+                    .put("package", app.packageName)
+                    .put("label", app.label)
+                    .put("order", app.order)
+                    .put("hidden", app.hidden)
+                    .put("favorite", app.favorite)
+                    .put("locked", app.locked)
+            )
+        }
+        return arr
+    }
+
+    private fun defaultsJson(): JSONObject = JSONObject()
+        .put("iptv", prefs.defaultIptv ?: JSONObject.NULL)
+        .put("video", prefs.defaultVideo ?: JSONObject.NULL)
+
+    /**
+     * GET /api/device-info — real Android data only (firm constraint):
+     * Build fields, StatFs, MemoryInfo, ConnectivityManager, and the live
+     * LAN IP. Any value that cannot be read is null, never a fake number.
+     */
+    private fun deviceInfoJson(): JSONObject {
+        val j = JSONObject()
+        j.put("model", android.os.Build.MODEL ?: JSONObject.NULL)
+        j.put("androidVersion", android.os.Build.VERSION.RELEASE ?: JSONObject.NULL)
+        j.put("ipAddress", lanIpAddress() ?: JSONObject.NULL)
+        try {
+            val fs = android.os.StatFs(android.os.Environment.getDataDirectory().absolutePath)
+            j.put("storageTotalBytes", fs.blockSizeLong * fs.blockCountLong)
+            j.put("storageFreeBytes", fs.blockSizeLong * fs.availableBlocksLong)
+        } catch (e: Exception) {
+            j.put("storageTotalBytes", JSONObject.NULL)
+            j.put("storageFreeBytes", JSONObject.NULL)
+        }
+        try {
+            val am = context.getSystemService(Context.ACTIVITY_SERVICE) as android.app.ActivityManager
+            val mi = android.app.ActivityManager.MemoryInfo()
+            am.getMemoryInfo(mi)
+            j.put("ramTotalBytes", mi.totalMem)
+            j.put("ramAvailableBytes", mi.availMem)
+        } catch (e: Exception) {
+            j.put("ramTotalBytes", JSONObject.NULL)
+            j.put("ramAvailableBytes", JSONObject.NULL)
+        }
+        j.put("internetConnected", isInternetConnected())
+        return j
+    }
+
+    /** First non-loopback IPv4 address of the TV on the LAN, or null. */
+    private fun lanIpAddress(): String? {
+        return try {
+            val interfaces = java.net.NetworkInterface.getNetworkInterfaces()
+            while (interfaces.hasMoreElements()) {
+                val iface = interfaces.nextElement()
+                val addresses = iface.inetAddresses
+                while (addresses.hasMoreElements()) {
+                    val addr = addresses.nextElement()
+                    if (!addr.isLoopbackAddress && addr is java.net.Inet4Address) {
+                        return addr.hostAddress
+                    }
+                }
+            }
+            null
+        } catch (e: Exception) {
+            null
+        }
+    }
+
+    private fun isInternetConnected(): Boolean {
+        return try {
+            val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE)
+                as android.net.ConnectivityManager
+            // activeNetwork needs API 23+; on API 21/22 use activeNetworkInfo.
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.M) {
+                val network = cm.activeNetwork ?: return false
+                val caps = cm.getNetworkCapabilities(network) ?: return false
+                caps.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
+                    caps.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+            } else {
+                @Suppress("DEPRECATION")
+                cm.activeNetworkInfo?.isConnected == true
+            }
+        } catch (e: Exception) {
+            false
+        }
+    }
+
+    private fun personalizationJson(): JSONObject = JSONObject()
+        .put("glow", "#%06X".format(0xFFFFFF and prefs.accentColor))
+        .put("iconSize", prefs.iconSize)
+        .put("iconShape", prefs.iconShape)
+        .put("iconStyle", prefs.iconStyle)
+        .put("fontSize", prefs.fontSize)
+        .put("sectionOrder", JSONArray(prefs.sectionOrder))
+        .put("clock", prefs.clockStyle)
+        .put("background", prefs.wallpaperLevel)
+        .put("menuTransparency", prefs.menuTransparency)
+
+    private fun applyPersonalization(j: JSONObject) {
+        if (j.has("glow")) {
+            val glow = j.optString("glow", "")
+            if (glow.matches(Regex("#[0-9A-Fa-f]{6}"))) {
+                prefs.accentColor = android.graphics.Color.parseColor(glow)
+            }
+        }
+        if (j.has("iconSize")) {
+            val s = j.optString("iconSize", "")
+            if (s in listOf("small", "medium", "large")) prefs.iconSize = s
+        }
+        if (j.has("iconShape")) {
+            val s = j.optString("iconShape", "")
+            if (s in listOf("rounded", "square", "circle")) prefs.iconShape = s
+        }
+        if (j.has("iconStyle")) {
+            val s = j.optString("iconStyle", "")
+            if (s in listOf("neon", "flat")) prefs.iconStyle = s
+        }
+        if (j.has("fontSize")) {
+            val s = j.optString("fontSize", "")
+            if (s in listOf("small", "medium", "large")) prefs.fontSize = s
+        }
+        if (j.has("sectionOrder")) {
+            val arr = j.optJSONArray("sectionOrder") ?: JSONArray()
+            val order = (0 until arr.length()).map { arr.optString(it) }
+            if (order.toSet() == Prefs.DEFAULT_SECTIONS.toSet()) prefs.sectionOrder = order
+        }
+        if (j.has("clock")) {
+            val c = j.optString("clock", "")
+            if (c in listOf("digital", "analog")) prefs.clockStyle = c
+        }
+        if (j.has("background")) {
+            val b = j.optString("background", "")
+            if (b in listOf("neon", "cinematic", "black", "custom")) prefs.wallpaperLevel = b
+        }
+        if (j.has("menuTransparency")) {
+            prefs.menuTransparency = j.optInt("menuTransparency", prefs.menuTransparency)
+        }
+        notifyChanged()
+    }
+
+    private fun modesJson(): JSONObject = JSONObject()
+        .put("kids", prefs.kidsMode)
+        .put("performance", prefs.performanceMode)
+
+    private fun setModes(body: String): Pair<String, Any> {
+        val j = JSONObject(body)
+        if (j.has("performance")) {
+            prefs.performanceMode = j.optBoolean("performance", false)
+        }
+        if (j.has("kids")) {
+            val wantKids = j.optBoolean("kids", false)
+            if (!wantKids && prefs.kidsMode) {
+                // Turning Kids Mode OFF requires the PIN.
+                if (j.optString("pin", "") != prefs.kidsPin) {
+                    return "403 Forbidden" to JSONObject().put("ok", false).put("error", "wrong_pin")
+                }
+            }
+            prefs.kidsMode = wantKids
+        }
+        notifyChanged()
+        return "200 OK" to JSONObject().put("ok", true)
+    }
+
+    private fun setWallpaper(body: String): Pair<String, Any> {
+        val j = JSONObject(body)
+        if (j.has("image")) {
+            val b64 = j.optString("image", "")
+            if (b64.length > 3_000_000) {
+                return "413 Payload Too Large" to JSONObject().put("ok", false).put("error", "image_too_large")
+            }
+            return try {
+                val raw = Base64.decode(b64, Base64.DEFAULT)
+                val bmp = BitmapFactory.decodeByteArray(raw, 0, raw.size)
+                    ?: return "400 Bad Request" to JSONObject().put("ok", false).put("error", "bad_image")
+                // Downscale to 1920x1080 before saving.
+                val scaled = Bitmap.createScaledBitmap(bmp, 1920, 1080, true)
+                val out = ByteArrayOutputStream()
+                scaled.compress(Bitmap.CompressFormat.JPEG, 85, out)
+                FileOutputStream(File(context.filesDir, "wallpaper_custom.jpg")).use {
+                    it.write(out.toByteArray())
+                }
+                if (scaled != bmp) bmp.recycle()
+                scaled.recycle()
+                prefs.wallpaperLevel = "custom"
+                notifyChanged()
+                "200 OK" to JSONObject().put("ok", true)
+            } catch (e: Exception) {
+                "400 Bad Request" to JSONObject().put("ok", false).put("error", "bad_image")
+            }
+        }
+        val level = j.optString("level", "")
+        if (level in listOf("neon", "cinematic", "black")) {
+            prefs.wallpaperLevel = level
+            notifyChanged()
+            return "200 OK" to JSONObject().put("ok", true)
+        }
+        return "400 Bad Request" to JSONObject().put("ok", false).put("error", "bad_level")
+    }
+
+    private fun handleKey(key: String) {
+        when (key) {
+            "vol_up", "vol_down", "mute" -> RemoteBus.adjustVolume(context, key)
+            "home" -> RemoteBus.dispatchHome()
+            "up", "down", "left", "right", "ok", "back" -> RemoteBus.dispatch(key)
+            else -> { /* unknown key: ignore */ }
+        }
+    }
+
+    /** Run [block] on the main thread and wait for its result. */
+    private fun <T> mainCall(block: () -> T): T {
+        if (Looper.myLooper() == Looper.getMainLooper()) return block()
+        var result: T? = null
+        var done = false
+        main.post { result = block(); synchronized(this) { done = true; (this as Object).notifyAll() } }
+        synchronized(this) {
+            while (!done) (this as Object).wait(5000)
+        }
+        // Main thread never answered (should not happen while the service
+        // runs): run on this thread instead — startActivity with
+        // FLAG_ACTIVITY_NEW_TASK is safe off the main thread.
+        if (!done) return block()
+        @Suppress("UNCHECKED_CAST")
+        return result as T
+    }
+
+    private fun notifyChanged() {
+        main.post { listener?.onDataChanged() }
+    }
+
+    // ---------------- UDP discovery ----------------
+
+    private fun serveUdp() {
+        try {
+            val socket = DatagramSocket()
+            socket.broadcast = true
+            val payload = JSONObject()
+                .put("type", "sc-launcher")
+                .put("name", "SC Launcher")
+                .put("port", PORT)
+                .toString().toByteArray(Charsets.UTF_8)
+            val packet = DatagramPacket(
+                payload, payload.size,
+                InetAddress.getByName("255.255.255.255"), DISCOVERY_PORT
+            )
+            while (running) {
+                try { socket.send(packet) } catch (e: Exception) { Log.e(TAG, "udp send failed", e) }
+                Thread.sleep(2000)
+            }
+            socket.close()
+        } catch (e: InterruptedException) {
+            // stopped
+        } catch (e: Exception) {
+            Log.e(TAG, "UDP discovery failed", e)
+        }
+    }
+
+    companion object {
+        const val TAG = "SCLauncherServer"
+        const val PORT = 4567
+        const val DISCOVERY_PORT = 4568
+    }
+}

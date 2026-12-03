@@ -1,0 +1,165 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/bg">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center_horizontal"
+        android:orientation="vertical"
+        android:padding="16dp">
+
+        <!-- D-pad -->
+        <LinearLayout
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:gravity="center"
+            android:orientation="horizontal">
+
+            <View
+                android:layout_width="72dp"
+                android:layout_height="72dp" />
+
+            <Button
+                android:id="@+id/btn_up"
+                android:layout_width="72dp"
+                android:layout_height="72dp"
+                android:background="@drawable/btn_dpad"
+                android:text="▲"
+                android:textColor="@color/neon_blue"
+                android:textSize="22sp" />
+
+            <View
+                android:layout_width="72dp"
+                android:layout_height="72dp" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:gravity="center"
+            android:orientation="horizontal">
+
+            <Button
+                android:id="@+id/btn_left"
+                android:layout_width="72dp"
+                android:layout_height="72dp"
+                android:background="@drawable/btn_dpad"
+                android:text="◀"
+                android:textColor="@color/neon_blue"
+                android:textSize="22sp" />
+
+            <Button
+                android:id="@+id/btn_ok"
+                android:layout_width="72dp"
+                android:layout_height="72dp"
+                android:background="@drawable/btn_dpad"
+                android:text="@string/ok"
+                android:textColor="@color/gold"
+                android:textSize="18sp"
+                android:textStyle="bold" />
+
+            <Button
+                android:id="@+id/btn_right"
+                android:layout_width="72dp"
+                android:layout_height="72dp"
+                android:background="@drawable/btn_dpad"
+                android:text="▶"
+                android:textColor="@color/neon_blue"
+                android:textSize="22sp" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:gravity="center"
+            android:orientation="horizontal">
+
+            <View
+                android:layout_width="72dp"
+                android:layout_height="72dp" />
+
+            <Button
+                android:id="@+id/btn_down"
+                android:layout_width="72dp"
+                android:layout_height="72dp"
+                android:background="@drawable/btn_dpad"
+                android:text="▼"
+                android:textColor="@color/neon_blue"
+                android:textSize="22sp" />
+
+            <View
+                android:layout_width="72dp"
+                android:layout_height="72dp" />
+        </LinearLayout>
+
+        <!-- Back / Home -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="24dp"
+            android:orientation="horizontal">
+
+            <Button
+                android:id="@+id/btn_back"
+                android:layout_width="0dp"
+                android:layout_height="56dp"
+                android:layout_marginEnd="8dp"
+                android:layout_weight="1"
+                android:background="@drawable/btn_neon"
+                android:text="@string/back"
+                android:textColor="@color/text" />
+
+            <Button
+                android:id="@+id/btn_home"
+                android:layout_width="0dp"
+                android:layout_height="56dp"
+                android:layout_marginStart="8dp"
+                android:layout_weight="1"
+                android:background="@drawable/btn_neon"
+                android:text="@string/home"
+                android:textColor="@color/text" />
+        </LinearLayout>
+
+        <!-- Volume -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:orientation="horizontal">
+
+            <Button
+                android:id="@+id/btn_vol_down"
+                android:layout_width="0dp"
+                android:layout_height="56dp"
+                android:layout_marginEnd="4dp"
+                android:layout_weight="1"
+                android:background="@drawable/btn_neon"
+                android:text="@string/vol_down"
+                android:textColor="@color/text" />
+
+            <Button
+                android:id="@+id/btn_mute"
+                android:layout_width="0dp"
+                android:layout_height="56dp"
+                android:layout_marginHorizontal="4dp"
+                android:layout_weight="1"
+                android:background="@drawable/btn_neon"
+                android:text="@string/mute"
+                android:textColor="@color/text" />
+
+            <Button
+                android:id="@+id/btn_vol_up"
+                android:layout_width="0dp"
+                android:layout_height="56dp"
+                android:layout_marginStart="4dp"
+                android:layout_weight="1"
+                android:background="@drawable/btn_neon"
+                android:text="@string/vol_up"
+                android:textColor="@color/text" />
+        </LinearLayout>
+
+    </LinearLayout>
+</ScrollView>

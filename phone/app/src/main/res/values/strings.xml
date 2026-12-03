@@ -1,0 +1,222 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">SC Launcher Remote</string>
+    <string name="app_version">1.0.0</string>
+    <!-- Premium Edition branding shown under the app name in the header. -->
+    <string name="premium_edition">Premium Edition • Free</string>
+    <string name="about_title">About SC Launcher Remote</string>
+    <string name="about_button">About</string>
+    <string name="about_message">SC Launcher Remote – Premium Edition\n\nVersion %1$s • Storage v%2$d\n\nCompletely free — no ads, no account, no cloud. It controls your SC Launcher TV over your home Wi-Fi only.\n\nBlack × blue Neon × gold.</string>
+
+    <!-- App language (System default / العربية / English). The Arabic and
+         English option labels are the languages' own names, so they are
+         identical in values/strings.xml and values-ar/strings.xml. -->
+    <string name="language_button">Language</string>
+    <string name="language_title">App language</string>
+    <string name="language_system">System default</string>
+    <string name="language_arabic">العربية</string>
+    <string name="language_english">English</string>
+    <!-- Dialog buttons: app strings (not android.R.string.*) so Cancel/OK
+         follow the app language, not the system language. -->
+    <string name="cancel">Cancel</string>
+    <string name="dialog_ok">OK</string>
+
+    <!-- Tabs -->
+    <string name="tab_remote">Remote</string>
+    <string name="tab_apps">Apps</string>
+    <string name="tab_wallpaper">Wallpaper</string>
+    <string name="tab_device">Device</string>
+    <string name="tab_style">Style</string>
+    <string name="tab_modes">Modes</string>
+    <string name="tab_backup">Backup</string>
+
+    <!-- Connection -->
+    <string name="status_not_connected">Not connected to a TV</string>
+    <string name="status_connected">Connected to %1$s</string>
+    <string name="status_connected_generic">Connected to TV</string>
+    <string name="status_connecting">Connecting…</string>
+    <string name="status_needs_pairing">Pairing needed for %1$s — enter the code from the TV</string>
+    <string name="status_unreachable">TV unreachable at %1$s — check both devices are on the same Wi-Fi</string>
+    <string name="status_unreachable_short">TV unreachable — check the Wi-Fi and tap Retry</string>
+    <string name="status_pairing_expired">Pairing expired — enter the new code from the TV</string>
+    <string name="switch_tv">Switch TV</string>
+    <string name="connect">Connect</string>
+    <string name="retry">Retry</string>
+    <string name="tv_found">Found TV: %1$s</string>
+    <string name="pick_tv">Choose your TV</string>
+    <string name="enter_ip_manually">Enter IP address manually…</string>
+    <string name="enter_ip_title">TV IP address</string>
+    <string name="ip_hint">e.g. 192.168.1.20</string>
+    <string name="ip_empty">Enter an IP address first</string>
+    <string name="ip_invalid">That doesn’t look like an IP address or hostname</string>
+    <string name="not_connected">Not connected to a TV yet</string>
+    <string name="loading">Loading…</string>
+    <string name="load_failed">Could not load — is the TV reachable?</string>
+    <string name="save_failed">Could not save — check the connection and retry</string>
+    <string name="refresh">Refresh</string>
+
+    <!-- Pairing -->
+    <string name="pair_title">Pair with %1$s</string>
+    <string name="pair_message">Enter the 4-digit code shown on the TV under Settings &gt; Phone.</string>
+    <string name="pair_hint">4-digit code</string>
+    <string name="pair">Pair</string>
+    <string name="pair_code_invalid">The code is 4 digits</string>
+    <string name="paired">Paired with the TV</string>
+    <string name="pair_failed">Pairing failed — check the code and try again</string>
+
+    <!-- Remote -->
+    <string name="ok">OK</string>
+    <string name="back">Back</string>
+    <string name="home">Home</string>
+    <string name="vol_down">Vol −</string>
+    <string name="vol_up">Vol +</string>
+    <string name="mute">Mute</string>
+
+    <!-- Apps -->
+    <string name="apps_title">Apps on the TV</string>
+    <string name="apps_empty">No apps found on the TV</string>
+    <string name="apps_hint">Tap an app to open it on the TV instantly. Long-press a row to edit. Drag rows to reorder.</string>
+    <string name="edit">Edit</string>
+    <string name="done">Done</string>
+    <string name="edit_mode_hint">Edit mode: drag rows or use the arrows, star, hide, lock and uninstall buttons</string>
+    <string name="launch">Launch</string>
+    <string name="try_again">Try again</string>
+    <string name="locked_app_title">%1$s is locked</string>
+    <string name="locked_app_message">This app is PIN-locked. Enter the parent PIN to open it on the TV.</string>
+    <string name="lock_pin_required">A PIN is required to open this locked app.</string>
+    <string name="lock_pin_error">%1$s\n\nThe TV will also ask for the PIN on its screen — enter it there with the remote.</string>
+    <string name="hide">Hide</string>
+    <string name="unhide">Unhide</string>
+    <string name="move_up">↑</string>
+    <string name="move_down">↓</string>
+    <string name="uninstall">Uninstall</string>
+    <string name="uninstall_title">Uninstall %1$s?</string>
+    <string name="uninstall_message">The TV will ask you to confirm the uninstall on the TV screen — confirm it there with the remote.</string>
+    <string name="uninstall_sent">Uninstall requested — confirm it on the TV</string>
+    <string name="launch_failed">Could not launch — is the TV reachable?</string>
+    <string name="defaults_title">Default apps</string>
+    <string name="default_iptv">Default IPTV player</string>
+    <string name="default_video">Default video app</string>
+    <string name="defaults_note">Pick an app, or None to clear the default.</string>
+    <string name="none">None</string>
+    <string name="default_saved">Default saved</string>
+
+    <!-- Wallpaper -->
+    <string name="wallpaper_title">Wallpaper &amp; accent</string>
+    <string name="wallpaper_levels">Wallpaper</string>
+    <string name="level_neon">Dynamic Neon</string>
+    <string name="level_cinematic">Cinematic Wallpapers</string>
+    <string name="level_black">Pure Black</string>
+    <string name="accent_title">Accent color</string>
+    <string name="accent_applied">Accent set to %1$s</string>
+    <string name="custom_photo_title">Your own photo</string>
+    <string name="send_photo">Send a photo as wallpaper</string>
+    <string name="sending">Sending…</string>
+    <string name="wallpaper_applied">Wallpaper applied on the TV</string>
+    <string name="preparing_photo">Preparing photo…</string>
+    <string name="photo_too_large">That photo is still too large even after compression — try a smaller one</string>
+    <string name="photo_large_warning">Large photo — sending it may take a moment on slow Wi-Fi</string>
+    <string name="photo_failed">Could not send the photo — check the connection and retry</string>
+
+    <!-- Device info -->
+    <string name="device_title">Device Info Center</string>
+    <string name="device_model">Model: %1$s</string>
+    <string name="device_android">Android version: %1$s</string>
+    <string name="device_ip">IP address: %1$s</string>
+    <string name="device_internet">Internet: %1$s</string>
+    <string name="online">Connected</string>
+    <string name="offline">No connection</string>
+    <string name="device_storage">Storage</string>
+    <string name="device_ram">RAM</string>
+    <string name="device_info_unsupported">This TV version does not report device info yet — update the TV app to see storage, RAM and internet status here.</string>
+    <string name="used">Used</string>
+    <string name="free">Free</string>
+    <string name="bytes_line">%1$s %2$s of %3$s (%4$d%%)</string>
+    <string name="gigabytes">%.1f GB</string>
+    <string name="megabytes">%.0f MB</string>
+
+    <!-- Personalization (Style) -->
+    <string name="style_title">SC Personalization</string>
+    <string name="theme_store_title">Theme Store</string>
+    <string name="theme_store_hint">Tap a theme to apply it live on the TV — bundled themes and your own wallpapers.</string>
+    <string name="theme_detail">%1$s • %2$s icons</string>
+    <string name="theme_applied_name">%1$s • Applied</string>
+    <string name="theme_applied">%1$s applied on the TV</string>
+    <string name="theme_apply_failed">Could not apply the theme — check the connection and retry</string>
+    <string name="themes_unavailable">Themes are not available on this TV version yet.</string>
+    <string name="icon_shape_title">Icon shape</string>
+    <string name="icon_rounded">Rounded</string>
+    <string name="icon_square">Square</string>
+    <string name="icon_circle">Circle</string>
+    <string name="icon_style_title">Icon style</string>
+    <string name="icon_style_neon">Neon glow</string>
+    <string name="icon_style_flat">Flat</string>
+    <string name="font_size_title">Font size</string>
+    <string name="font_small">Small</string>
+    <string name="font_medium">Medium</string>
+    <string name="font_large">Large</string>
+    <string name="glow_title">Lighting / glow color</string>
+    <string name="icon_size_title">Icon size</string>
+    <string name="icon_small">Small</string>
+    <string name="icon_medium">Medium</string>
+    <string name="icon_large">Large</string>
+    <string name="section_order_title">Home section order</string>
+    <string name="section_order_hint">Long-press a row and drag it to reorder the TV home screen.</string>
+    <string name="section_hero">Hero banner</string>
+    <string name="section_quick">Quick Access</string>
+    <string name="section_apps">Installed Apps</string>
+    <string name="section_wallpapers">Wallpapers</string>
+    <string name="clock_title">Clock shape</string>
+    <string name="clock_digital">Digital</string>
+    <string name="clock_analog">Analog</string>
+    <string name="background_title">Background</string>
+    <string name="bg_custom">Custom</string>
+    <string name="transparency_title">Menu transparency</string>
+    <string name="transparency_value">Transparency: %1$d%%</string>
+    <string name="personalization_loaded">Showing the TV\u2019s current settings — changes apply live.</string>
+
+    <!-- Modes -->
+    <string name="modes_title">SC Modes</string>
+    <string name="modes_state">Kids Mode: %1$s\nPerformance Mode: %2$s</string>
+    <string name="on">ON</string>
+    <string name="off">OFF</string>
+    <string name="kids_title">SC Kids Mode</string>
+    <string name="kids_toggle">Kids Mode (only allowed apps shown)</string>
+    <string name="kids_pin_default_note">Default PIN is 0000 until you change it. Turning Kids Mode off needs the PIN.</string>
+    <string name="kids_apps_title">Allowed apps in Kids Mode</string>
+    <string name="save_kids_apps">Save allowed apps</string>
+    <string name="kids_apps_saved">Allowed apps saved</string>
+    <string name="kids_on">Kids Mode on</string>
+    <string name="kids_off">Kids Mode off</string>
+    <string name="kids_pin_title">Enter the Kids Mode PIN</string>
+    <string name="kids_pin_exit_message">Turning Kids Mode off requires the PIN.</string>
+    <string name="pin_hint">4-digit PIN</string>
+    <string name="turn_off">Turn off</string>
+    <string name="pin_invalid">Enter a 4-digit PIN</string>
+    <string name="wrong_pin">Wrong PIN — try again</string>
+    <string name="change_pin_title">Change Kids Mode PIN</string>
+    <string name="change_pin">Change PIN</string>
+    <string name="pin_changed">PIN changed</string>
+    <string name="pin_current_hint">Current PIN</string>
+    <string name="pin_new_hint">New PIN (4 digits)</string>
+    <string name="performance_title">SC Performance Mode</string>
+    <string name="performance_toggle">Performance Mode</string>
+    <string name="performance_note">On: reduces animations, disables glow/blur, forces a static background and reduces memory use on the TV.</string>
+
+    <!-- Backup & restore -->
+    <string name="backup_title">Backup &amp; restore</string>
+    <string name="backup_hint">Download all of the TV\u2019s settings as one file, or restore them from a file you saved before.</string>
+    <string name="backup_privacy_note">⚠ The backup contains your parent PIN — keep the file private and do not share it with anyone.</string>
+    <string name="backup_export_title">Save a backup</string>
+    <string name="backup_export">Download backup</string>
+    <string name="backup_share">Share backup</string>
+    <string name="backup_import_title">Restore a backup</string>
+    <string name="backup_import">Restore from a backup file</string>
+    <string name="backup_import_hint">Pick a backup JSON file saved earlier. Restoring replaces the TV\u2019s settings, favorites, hidden apps, order, wallpaper, PIN, Kids allowed apps, locked apps and personalization.</string>
+    <string name="backup_ready">Backup downloaded — choose where to save it.</string>
+    <string name="backup_exported">Backup saved</string>
+    <string name="backup_export_failed">Could not download the backup — check the connection and retry</string>
+    <string name="backup_restored">Backup restored on the TV</string>
+    <string name="backup_restore_failed">Could not restore the backup — check the connection and retry</string>
+    <string name="backup_invalid_file">That file is not a valid SC Launcher backup</string>
+</resources>

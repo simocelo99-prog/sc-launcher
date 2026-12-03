@@ -1,0 +1,228 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Arabic (Egyptian-friendly Modern Standard Arabic) strings for
+     SC Launcher Remote. Every string in res/values/strings.xml has a
+     translation here with the SAME name and the SAME format arguments
+     (%1$s, %1$d, %.1f …) in the same positions. English
+     (res/values/strings.xml) stays the fallback for any string missing
+     here. Adding another language later is just a new values-xx folder. -->
+<resources>
+    <string name="app_name">SC Launcher Remote</string>
+    <string name="app_version">1.0.0</string>
+    <!-- Premium Edition branding shown under the app name in the header. -->
+    <string name="premium_edition">الإصدار المميز • مجاني</string>
+    <string name="about_title">حول SC Launcher Remote</string>
+    <string name="about_button">حول</string>
+    <string name="about_message">SC Launcher Remote – الإصدار المميز\n\nالإصدار %1$s • التخزين v%2$d\n\nمجاني تمامًا — بدون إعلانات، بدون حساب، بدون سحابة. يتحكم في تلفاز SC Launcher عبر الواي فاي المنزلي فقط.\n\nأسود × نيون أزرق × ذهبي.</string>
+
+    <!-- App language (System default / العربية / English). The Arabic and
+         English option labels are the languages' own names, so they are
+         identical in values/strings.xml and values-ar/strings.xml. -->
+    <string name="language_button">اللغة</string>
+    <string name="language_title">لغة التطبيق</string>
+    <string name="language_system">لغة النظام</string>
+    <string name="language_arabic">العربية</string>
+    <string name="language_english">English</string>
+    <!-- Dialog buttons: app strings (not android.R.string.*) so Cancel/OK
+         follow the app language, not the system language. -->
+    <string name="cancel">إلغاء</string>
+    <string name="dialog_ok">موافق</string>
+
+    <!-- Tabs -->
+    <string name="tab_remote">الريموت</string>
+    <string name="tab_apps">التطبيقات</string>
+    <string name="tab_wallpaper">الخلفية</string>
+    <string name="tab_device">الجهاز</string>
+    <string name="tab_style">النمط</string>
+    <string name="tab_modes">الأوضاع</string>
+    <string name="tab_backup">النسخ الاحتياطي</string>
+
+    <!-- Connection -->
+    <string name="status_not_connected">غير متصل بأي تلفاز</string>
+    <string name="status_connected">متصل بـ %1$s</string>
+    <string name="status_connected_generic">متصل بالتلفاز</string>
+    <string name="status_connecting">جارٍ الاتصال…</string>
+    <string name="status_needs_pairing">يلزم الاقتران بـ %1$s — أدخل الرمز الظاهر على التلفاز</string>
+    <string name="status_unreachable">تعذّر الوصول إلى التلفاز على %1$s — تأكد أن الجهازين على نفس الواي فاي</string>
+    <string name="status_unreachable_short">تعذّر الوصول إلى التلفاز — تحقق من الواي فاي واضغط إعادة المحاولة</string>
+    <string name="status_pairing_expired">انتهت صلاحية الاقتران — أدخل الرمز الجديد من التلفاز</string>
+    <string name="switch_tv">تبديل التلفاز</string>
+    <string name="connect">اتصال</string>
+    <string name="retry">إعادة المحاولة</string>
+    <string name="tv_found">تم العثور على تلفاز: %1$s</string>
+    <string name="pick_tv">اختر التلفاز</string>
+    <string name="enter_ip_manually">إدخال عنوان IP يدويًا…</string>
+    <string name="enter_ip_title">عنوان IP الخاص بالتلفاز</string>
+    <string name="ip_hint">مثال: 192.168.1.20</string>
+    <string name="ip_empty">أدخل عنوان IP أولًا</string>
+    <string name="ip_invalid">هذا لا يبدو عنوان IP أو اسم مضيف صحيحًا</string>
+    <string name="not_connected">غير متصل بأي تلفاز بعد</string>
+    <string name="loading">جارٍ التحميل…</string>
+    <string name="load_failed">تعذّر التحميل — هل يمكن الوصول إلى التلفاز؟</string>
+    <string name="save_failed">تعذّر الحفظ — تحقق من الاتصال وحاول مجددًا</string>
+    <string name="refresh">تحديث</string>
+
+    <!-- Pairing -->
+    <string name="pair_title">اقتران بـ %1$s</string>
+    <string name="pair_message">أدخل الرمز المكوّن من 4 أرقام الظاهر على التلفاز في الإعدادات &gt; الهاتف.</string>
+    <string name="pair_hint">الرمز (4 أرقام)</string>
+    <string name="pair">اقتران</string>
+    <string name="pair_code_invalid">الرمز مكوّن من 4 أرقام</string>
+    <string name="paired">تم الاقتران بالتلفاز</string>
+    <string name="pair_failed">فشل الاقتران — تحقق من الرمز وحاول مجددًا</string>
+
+    <!-- Remote -->
+    <string name="ok">OK</string>
+    <string name="back">رجوع</string>
+    <string name="home">الرئيسية</string>
+    <string name="vol_down">صوت −</string>
+    <string name="vol_up">صوت +</string>
+    <string name="mute">كتم</string>
+
+    <!-- Apps -->
+    <string name="apps_title">تطبيقات التلفاز</string>
+    <string name="apps_empty">لا توجد تطبيقات على التلفاز</string>
+    <string name="apps_hint">اضغط على أي تطبيق لفتحه على التلفاز فورًا. اضغط مطولًا على أي صف للتعديل. اسحب الصفوف لإعادة ترتيبها.</string>
+    <string name="edit">تعديل</string>
+    <string name="done">تم</string>
+    <string name="edit_mode_hint">وضع التعديل: اسحب الصفوف أو استخدم الأسهم وأزرار النجمة والإخفاء والقفل وإلغاء التثبيت</string>
+    <string name="launch">فتح</string>
+    <string name="try_again">حاول مجددًا</string>
+    <string name="locked_app_title">%1$s مقفل</string>
+    <string name="locked_app_message">هذا التطبيق مقفل برمز PIN. أدخل رمز الوالدين لفتحه على التلفاز.</string>
+    <string name="lock_pin_required">يلزم إدخال رمز PIN لفتح هذا التطبيق المقفل.</string>
+    <string name="lock_pin_error">%1$s\n\nسيطلب التلفاز أيضًا رمز PIN على شاشته — أدخله هناك باستخدام الريموت.</string>
+    <string name="hide">إخفاء</string>
+    <string name="unhide">إظهار</string>
+    <string name="move_up">↑</string>
+    <string name="move_down">↓</string>
+    <string name="uninstall">إلغاء التثبيت</string>
+    <string name="uninstall_title">إلغاء تثبيت %1$s؟</string>
+    <string name="uninstall_message">سيطلب منك التلفاز تأكيد إلغاء التثبيت على شاشته — أكّد هناك باستخدام الريموت.</string>
+    <string name="uninstall_sent">تم إرسال طلب إلغاء التثبيت — أكّده على التلفاز</string>
+    <string name="launch_failed">تعذّر الفتح — هل يمكن الوصول إلى التلفاز؟</string>
+    <string name="defaults_title">التطبيقات الافتراضية</string>
+    <string name="default_iptv">مشغّل IPTV الافتراضي</string>
+    <string name="default_video">تطبيق الفيديو الافتراضي</string>
+    <string name="defaults_note">اختر تطبيقًا، أو «لا شيء» لمسح الافتراضي.</string>
+    <string name="none">لا شيء</string>
+    <string name="default_saved">تم حفظ الافتراضي</string>
+
+    <!-- Wallpaper -->
+    <string name="wallpaper_title">الخلفية ولون التمييز</string>
+    <string name="wallpaper_levels">الخلفية</string>
+    <string name="level_neon">نيون ديناميكي</string>
+    <string name="level_cinematic">خلفيات سينمائية</string>
+    <string name="level_black">أسود خالص</string>
+    <string name="accent_title">لون التمييز</string>
+    <string name="accent_applied">تم ضبط لون التمييز على %1$s</string>
+    <string name="custom_photo_title">صورتك الخاصة</string>
+    <string name="send_photo">إرسال صورة كخلفية</string>
+    <string name="sending">جارٍ الإرسال…</string>
+    <string name="wallpaper_applied">تم تطبيق الخلفية على التلفاز</string>
+    <string name="preparing_photo">جارٍ تجهيز الصورة…</string>
+    <string name="photo_too_large">هذه الصورة ما زالت كبيرة جدًا حتى بعد الضغط — جرّب صورة أصغر</string>
+    <string name="photo_large_warning">صورة كبيرة — قد يستغرق إرسالها بعض الوقت على الواي فاي البطيء</string>
+    <string name="photo_failed">تعذّر إرسال الصورة — تحقق من الاتصال وحاول مجددًا</string>
+
+    <!-- Device info -->
+    <string name="device_title">مركز معلومات الجهاز</string>
+    <string name="device_model">الموديل: %1$s</string>
+    <string name="device_android">إصدار أندرويد: %1$s</string>
+    <string name="device_ip">عنوان IP: %1$s</string>
+    <string name="device_internet">الإنترنت: %1$s</string>
+    <string name="online">متصل</string>
+    <string name="offline">لا يوجد اتصال</string>
+    <string name="device_storage">التخزين</string>
+    <string name="device_ram">الذاكرة (RAM)</string>
+    <string name="device_info_unsupported">إصدار التلفاز هذا لا يعرض معلومات الجهاز بعد — حدّث تطبيق التلفاز لعرض التخزين والذاكرة وحالة الإنترنت هنا.</string>
+    <string name="used">مستخدم</string>
+    <string name="free">متاح</string>
+    <string name="bytes_line">%1$s %2$s من %3$s (%4$d%%)</string>
+    <string name="gigabytes">%.1f GB</string>
+    <string name="megabytes">%.0f MB</string>
+
+    <!-- Personalization (Style) -->
+    <string name="style_title">تخصيص SC</string>
+    <string name="theme_store_title">متجر الثيمات</string>
+    <string name="theme_store_hint">اضغط على أي ثيم لتطبيقه مباشرة على التلفاز — ثيمات جاهزة وخلفياتك الخاصة.</string>
+    <string name="theme_detail">%1$s • أيقونات %2$s</string>
+    <string name="theme_applied_name">%1$s • مطبَّق</string>
+    <string name="theme_applied">تم تطبيق %1$s على التلفاز</string>
+    <string name="theme_apply_failed">تعذّر تطبيق الثيم — تحقق من الاتصال وحاول مجددًا</string>
+    <string name="themes_unavailable">الثيمات غير متوفرة في إصدار التلفاز هذا بعد.</string>
+    <string name="icon_shape_title">شكل الأيقونات</string>
+    <string name="icon_rounded">مستديرة</string>
+    <string name="icon_square">مربعة</string>
+    <string name="icon_circle">دائرية</string>
+    <string name="icon_style_title">نمط الأيقونات</string>
+    <string name="icon_style_neon">نيون متوهج</string>
+    <string name="icon_style_flat">مسطّح</string>
+    <string name="font_size_title">حجم الخط</string>
+    <string name="font_small">صغير</string>
+    <string name="font_medium">متوسط</string>
+    <string name="font_large">كبير</string>
+    <string name="glow_title">الإضاءة / لون التوهج</string>
+    <string name="icon_size_title">حجم الأيقونات</string>
+    <string name="icon_small">صغير</string>
+    <string name="icon_medium">متوسط</string>
+    <string name="icon_large">كبير</string>
+    <string name="section_order_title">ترتيب أقسام الرئيسية</string>
+    <string name="section_order_hint">اضغط مطولًا على أي صف واسحبه لإعادة ترتيب الشاشة الرئيسية للتلفاز.</string>
+    <string name="section_hero">البانر الرئيسي</string>
+    <string name="section_quick">الوصول السريع</string>
+    <string name="section_apps">التطبيقات المثبتة</string>
+    <string name="section_wallpapers">الخلفيات</string>
+    <string name="clock_title">شكل الساعة</string>
+    <string name="clock_digital">رقمية</string>
+    <string name="clock_analog">عقارب</string>
+    <string name="background_title">الخلفية</string>
+    <string name="bg_custom">مخصصة</string>
+    <string name="transparency_title">شفافية القائمة</string>
+    <string name="transparency_value">الشفافية: %1$d%%</string>
+    <string name="personalization_loaded">يتم عرض إعدادات التلفاز الحالية — التغييرات تُطبَّق مباشرة.</string>
+
+    <!-- Modes -->
+    <string name="modes_title">أوضاع SC</string>
+    <string name="modes_state">وضع الأطفال: %1$s\nوضع الأداء: %2$s</string>
+    <string name="on">مفعّل</string>
+    <string name="off">متوقف</string>
+    <string name="kids_title">وضع الأطفال SC</string>
+    <string name="kids_toggle">وضع الأطفال (تظهر التطبيقات المسموحة فقط)</string>
+    <string name="kids_pin_default_note">رمز PIN الافتراضي هو 0000 حتى تغيّره. إيقاف وضع الأطفال يتطلب رمز PIN.</string>
+    <string name="kids_apps_title">التطبيقات المسموحة في وضع الأطفال</string>
+    <string name="save_kids_apps">حفظ التطبيقات المسموحة</string>
+    <string name="kids_apps_saved">تم حفظ التطبيقات المسموحة</string>
+    <string name="kids_on">تم تشغيل وضع الأطفال</string>
+    <string name="kids_off">تم إيقاف وضع الأطفال</string>
+    <string name="kids_pin_title">أدخل رمز PIN لوضع الأطفال</string>
+    <string name="kids_pin_exit_message">إيقاف وضع الأطفال يتطلب رمز PIN.</string>
+    <string name="pin_hint">رمز PIN (4 أرقام)</string>
+    <string name="turn_off">إيقاف</string>
+    <string name="pin_invalid">أدخل رمز PIN من 4 أرقام</string>
+    <string name="wrong_pin">رمز PIN خاطئ — حاول مجددًا</string>
+    <string name="change_pin_title">تغيير رمز PIN لوضع الأطفال</string>
+    <string name="change_pin">تغيير رمز PIN</string>
+    <string name="pin_changed">تم تغيير رمز PIN</string>
+    <string name="pin_current_hint">رمز PIN الحالي</string>
+    <string name="pin_new_hint">رمز PIN الجديد (4 أرقام)</string>
+    <string name="performance_title">وضع الأداء SC</string>
+    <string name="performance_toggle">وضع الأداء</string>
+    <string name="performance_note">عند التشغيل: يقلل الحركات، ويوقف التوهج والتمويه، ويفرض خلفية ثابتة ويقلل استهلاك الذاكرة على التلفاز.</string>
+
+    <!-- Backup & restore -->
+    <string name="backup_title">النسخ الاحتياطي والاستعادة</string>
+    <string name="backup_hint">نزّل كل إعدادات التلفاز في ملف واحد، أو استعدها من ملف حفظته من قبل.</string>
+    <string name="backup_privacy_note">⚠ النسخة الاحتياطية تحتوي على رمز الوالدين — احتفظ بالملف لنفسك ولا تشاركه مع أي شخص.</string>
+    <string name="backup_export_title">حفظ نسخة احتياطية</string>
+    <string name="backup_export">تنزيل النسخة الاحتياطية</string>
+    <string name="backup_share">مشاركة النسخة الاحتياطية</string>
+    <string name="backup_import_title">استعادة نسخة احتياطية</string>
+    <string name="backup_import">استعادة من ملف نسخة احتياطية</string>
+    <string name="backup_import_hint">اختر ملف نسخة احتياطية (JSON) محفوظًا من قبل. الاستعادة تستبدل إعدادات التلفاز والمفضلة والتطبيقات المخفية والترتيب والخلفية ورمز PIN وتطبيقات الأطفال المسموحة والتطبيقات المقفلة والتخصيص.</string>
+    <string name="backup_ready">تم تنزيل النسخة الاحتياطية — اختر مكان حفظها.</string>
+    <string name="backup_exported">تم حفظ النسخة الاحتياطية</string>
+    <string name="backup_export_failed">تعذّر تنزيل النسخة الاحتياطية — تحقق من الاتصال وحاول مجددًا</string>
+    <string name="backup_restored">تمت استعادة النسخة الاحتياطية على التلفاز</string>
+    <string name="backup_restore_failed">تعذّر استعادة النسخة الاحتياطية — تحقق من الاتصال وحاول مجددًا</string>
+    <string name="backup_invalid_file">هذا الملف ليس نسخة احتياطية صالحة من SC Launcher</string>
+</resources>

@@ -1,0 +1,196 @@
+package com.sc.launcher
+
+import android.content.Context
+import android.content.Intent
+import android.graphics.Color
+import android.os.Bundle
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup
+import android.widget.GridLayout
+import android.widget.LinearLayout
+import android.widget.TextView
+import android.widget.Toast
+import androidx.appcompat.app.AppCompatActivity
+
+/**
+ * Kids Mode PIN entry — fully D-pad operable: a 3x4 digit grid plus
+ * Delete and Confirm, all focusable with the glowing frame.
+ *
+ * Modes (intent extra "mode"):
+ * - "exit" (default): enter PIN to leave Kids Mode.
+ * - "disable": same as exit, used from Settings > Kids Mode.
+ * - "change": enter current PIN, then a new PIN (two steps).
+ * - "unlock": enter PIN to open one PIN-locked app (extras "package"
+ *   + "label"); on a correct PIN the app launches, on a wrong PIN the
+ *   prompt stays. Back cancels without launching.
+ *
+ * The PIN is stored in SharedPreferences (parental lock, not
+ * high-security storage — see Prefs).
+ */
+class KidsPinActivity : AppCompatActivity() {
+
+    private lateinit var prefs: Prefs
+    private lateinit var repo: AppRepository
+    private var mode: String = "exit"
+    private var step = 0 // 0 = current PIN, 1 = new PIN (change mode only)
+    private var firstPin: String = ""
+    private val entered = StringBuilder()
+    private var unlockPackage: String = ""
+    private var unlockLabel: String = ""
+
+    private lateinit var dots: TextView
+    private lateinit var titleView: TextView
+
+    override fun attachBaseContext(newBase: Context) {
+        super.attachBaseContext(TvLocale.wrap(newBase))
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        mode = intent.getStringExtra("mode") ?: "exit"
+        unlockPackage = intent.getStringExtra("package") ?: ""
+        unlockLabel = intent.getStringExtra("label") ?: ""
+        prefs = Prefs(this)
+        repo = AppRepository(this, prefs)
+        FocusHelper.accent = prefs.accentColor
+        FocusHelper.performanceMode = prefs.performanceMode
+
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setBackgroundColor(Color.parseColor("#04081A"))
+            layoutParams = ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+            )
+        }
+        titleView = TextView(this).apply {
+            text = when (mode) {
+                "change" -> getString(R.string.pin_enter_current)
+                "unlock" -> getString(R.string.pin_enter_unlock, unlockLabel.ifBlank { getString(R.string.pin_this_app) })
+                else -> getString(R.string.pin_enter_exit)
+            }
+            textSize = 28f
+            setTextColor(Color.WHITE)
+            gravity = Gravity.CENTER
+        }
+        root.addView(titleView)
+        dots = TextView(this).apply {
+            text = "○ ○ ○ ○"
+            textSize = 40f
+            setTextColor(Color.parseColor("#D4AF37"))
+            gravity = Gravity.CENTER
+            setPadding(0, 24, 0, 32)
+        }
+        root.addView(dots)
+
+        val grid = GridLayout(this).apply {
+            columnCount = 3
+            rowCount = 4
+        }
+        val keys = listOf("1", "2", "3", "4", "5", "6", "7", "8", "9", "⌫", "0", "✓")
+        var first: TextView? = null
+        for (key in keys) {
+            val cell = TextView(this).apply {
+                text = key
+                textSize = 32f
+                setTextColor(Color.WHITE)
+                gravity = Gravity.CENTER
+                setPadding(48, 28, 48, 28)
+                isFocusable = true
+                isFocusableInTouchMode = true
+                layoutParams = GridLayout.LayoutParams().apply {
+                    width = GridLayout.LayoutParams.WRAP_CONTENT
+                    height = GridLayout.LayoutParams.WRAP_CONTENT
+                    setMargins(8, 8, 8, 8)
+                }
+            }
+            FocusHelper.attach(cell, 16f)
+            cell.setOnClickListener { onKey(key) }
+            grid.addView(cell)
+            if (first == null) first = cell
+        }
+        root.addView(grid)
+        setContentView(root)
+        grid.post { first?.requestFocus() }
+    }
+
+    private fun onKey(key: String) {
+        when (key) {
+            "⌫" -> {
+                if (entered.isNotEmpty()) entered.deleteCharAt(entered.length - 1)
+            }
+            "✓" -> confirm()
+            else -> {
+                if (entered.length < 4) entered.append(key)
+                if (entered.length == 4) confirm()
+            }
+        }
+        updateDots()
+    }
+
+    private fun updateDots() {
+        dots.text = (0 until 4).joinToString(" ") {
+            if (it < entered.length) "●" else "○"
+        }
+    }
+
+    private fun confirm() {
+        val pin = entered.toString()
+        if (pin.length != 4) {
+            Toast.makeText(this, getString(R.string.pin_enter_4_digits), Toast.LENGTH_SHORT).show()
+            return
+        }
+        when (mode) {
+            "change" -> {
+                if (step == 0) {
+                    if (pin != prefs.kidsPin) {
+                        wrongPin()
+                        return
+                    }
+                    firstPin = pin
+                    step = 1
+                    entered.clear()
+                    updateDots()
+                    titleView.text = getString(R.string.pin_enter_new)
+                    Toast.makeText(this, getString(R.string.pin_now_enter_new), Toast.LENGTH_SHORT).show()
+                } else {
+                    prefs.kidsPin = pin
+                    Toast.makeText(this, getString(R.string.pin_changed), Toast.LENGTH_SHORT).show()
+                    finish()
+                }
+            }
+            "unlock" -> {
+                if (pin == prefs.kidsPin) {
+                    if (unlockPackage.isNotBlank() && !repo.launch(unlockPackage)) {
+                        Toast.makeText(this, getString(R.string.app_not_installed), Toast.LENGTH_SHORT).show()
+                    }
+                    finish()
+                } else {
+                    wrongPin()
+                }
+            }
+            else -> {
+                if (pin == prefs.kidsPin) {
+                    prefs.kidsMode = false
+                    Toast.makeText(this, getString(R.string.kids_off), Toast.LENGTH_SHORT).show()
+                    // Return to the normal home.
+                    val home = Intent(this, MainActivity::class.java).apply {
+                        flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+                    }
+                    startActivity(home)
+                    finish()
+                } else {
+                    wrongPin()
+                }
+            }
+        }
+    }
+
+    private fun wrongPin() {
+        entered.clear()
+        updateDots()
+        Toast.makeText(this, getString(R.string.toast_wrong_pin), Toast.LENGTH_SHORT).show()
+    }
+}

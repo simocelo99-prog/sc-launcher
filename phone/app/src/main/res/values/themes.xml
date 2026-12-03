@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- SC Launcher Remote theme: black x blue Neon x gold. NoActionBar;
+         the app draws its own header with the custom SC logo. -->
+    <style name="Theme.SCLauncherRemote" parent="Theme.AppCompat.NoActionBar">
+        <item name="colorPrimary">@color/neon_blue</item>
+        <item name="colorPrimaryDark">@color/bg</item>
+        <item name="colorAccent">@color/gold</item>
+        <item name="android:windowBackground">@color/bg</item>
+        <item name="android:textColorPrimary">@color/text</item>
+        <item name="android:textColorSecondary">@color/muted</item>
+    </style>
+</resources>

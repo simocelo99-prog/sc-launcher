@@ -1,0 +1,55 @@
+name: Build SC Launcher Phone APK
+
+on:
+  push:
+    paths:
+      - 'phone/**'
+      - '.github/workflows/build-phone-apk.yml'
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Decode signing keystore
+        env:
+          KEYSTORE_B64: ${{ secrets.SC_KEYSTORE_B64 }}
+        run: |
+          echo "$KEYSTORE_B64" | base64 -d > sc-launcher.keystore
+          # prove the decoded keystore is valid and holds our alias
+          keytool -list -keystore sc-launcher.keystore -storepass "${{ secrets.SC_KEYSTORE_PASSWORD }}" -storetype PKCS12 -alias "${{ secrets.SC_KEY_ALIAS }}"
+
+      - name: Build release APK
+        run: >
+          cd phone && ./gradlew assembleRelease
+          -PKEYSTORE_PATH="${{ github.workspace }}/sc-launcher.keystore"
+          -PKEYSTORE_PASSWORD="${{ secrets.SC_KEYSTORE_PASSWORD }}"
+          -PKEY_ALIAS="${{ secrets.SC_KEY_ALIAS }}"
+          -PKEY_PASSWORD="${{ secrets.SC_KEY_PASSWORD }}"
+
+      - name: Verify APK signature (fail if the wrong key was used)
+        run: |
+          APK=phone/app/build/outputs/apk/release/app-release.apk
+          APKSIGNER=$(find "$ANDROID_HOME" -name apksigner -type f 2>/dev/null | head -1)
+          FP=$("$APKSIGNER" verify --print-certs "$APK" | grep -i "SHA-256 digest" | head -1 | tr -d ':' | tr 'A-F' 'a-f')
+          echo "APK signer: $FP"
+          echo "$FP" | grep -qi "ecb8584eb3e714bacb786f58d385a888a001304a6dd253f4e3b0d8bcfa7a4d02" \
+            || { echo "SIGNATURE MISMATCH — APK was not signed with the SC Launcher key!"; exit 1; }
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: sc-launcher-phone-apk
+          path: phone/app/build/outputs/apk/release/app-release.apk
+          if-no-files-found: error

@@ -1,0 +1,55 @@
+plugins {
+    id 'com.android.application'
+    id 'org.jetbrains.kotlin.android'
+}
+
+android {
+    namespace 'com.sc.launcher.remote'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId "com.sc.launcher.remote"
+        minSdk 23
+        targetSdk 34
+        versionCode 1
+        versionName "1.0.0"
+    }
+
+    signingConfigs {
+        // One fixed signing key for every build (from GitHub secrets), so
+        // in-app updates install over the old version instead of failing
+        // with a signature mismatch. Values come from Gradle properties
+        // (-P flags in the workflow).
+        release {
+            storeFile file(findProperty("KEYSTORE_PATH") ?: "sc-launcher.keystore")
+            storeType "PKCS12"
+            storePassword findProperty("KEYSTORE_PASSWORD")
+            keyAlias findProperty("KEY_ALIAS") ?: "sclauncher"
+            keyPassword findProperty("KEY_PASSWORD")
+        }
+    }
+
+    buildTypes {
+        release {
+            signingConfig signingConfigs.release
+            minifyEnabled false
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+    kotlinOptions {
+        jvmTarget = '17'
+    }
+}
+
+dependencies {
+    implementation 'androidx.appcompat:appcompat:1.7.0'
+    // RecyclerView is required for drag-to-reorder (ItemTouchHelper) on the Apps screen.
+    implementation 'androidx.recyclerview:recyclerview:1.3.2'
+    // EncryptedSharedPreferences for the per-TV pairing token.
+    implementation 'androidx.security:security-crypto:1.0.0'
+}

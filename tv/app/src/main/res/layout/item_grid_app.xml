@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Full app grid tile (AppsActivity): larger icon + label. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="@dimen/grid_tile"
+    android:layout_height="190dp"
+    android:orientation="vertical"
+    android:gravity="center"
+    android:background="@drawable/tile_bg"
+    android:focusable="true"
+    android:focusableInTouchMode="true"
+    android:padding="10dp">
+
+    <TextView
+        android:id="@+id/gridLock"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="end"
+        android:text="🔒"
+        android:textSize="16sp"
+        android:visibility="gone" />
+    <ImageView
+        android:id="@+id/gridIcon"
+        android:layout_width="84dp"
+        android:layout_height="84dp"
+        android:scaleType="fitCenter" />
+    <TextView
+        android:id="@+id/gridLabel"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center"
+        android:textColor="@color/white"
+        android:textSize="18sp"
+        android:maxLines="2"
+        android:ellipsize="end"
+        android:layout_marginTop="10dp" />
+    <TextView
+        android:id="@+id/gridFav"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="@string/grid_favorite_badge"
+        android:textColor="#FFC107"
+        android:textSize="14sp"
+        android:visibility="gone" />
+</LinearLayout>

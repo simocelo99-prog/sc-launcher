@@ -1,0 +1,435 @@
+package com.sc.launcher.remote
+
+import android.os.Bundle
+import android.text.InputType
+import android.view.LayoutInflater
+import android.view.View
+import android.view.ViewGroup
+import android.widget.AdapterView
+import android.widget.ArrayAdapter
+import android.widget.Button
+import android.widget.EditText
+import android.widget.Spinner
+import android.widget.TextView
+import androidx.appcompat.app.AlertDialog
+import androidx.fragment.app.Fragment
+import androidx.recyclerview.widget.ItemTouchHelper
+import androidx.recyclerview.widget.LinearLayoutManager
+import androidx.recyclerview.widget.RecyclerView
+import java.util.Collections
+
+/**
+ * App management screen (professional, v1):
+ *  - tap an app -> launches it on the TV IMMEDIATELY (see onAppTapped).
+ *    No animation gates the request and no animation holds the UI thread;
+ *    any animation is cosmetic only and the network call fires at once.
+ *  - drag rows to reorder (ItemTouchHelper); up/down buttons as fallback.
+ *  - star = favorite (shows in the TV Quick Access row).
+ *  - hide/unhide (hidden apps stay listed here, dimmed, with an unhide option).
+ *  - lock/unlock per app (🔒 badge): a locked app asks for the parent PIN
+ *    on the phone before it launches — same PIN as Kids Mode (default
+ *    0000, changeable in Modes). A wrong PIN shows a clear error and the
+ *    TV also prompts for the PIN on its own screen.
+ *  - uninstall (TV shows the Android system confirmation dialog; the user
+ *    confirms with the remote — the phone only sends the command).
+ *  - default IPTV player / default video app pickers at the top.
+ *
+ * Icons are not fetched in v1 (labels only), per the brief.
+ */
+class AppsFragment : Fragment() {
+
+    private lateinit var adapter: AppAdapter
+    private lateinit var emptyText: TextView
+    private lateinit var iptvSpinner: Spinner
+    private lateinit var videoSpinner: Spinner
+    private lateinit var defaultsNote: TextView
+    private var apps: MutableList<AppInfo> = ArrayList()
+    private var editMode = false
+    private var defaultsUiReady = false
+
+    private fun activity(): MainActivity = requireActivity() as MainActivity
+
+    override fun onCreateView(
+        inflater: LayoutInflater,
+        container: ViewGroup?,
+        savedInstanceState: Bundle?
+    ): View? {
+        val view = inflater.inflate(R.layout.fragment_apps, container, false)
+        emptyText = view.findViewById(R.id.apps_empty)
+        iptvSpinner = view.findViewById(R.id.spinner_iptv)
+        videoSpinner = view.findViewById(R.id.spinner_video)
+        defaultsNote = view.findViewById(R.id.defaults_note)
+
+        val recycler = view.findViewById<RecyclerView>(R.id.apps_recycler)
+        recycler.layoutManager = LinearLayoutManager(requireContext())
+        adapter = AppAdapter()
+        recycler.adapter = adapter
+
+        // Drag-to-reorder: long-press a row (or its drag handle) to drag it.
+        val touchHelper = ItemTouchHelper(object : ItemTouchHelper.SimpleCallback(
+            ItemTouchHelper.UP or ItemTouchHelper.DOWN, 0
+        ) {
+            override fun onMove(
+                recyclerView: RecyclerView,
+                viewHolder: RecyclerView.ViewHolder,
+                target: RecyclerView.ViewHolder
+            ): Boolean {
+                val from = viewHolder.bindingAdapterPosition
+                val to = target.bindingAdapterPosition
+                Collections.swap(apps, from, to)
+                adapter.notifyItemMoved(from, to)
+                return true
+            }
+
+            override fun onSwiped(viewHolder: RecyclerView.ViewHolder, direction: Int) {}
+
+            override fun isLongPressDragEnabled(): Boolean = true
+
+            override fun onClear(view: RecyclerView.ViewHolder) {
+                super.onClear(view)
+                postOrder()
+            }
+        })
+        touchHelper.attachToRecyclerView(recycler)
+
+        view.findViewById<Button>(R.id.btn_edit).setOnClickListener { button ->
+            editMode = !editMode
+            (button as Button).text =
+                if (editMode) getString(R.string.done) else getString(R.string.edit)
+            adapter.notifyDataSetChanged()
+        }
+        view.findViewById<Button>(R.id.btn_refresh_apps).setOnClickListener { refresh() }
+        return view
+    }
+
+    override fun onResume() {
+        super.onResume()
+        refresh()
+    }
+
+    // ------------------------------------------------------------ data load
+
+    private fun refresh() {
+        val client = activity().makeClient()
+        if (client == null) {
+            activity().showToast(getString(R.string.not_connected))
+            return
+        }
+        Thread {
+            try {
+                val loaded = client.getApps()
+                val defaults = try {
+                    client.getDefaults()
+                } catch (e: Exception) {
+                    Defaults(null, null)
+                }
+                activity().runOnUiThread {
+                    if (!isAdded) return@runOnUiThread
+                    apps.clear()
+                    apps.addAll(loaded)
+                    adapter.notifyDataSetChanged()
+                    emptyText.visibility = if (apps.isEmpty()) View.VISIBLE else View.GONE
+                    setupDefaultsSpinners(defaults)
+                }
+            } catch (e: Exception) {
+                activity().handleApiError(e)
+                activity().showToast(getString(R.string.load_failed))
+            }
+        }.start()
+    }
+
+    // ------------------------------------------------------------- defaults
+
+    private fun setupDefaultsSpinners(defaults: Defaults) {
+        defaultsUiReady = false
+        val labels = ArrayList<String>()
+        val packages = ArrayList<String?>()
+        labels.add(getString(R.string.none))
+        packages.add(null)
+        for (app in apps) {
+            labels.add(app.label)
+            packages.add(app.packageName)
+        }
+        val spinnerAdapter = ArrayAdapter(
+            requireContext(), android.R.layout.simple_spinner_item, labels
+        ).apply { setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item) }
+        iptvSpinner.adapter = spinnerAdapter
+        videoSpinner.adapter = spinnerAdapter
+        iptvSpinner.setSelection(indexOfPackage(packages, defaults.iptv))
+        videoSpinner.setSelection(indexOfPackage(packages, defaults.video))
+        iptvSpinner.onItemSelectedListener = defaultSelectedListener("iptv", packages)
+        videoSpinner.onItemSelectedListener = defaultSelectedListener("video", packages)
+        defaultsNote.text = getString(R.string.defaults_note)
+        // Ignore the selection events fired by the setup itself.
+        iptvSpinner.post { defaultsUiReady = true }
+    }
+
+    private fun indexOfPackage(packages: List<String?>, target: String?): Int {
+        if (target == null) return 0
+        val index = packages.indexOf(target)
+        return if (index < 0) 0 else index
+    }
+
+    private fun defaultSelectedListener(
+        action: String,
+        packages: List<String?>
+    ): AdapterView.OnItemSelectedListener {
+        return object : AdapterView.OnItemSelectedListener {
+            override fun onItemSelected(
+                parent: AdapterView<*>, view: View?, position: Int, id: Long
+            ) {
+                if (!defaultsUiReady) return
+                val pkg = packages[position]
+                val client = activity().makeClient() ?: return
+                Thread {
+                    try {
+                        if (pkg == null) client.clearDefault(action) else client.setDefault(action, pkg)
+                        activity().showToast(getString(R.string.default_saved))
+                    } catch (e: Exception) {
+                        activity().handleApiError(e)
+                        activity().showToast(getString(R.string.save_failed))
+                    }
+                }.start()
+            }
+
+            override fun onNothingSelected(parent: AdapterView<*>) {}
+        }
+    }
+
+    // -------------------------------------------------------------- actions
+
+    /**
+     * INSTANT LAUNCH (firm v1 constraint): the launch command is sent the
+     * moment the row is tapped. No animation, no delay, nothing runs on the
+     * UI thread — the background thread is started directly from the tap.
+     * Exception: a PIN-locked app asks for the parent PIN first — the TV
+     * would refuse the launch without it.
+     */
+    private fun onAppTapped(app: AppInfo) {
+        if (app.locked) {
+            promptPinAndLaunch(app)
+            return
+        }
+        launchApp(app, pin = null)
+    }
+
+    /** Sends the launch (with an optional PIN) and handles PIN failures. */
+    private fun launchApp(app: AppInfo, pin: String?) {
+        val client = activity().makeClient()
+        if (client == null) {
+            activity().showToast(getString(R.string.not_connected))
+            return
+        }
+        Thread {
+            try {
+                when (client.launchDetailed(app.packageName, pin)) {
+                    LaunchResult.OK -> {
+                        // Launched on the TV.
+                    }
+                    LaunchResult.PIN_REQUIRED -> activity().runOnUiThread {
+                        if (isAdded) showPinLaunchError(app, getString(R.string.lock_pin_required))
+                    }
+                    LaunchResult.WRONG_PIN -> activity().runOnUiThread {
+                        if (isAdded) showPinLaunchError(app, getString(R.string.wrong_pin))
+                    }
+                    LaunchResult.FAILED -> activity().showToast(getString(R.string.launch_failed))
+                }
+            } catch (e: Exception) {
+                activity().handleApiError(e)
+                activity().showToast(getString(R.string.launch_failed))
+            }
+        }.start()
+    }
+
+    /** PIN prompt for a locked app; the PIN is sent with the launch. */
+    private fun promptPinAndLaunch(app: AppInfo) {
+        val input = EditText(requireContext()).apply {
+            hint = getString(R.string.pin_hint)
+            inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_PASSWORD
+        }
+        AlertDialog.Builder(requireContext())
+            .setTitle(getString(R.string.locked_app_title, app.label))
+            .setMessage(R.string.locked_app_message)
+            .setView(input)
+            .setPositiveButton(R.string.launch) { _, _ ->
+                val pin = input.text.toString().trim()
+                if (pin.length != 4) {
+                    activity().showToast(getString(R.string.pin_invalid))
+                    return@setPositiveButton
+                }
+                launchApp(app, pin)
+            }
+            .setNegativeButton(R.string.cancel, null)
+            .show()
+    }
+
+    /** Wrong/missing PIN: clear error, a retry, and the on-TV prompt note. */
+    private fun showPinLaunchError(app: AppInfo, message: String) {
+        AlertDialog.Builder(requireContext())
+            .setTitle(getString(R.string.locked_app_title, app.label))
+            .setMessage(getString(R.string.lock_pin_error, message))
+            .setPositiveButton(R.string.try_again) { _, _ -> promptPinAndLaunch(app) }
+            .setNegativeButton(R.string.cancel, null)
+            .show()
+    }
+
+    /** Lock/unlock one app (POST /api/apps/lock). */
+    private fun toggleLocked(app: AppInfo) {
+        val client = activity().makeClient() ?: return
+        val newValue = !app.locked
+        Thread {
+            try {
+                client.setLocked(app.packageName, newValue)
+                app.locked = newValue
+                activity().runOnUiThread { adapter.notifyDataSetChanged() }
+            } catch (e: Exception) {
+                activity().handleApiError(e)
+                activity().showToast(getString(R.string.save_failed))
+            }
+        }.start()
+    }
+
+    private fun toggleFavorite(app: AppInfo) {
+        val client = activity().makeClient() ?: return
+        val newValue = !app.favorite
+        Thread {
+            try {
+                client.setFavorite(app.packageName, newValue)
+                app.favorite = newValue
+                activity().runOnUiThread { adapter.notifyDataSetChanged() }
+            } catch (e: Exception) {
+                activity().handleApiError(e)
+                activity().showToast(getString(R.string.save_failed))
+            }
+        }.start()
+    }
+
+    private fun toggleHidden(app: AppInfo) {
+        val client = activity().makeClient() ?: return
+        val newValue = !app.hidden
+        Thread {
+            try {
+                client.setHidden(app.packageName, newValue)
+                app.hidden = newValue
+                activity().runOnUiThread { adapter.notifyDataSetChanged() }
+            } catch (e: Exception) {
+                activity().handleApiError(e)
+                activity().showToast(getString(R.string.save_failed))
+            }
+        }.start()
+    }
+
+    private fun moveApp(app: AppInfo, delta: Int) {
+        val from = apps.indexOf(app)
+        val to = from + delta
+        if (from < 0 || to < 0 || to >= apps.size) return
+        Collections.swap(apps, from, to)
+        adapter.notifyItemMoved(from, to)
+        postOrder()
+    }
+
+    private fun postOrder() {
+        val client = activity().makeClient() ?: return
+        val order = apps.map { it.packageName }
+        Thread {
+            try {
+                client.setOrder(order)
+            } catch (e: Exception) {
+                activity().handleApiError(e)
+                activity().showToast(getString(R.string.save_failed))
+            }
+        }.start()
+    }
+
+    private fun confirmUninstall(app: AppInfo) {
+        AlertDialog.Builder(requireContext())
+            .setTitle(getString(R.string.uninstall_title, app.label))
+            .setMessage(R.string.uninstall_message)
+            .setPositiveButton(R.string.uninstall) { _, _ ->
+                val client = activity().makeClient() ?: return@setPositiveButton
+                Thread {
+                    try {
+                        client.requestUninstall(app.packageName)
+                        activity().showToast(getString(R.string.uninstall_sent))
+                        // The list refreshes after the user confirms on the TV.
+                        Thread.sleep(1500)
+                        refresh()
+                    } catch (e: Exception) {
+                        activity().handleApiError(e)
+                        activity().showToast(getString(R.string.save_failed))
+                    }
+                }.start()
+            }
+            .setNegativeButton(R.string.cancel, null)
+            .show()
+    }
+
+    // -------------------------------------------------------------- adapter
+
+    private inner class AppAdapter : RecyclerView.Adapter<AppViewHolder>() {
+
+        override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): AppViewHolder {
+            val view = LayoutInflater.from(parent.context)
+                .inflate(R.layout.item_app, parent, false)
+            return AppViewHolder(view)
+        }
+
+        override fun onBindViewHolder(holder: AppViewHolder, position: Int) {
+            holder.bind(apps[position])
+        }
+
+        override fun getItemCount(): Int = apps.size
+    }
+
+    private inner class AppViewHolder(view: View) : RecyclerView.ViewHolder(view) {
+        private val labelText: TextView = view.findViewById(R.id.app_label)
+        private val packageText: TextView = view.findViewById(R.id.app_package)
+        private val starButton: Button = view.findViewById(R.id.btn_favorite)
+        private val lockButton: Button = view.findViewById(R.id.btn_lock)
+        private val hideButton: Button = view.findViewById(R.id.btn_hide)
+        private val upButton: Button = view.findViewById(R.id.btn_up)
+        private val downButton: Button = view.findViewById(R.id.btn_down)
+        private val uninstallButton: Button = view.findViewById(R.id.btn_uninstall)
+
+        fun bind(app: AppInfo) {
+            labelText.text = app.label
+            packageText.text = app.packageName
+            starButton.text = if (app.favorite) "★" else "☆"
+            // Lock badge: locked apps show 🔒 (gold) and ask for the PIN.
+            lockButton.text = if (app.locked) "🔒" else "🔓"
+            lockButton.setTextColor(
+                if (app.locked) requireContext().getColor(R.color.gold)
+                else requireContext().getColor(R.color.muted)
+            )
+            hideButton.text =
+                if (app.hidden) getString(R.string.unhide) else getString(R.string.hide)
+            // Hidden apps stay listed here, dimmed, so they can be unhidden.
+            itemView.alpha = if (app.hidden) 0.55f else 1.0f
+
+            val editVisible = if (editMode) View.VISIBLE else View.GONE
+            upButton.visibility = editVisible
+            downButton.visibility = editVisible
+            uninstallButton.visibility = editVisible
+
+            // Tap = launch, but only outside edit mode (in edit mode taps
+            // must not fire a launch while the user is rearranging).
+            itemView.setOnClickListener {
+                if (!editMode) onAppTapped(app)
+            }
+            itemView.setOnLongClickListener {
+                if (!editMode) {
+                    editMode = true
+                    adapter.notifyDataSetChanged()
+                    activity().showToast(getString(R.string.edit_mode_hint))
+                }
+                true
+            }
+            starButton.setOnClickListener { toggleFavorite(app) }
+            lockButton.setOnClickListener { toggleLocked(app) }
+            hideButton.setOnClickListener { toggleHidden(app) }
+            upButton.setOnClickListener { moveApp(app, -1) }
+            downButton.setOnClickListener { moveApp(app, 1) }
+            uninstallButton.setOnClickListener { confirmUninstall(app) }
+        }
+    }
+}

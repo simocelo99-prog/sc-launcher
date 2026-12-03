@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Launcher icon: SC monogram + play triangle + gold accent bar on black.
+     Custom asset for SC Launcher; not Google TV branding. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <path android:fillColor="#04081A"
+        android:pathData="M0,0h108v108H0z" />
+    <path android:fillColor="#1E90FF"
+        android:pathData="M22,34 L54,34 L54,44 L32,44 L32,50 L50,50 L50,60 L32,60 L32,66 L54,66 L54,76 L22,76 Z" />
+    <path android:fillColor="#00D4FF"
+        android:pathData="M62,32 L92,54 L62,76 Z" />
+    <path android:fillColor="#D4AF37"
+        android:pathData="M22,84 L86,84 L86,89 L22,89 Z" />
+</vector>

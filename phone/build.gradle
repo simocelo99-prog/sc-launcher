@@ -1,0 +1,7 @@
+// Top-level build file for the SC Launcher phone companion app.
+// Aligned to the proven sc-fast-view / TV setup: AGP 8.13.0 + Kotlin
+// 2.0.21 + Gradle 8.14.3 + JDK 21 in CI.
+plugins {
+    id 'com.android.application' version '8.13.0' apply false
+    id 'org.jetbrains.kotlin.android' version '2.0.21' apply false
+}

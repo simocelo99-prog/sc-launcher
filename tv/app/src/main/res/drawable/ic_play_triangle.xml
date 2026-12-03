@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SC logo: custom vector asset for this app only — SC monogram + play
+     triangle with a gold accent bar. Black x blue Neon x gold identity;
+     NOT Google TV styling, layout, or branding. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="48dp" android:height="48dp"
+    android:viewportWidth="48" android:viewportHeight="48">
+    <path
+        android:fillColor="#1E90FF"
+        android:pathData="M10,6 L42,24 L10,42 Z" />
+    <path
+        android:fillColor="#00D4FF"
+        android:pathData="M16,13 L36,24 L16,35 Z" />
+    <!-- Gold accent underline -->
+    <path
+        android:fillColor="#D4AF37"
+        android:pathData="M8,44 L40,44 L40,47 L8,47 Z" />
+</vector>

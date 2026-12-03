@@ -1,0 +1,305 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">SC Launcher – Premium Edition</string>
+    <string name="home">Home</string>
+    <string name="favorites">Favorites</string>
+    <string name="quick_control">Quick Control</string>
+    <string name="recent">Recent</string>
+    <string name="iptv">IPTV</string>
+    <string name="apps">Apps</string>
+    <string name="settings">Settings</string>
+    <string name="quick_access">Quick Access</string>
+    <string name="installed_apps">Installed Apps</string>
+    <string name="dynamic_wallpapers">Dynamic\nWallpapers</string>
+    <string name="your_entertainment_hub">YOUR\nENTERTAINMENT HUB</string>
+    <string name="explore_now">Explore now</string>
+    <string name="select">Select</string>
+    <string name="ok">OK</string>
+    <string name="back">Back</string>
+    <string name="manage_apps">Manage Apps</string>
+    <string name="all_apps">All Apps</string>
+    <string name="wallpaper">Wallpaper</string>
+    <string name="wallpaper_neon">Dynamic Neon</string>
+    <string name="wallpaper_cinematic">Cinematic Wallpapers</string>
+    <string name="wallpaper_black">Pure Black</string>
+    <string name="accent_color">Accent color</string>
+    <string name="hide_show_apps">Hide / show apps</string>
+    <string name="reorder_apps">Reorder apps</string>
+    <string name="phone_pairing">Phone pairing</string>
+    <string name="weather_city">Weather city</string>
+    <string name="pairing_code_hint">Enter this code in the SC Launcher phone app to pair it.</string>
+    <string name="new_code">New code</string>
+    <string name="app_not_installed">App is not installed</string>
+    <string name="no_iptv_player">No IPTV player installed — install one from the Play Store</string>
+    <string name="move_up">Move up</string>
+    <string name="move_down">Move down</string>
+    <string name="hidden">Hidden</string>
+    <string name="shown">Shown</string>
+    <string name="city_cairo">Cairo</string>
+    <string name="city_alexandria">Alexandria</string>
+    <string name="city_giza">Giza</string>
+    <string name="city_riyadh">Riyadh</string>
+    <string name="city_jeddah">Jeddah</string>
+    <string name="city_dubai">Dubai</string>
+    <string name="city_doha">Doha</string>
+    <string name="city_kuwait">Kuwait City</string>
+
+    <!-- App language (System default / العربية / English). The Arabic and
+         English option labels are the languages' own names, so they are
+         identical in values/strings.xml and values-ar/strings.xml.
+         Same keys/values as the phone companion. -->
+    <string name="language_button">Language</string>
+    <string name="language_title">App language</string>
+    <string name="language_system">System default</string>
+    <string name="language_arabic">العربية</string>
+    <string name="language_english">English</string>
+    <string name="language_row">Language: %1$s</string>
+    <string name="cancel">Cancel</string>
+    <string name="dialog_ok">OK</string>
+    <string name="on">ON</string>
+    <string name="off">OFF</string>
+
+    <!-- Personalization — same keys/values as the phone companion. -->
+    <string name="icon_shape_title">Icon shape</string>
+    <string name="icon_rounded">Rounded</string>
+    <string name="icon_square">Square</string>
+    <string name="icon_circle">Circle</string>
+    <string name="icon_style_title">Icon style</string>
+    <string name="icon_style_neon">Neon glow</string>
+    <string name="icon_style_flat">Flat</string>
+    <string name="icon_size_title">Icon size</string>
+    <string name="icon_small">Small</string>
+    <string name="icon_medium">Medium</string>
+    <string name="icon_large">Large</string>
+    <string name="font_size_title">Font size</string>
+    <string name="font_small">Small</string>
+    <string name="font_medium">Medium</string>
+    <string name="font_large">Large</string>
+    <string name="glow_title">Lighting / glow color</string>
+    <string name="section_order_title">Home section order</string>
+    <string name="section_hero">Hero banner</string>
+    <string name="section_quick">Quick Access</string>
+    <string name="section_apps">Installed Apps</string>
+    <string name="section_wallpapers">Wallpapers</string>
+    <string name="clock_title">Clock shape</string>
+    <string name="clock_digital">Digital</string>
+    <string name="clock_analog">Analog</string>
+    <string name="background_title">Background</string>
+    <string name="transparency_title">Menu transparency</string>
+
+    <!-- Context menu (long-press OK / MENU key) — emoji prefixes kept. -->
+    <string name="menu_add_favorite">★  Add to favorites</string>
+    <string name="menu_remove_favorite">★  Remove from favorites</string>
+    <string name="menu_hide_app">🙈  Hide app</string>
+    <string name="menu_unhide_app">👁  Unhide app</string>
+    <string name="menu_move">⇄  Move</string>
+    <string name="menu_unlock_app">🔓  Unlock app (remove PIN)</string>
+    <string name="menu_lock_app">🔒  Lock app with PIN</string>
+    <string name="menu_uninstall">🗑  Uninstall</string>
+    <string name="menu_set_default_iptv">📺  Set as default IPTV player</string>
+    <string name="menu_set_default_video">🎬  Set as default video app</string>
+    <string name="menu_move_up">↑  Move up</string>
+    <string name="menu_move_down">↓  Move down</string>
+    <string name="menu_move_up_order">↑  Move up in order</string>
+    <string name="menu_move_down_order">↓  Move down in order</string>
+    <string name="menu_clear_default">✕  Clear default</string>
+
+    <!-- Toasts. -->
+    <string name="toast_no_favorites">No favorites yet — long-press OK on an app to add one</string>
+    <string name="toast_wallpaper">Wallpaper: %1$s</string>
+    <string name="toast_app_unlocked">%1$s unlocked</string>
+    <string name="toast_app_locked">%1$s locked — PIN required to open</string>
+    <string name="toast_default_iptv">Default IPTV: %1$s</string>
+    <string name="toast_default_video">Default video: %1$s</string>
+    <string name="toast_move_mode">Move mode: ← → to move, OK to confirm</string>
+    <string name="toast_theme_applied">Theme applied: %1$s</string>
+    <string name="toast_screensaver_off">Screensaver off</string>
+    <string name="toast_screensaver_on">Screensaver: %1$s</string>
+    <string name="toast_kids_on">Kids Mode ON</string>
+    <string name="toast_performance_on">Performance Mode ON</string>
+    <string name="toast_performance_off">Performance Mode OFF</string>
+    <string name="toast_wrong_pin">Wrong PIN</string>
+    <string name="toast_backup_saved">Backup saved: %1$s</string>
+    <string name="toast_backup_write_failed">Could not write the backup file</string>
+    <string name="toast_backup_not_found">No backup file found at that path yet</string>
+    <string name="toast_backup_restored">Backup restored — restart the launcher to see everything</string>
+    <string name="toast_backup_corrupt">Backup file is corrupt or not an SC Launcher backup</string>
+    <string name="toast_wifi_on">Wi-Fi on</string>
+    <string name="toast_wifi_off">Wi-Fi off</string>
+    <string name="toast_wifi_blocked">This TV does not let apps switch Wi-Fi — opening Wi-Fi settings</string>
+    <string name="toast_brightness_permission">Brightness control needs permission — opening system settings</string>
+    <string name="toast_brightness_unavailable">Brightness control is not available on this Android version — use Display settings</string>
+    <string name="toast_brightness_failed">Could not set brightness on this TV</string>
+    <string name="toast_open_settings_failed">Could not open system settings</string>
+
+    <!-- Home screen. -->
+    <string name="exit_kids_mode">Exit Kids Mode</string>
+    <string name="hint_favorites">★ favorites — long-press OK for options</string>
+    <string name="hint_apps_grid">  — long-press OK for options</string>
+    <string name="bottom_select">✥  Select</string>
+    <string name="bottom_ok">   ◉  OK</string>
+    <string name="bottom_back">   ↩  Back</string>
+    <string name="bottom_move_hint">   ⟵ ⟶ move • OK confirm • Back cancel</string>
+    <string name="bottom_manage_apps">▦  Manage Apps</string>
+    <string name="grid_favorite_badge">★ favorite</string>
+
+    <!-- Settings sections. -->
+    <string name="settings_personalization">Personalization</string>
+    <string name="settings_theme_store">Theme Store</string>
+    <string name="settings_screensaver">Screensaver</string>
+    <string name="settings_default_apps">Default apps</string>
+    <string name="settings_kids_mode">Kids Mode</string>
+    <string name="settings_performance_mode">Performance Mode</string>
+    <string name="settings_device_info">Device Info</string>
+    <string name="settings_about">About</string>
+    <string name="settings_switch_launcher">Switch launcher</string>
+    <string name="backup_title">Backup &amp; restore</string>
+
+    <!-- Settings: wallpaper / personalization. -->
+    <string name="wallpaper_note">Drawn programmatically — no downloads, stays fast on low-end TVs.</string>
+    <string name="wallpaper_custom_option">Custom image (from phone)</string>
+    <string name="wallpaper_custom_note">A custom wallpaper sent from the phone appears here automatically.</string>
+    <string name="wallpaper_black_lightest">Pure Black (lightest)</string>
+    <string name="background_cinematic">Cinematic</string>
+    <string name="glow_neon_blue">Neon Blue</string>
+    <string name="glow_cyan">Cyan</string>
+    <string name="glow_purple">Purple</string>
+    <string name="glow_pink">Pink</string>
+    <string name="glow_green">Green</string>
+    <string name="glow_gold">Gold</string>
+    <string name="section_order_note">Section order (OK on a row to move it)</string>
+    <string name="section_quick_favorites">Quick Access (favorites)</string>
+    <string name="section_wallpapers_card">Dynamic Wallpapers card</string>
+    <string name="section_order_travel_note">Note: the Dynamic Wallpapers card sits beside the Installed Apps row in the mockup layout, so it travels with that row.</string>
+    <string name="transparency_note">Menu transparency: %1$d%%  (focus the bar, ← → to change)</string>
+
+    <!-- Settings: manage apps. -->
+    <string name="manage_note">OK on an app for options: favorite, hide/unhide, move, uninstall.</string>
+    <string name="status_locked">🔒 Locked</string>
+    <string name="status_favorite">★ Favorite</string>
+    <string name="status_default_iptv">Default IPTV</string>
+    <string name="status_default_video">Default video</string>
+
+    <!-- Settings: Theme Store. -->
+    <string name="themes_note">Local gallery only — bundled themes plus your own wallpapers from the phone. No server, no downloads. OK on a theme applies it live.</string>
+    <string name="theme_row_format">%1$s  —  glow %2$s, %3$s, %4$s</string>
+    <string name="themes_no_custom_note">No custom wallpaper yet — send one from the phone app and it appears here.</string>
+
+    <!-- Settings: Quick Control entry. -->
+    <string name="quick_entry_note">Wi-Fi, sound/volume, brightness and screen settings. Only what the TV actually allows is a live control — the rest shows the real status and opens the matching system screen.</string>
+    <string name="quick_open_center">⚡  Open Quick Control Center</string>
+
+    <!-- Settings: screensaver. -->
+    <string name="screensaver_note">Cinematic idle screen: big clock + date over your current wallpaper (built-in wallpapers rotate every 30 s). Any remote key exits it. It only runs while the launcher is in the foreground, so it never fights the system\'s own screensaver.</string>
+    <string name="screensaver_off">Off</string>
+    <string name="screensaver_after_1_minute">After 1 minute</string>
+    <string name="screensaver_after_2_minutes">After 2 minutes</string>
+    <string name="screensaver_after_5_minutes">After 5 minutes</string>
+    <string name="screensaver_after_10_minutes">After 10 minutes</string>
+    <string name="screensaver_after_15_minutes">After 15 minutes</string>
+    <string name="screensaver_preview">▶  Preview screensaver now</string>
+
+    <!-- Settings: backup &amp; restore. -->
+    <string name="backup_note">One JSON file with ALL launcher state: settings, favorites, hidden apps, order, wallpaper choice, PIN, Kids allowed apps, locked apps, personalization and themes. The pairing token is NOT included. WARNING: the file contains the parent PIN — keep it private.</string>
+    <string name="backup_export_row">⬇  Export backup</string>
+    <string name="backup_file_note">Backup file: %1$s  (%2$s)</string>
+    <string name="backup_file_exists">exists</string>
+    <string name="backup_file_missing">not exported yet</string>
+    <string name="backup_import_row">⬆  Import backup from that file</string>
+
+    <!-- Settings: about. -->
+    <string name="about_identity">Completely free. SC branding throughout — a launcher with its own identity, not a copy of Google TV.</string>
+    <string name="about_version">Version 1.0.0 — runs on Android TV and TV boxes (Android 5.0 / API 21 and newer), Leanback and non-Leanback, 720p / 1080p / 4K.</string>
+    <string name="about_fast">Fast, stable, extensible: no ads, no heavy assets, works offline on your home Wi-Fi.</string>
+
+    <!-- Settings: default apps. -->
+    <string name="defaults_tv_note">The IPTV tile (and video openings) use these when set and installed.</string>
+    <string name="defaults_iptv_row">Default IPTV player: %1$s</string>
+    <string name="defaults_video_row">Default video app: %1$s</string>
+    <string name="defaults_not_set">Not set</string>
+    <string name="choose_default_iptv">Choose default IPTV player</string>
+    <string name="choose_default_video">Choose default video app</string>
+
+    <!-- Settings: pairing. -->
+    <string name="pairing_note">Enter this code in the SC Launcher phone app (same Wi-Fi) to pair it.</string>
+    <string name="pairing_status_not_paired">Status: not paired yet.</string>
+    <string name="pairing_status_paired">Status: paired ✓</string>
+    <string name="pairing_new_code">↻  New code</string>
+
+    <!-- Settings: weather city. -->
+    <string name="city_note">v1 shows a static 24° for the chosen city — no weather API call.</string>
+
+    <!-- Settings: Kids Mode. -->
+    <string name="kids_note">When ON, home shows ONLY the apps you allow below. Settings, Device Info, Personalization, pairing and Manage Apps are all hidden. Exit needs the PIN (default 0000).</string>
+    <string name="kids_state_on">ON — Kids Mode is active</string>
+    <string name="kids_state_off">OFF</string>
+    <string name="kids_row">Kids Mode: %1$s</string>
+    <string name="kids_allowed_note">Allowed apps (OK toggles):</string>
+    <string name="kids_change_pin">🔑  Change PIN</string>
+
+    <!-- Settings: Performance Mode. -->
+    <string name="performance_tv_note">For low-end TVs: no focus-scale animations, no banner auto-rotate, flat borders instead of glow, static background only, smaller icon cache and downscaled wallpaper bitmap. Applies live.</string>
+    <string name="performance_row">Performance Mode: %1$s</string>
+
+    <!-- Settings: Device Info entry. -->
+    <string name="device_info_entry_note">Live values read from Android — storage, RAM, internet, Android version, device. Never estimated.</string>
+    <string name="device_info_open">📱  Open Device Info Center</string>
+
+    <!-- Settings: switch launcher. -->
+    <string name="switch_launcher_note">SC Launcher never sets itself as default silently. Use this to go back to your previous launcher at any time.</string>
+    <string name="switch_launcher_open">🏠  Open system Home settings</string>
+    <string name="switch_launcher_chooser">Choose home app</string>
+    <string name="switch_launcher_hint">Open system Settings &gt; Apps &gt; Default apps &gt; Home app</string>
+
+    <!-- Kids PIN entry. -->
+    <string name="pin_enter_current">Enter current PIN</string>
+    <string name="pin_enter_new">Enter new PIN</string>
+    <string name="pin_now_enter_new">Now enter the new PIN</string>
+    <string name="pin_enter_4_digits">Enter 4 digits</string>
+    <string name="pin_enter_exit">Enter PIN to exit Kids Mode</string>
+    <string name="pin_enter_unlock">Enter PIN to open %1$s</string>
+    <string name="pin_this_app">this app</string>
+    <string name="pin_changed">PIN changed</string>
+    <string name="kids_off">Kids Mode off</string>
+
+    <!-- Screensaver. -->
+    <string name="screensaver_exit_hint">Press any key to exit</string>
+
+    <!-- Quick Control Center. -->
+    <string name="quick_subtitle">Wi-Fi, sound, brightness and screen — only real controls are shown as controls.</string>
+    <string name="quick_open_wifi_settings">Open Wi-Fi settings</string>
+    <string name="quick_mute">Mute / unmute</string>
+    <string name="quick_open_display_settings">Open Display / screen settings</string>
+    <string name="quick_brightness_hint">Brightness: tap the row above to allow SC Launcher to change it, or use Display settings.</string>
+    <string name="wifi_unavailable">Wi-Fi: unavailable on this device</string>
+    <string name="wifi_off_try_on">Wi-Fi: OFF  —  OK to try turning it on</string>
+    <string name="wifi_on_named">Wi-Fi: ON — %1$s  (OK to try turning it off)</string>
+    <string name="wifi_on_connected">Wi-Fi: ON — connected  (OK to try turning it off)</string>
+    <string name="volume_row">Volume: %1$s  %2$d/%3$d  (← → to change)</string>
+    <string name="brightness_unavailable">Brightness: unavailable on this device</string>
+    <string name="brightness_row">Brightness: %1$s  %2$d%%%3$s</string>
+    <string name="brightness_change_hint">  (← → to change)</string>
+    <string name="brightness_tap_hint">  (tap to allow changing it)</string>
+
+    <!-- Device Info Center. -->
+    <string name="device_storage_total">Storage — total</string>
+    <string name="device_storage_used">Storage — used</string>
+    <string name="device_storage_free">Storage — free</string>
+    <string name="device_ram_total">RAM — total</string>
+    <string name="device_ram_available">RAM — available</string>
+    <string name="device_ram_used">RAM — used</string>
+    <string name="device_internet">Internet</string>
+    <string name="device_wifi_network">Wi-Fi network</string>
+    <string name="device_android_version">Android version</string>
+    <string name="device_model">Device model</string>
+    <string name="device_brand">Brand</string>
+    <string name="device_manufacturer">Manufacturer</string>
+    <string name="device_unavailable">unavailable</string>
+    <string name="device_not_connected">Not connected</string>
+    <string name="device_connected_wifi">Connected (Wi-Fi)</string>
+    <string name="device_connected_ethernet">Connected (Ethernet)</string>
+    <string name="device_connected_mobile">Connected (Mobile data)</string>
+    <string name="device_connected">Connected</string>
+    <string name="device_android_value">Android %1$s  (API %2$d)</string>
+    <string name="device_refresh">↻  Refresh</string>
+</resources>

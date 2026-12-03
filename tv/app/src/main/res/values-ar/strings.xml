@@ -1,0 +1,313 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Arabic (Egyptian-friendly Modern Standard Arabic) strings for
+     SC Launcher TV. Every string in res/values/strings.xml has a
+     translation here with the SAME name and the SAME format arguments
+     (%1$s, %1$d …) in the same positions. English
+     (res/values/strings.xml) stays the fallback for any string missing
+     here. Adding another language later is just a new values-xx folder.
+     Strings shared with the phone companion use the phone's exact
+     Arabic values. -->
+<resources>
+    <string name="app_name">SC Launcher – Premium Edition</string>
+    <string name="home">الرئيسية</string>
+    <string name="favorites">المفضلة</string>
+    <string name="quick_control">التحكم السريع</string>
+    <string name="recent">الأخيرة</string>
+    <string name="iptv">IPTV</string>
+    <string name="apps">التطبيقات</string>
+    <string name="settings">الإعدادات</string>
+    <string name="quick_access">الوصول السريع</string>
+    <string name="installed_apps">التطبيقات المثبتة</string>
+    <string name="dynamic_wallpapers">خلفيات\nديناميكية</string>
+    <string name="your_entertainment_hub">مركز\nالترفيه الخاص بك</string>
+    <string name="explore_now">استكشف الآن</string>
+    <string name="select">اختيار</string>
+    <string name="ok">OK</string>
+    <string name="back">رجوع</string>
+    <string name="manage_apps">إدارة التطبيقات</string>
+    <string name="all_apps">كل التطبيقات</string>
+    <string name="wallpaper">الخلفية</string>
+    <string name="wallpaper_neon">نيون ديناميكي</string>
+    <string name="wallpaper_cinematic">خلفيات سينمائية</string>
+    <string name="wallpaper_black">أسود خالص</string>
+    <string name="accent_color">لون التمييز</string>
+    <string name="hide_show_apps">إخفاء / إظهار التطبيقات</string>
+    <string name="reorder_apps">إعادة ترتيب التطبيقات</string>
+    <string name="phone_pairing">اقتران الهاتف</string>
+    <string name="weather_city">مدينة الطقس</string>
+    <string name="pairing_code_hint">أدخل هذا الرمز في تطبيق SC Launcher على الهاتف للاقتران به.</string>
+    <string name="new_code">رمز جديد</string>
+    <string name="app_not_installed">التطبيق غير مثبت</string>
+    <string name="no_iptv_player">لا يوجد مشغّل IPTV مثبت — ثبّت واحدًا من متجر Play</string>
+    <string name="move_up">نقل لأعلى</string>
+    <string name="move_down">نقل لأسفل</string>
+    <string name="hidden">مخفي</string>
+    <string name="shown">ظاهر</string>
+    <string name="city_cairo">القاهرة</string>
+    <string name="city_alexandria">الإسكندرية</string>
+    <string name="city_giza">الجيزة</string>
+    <string name="city_riyadh">الرياض</string>
+    <string name="city_jeddah">جدة</string>
+    <string name="city_dubai">دبي</string>
+    <string name="city_doha">الدوحة</string>
+    <string name="city_kuwait">مدينة الكويت</string>
+
+    <!-- App language (System default / العربية / English). The Arabic and
+         English option labels are the languages' own names, so they are
+         identical in values/strings.xml and values-ar/strings.xml.
+         Same keys/values as the phone companion. -->
+    <string name="language_button">اللغة</string>
+    <string name="language_title">لغة التطبيق</string>
+    <string name="language_system">لغة النظام</string>
+    <string name="language_arabic">العربية</string>
+    <string name="language_english">English</string>
+    <string name="language_row">اللغة: %1$s</string>
+    <string name="cancel">إلغاء</string>
+    <string name="dialog_ok">موافق</string>
+    <string name="on">مفعّل</string>
+    <string name="off">متوقف</string>
+
+    <!-- Personalization — same keys/values as the phone companion. -->
+    <string name="icon_shape_title">شكل الأيقونات</string>
+    <string name="icon_rounded">مستديرة</string>
+    <string name="icon_square">مربعة</string>
+    <string name="icon_circle">دائرية</string>
+    <string name="icon_style_title">نمط الأيقونات</string>
+    <string name="icon_style_neon">نيون متوهج</string>
+    <string name="icon_style_flat">مسطّح</string>
+    <string name="icon_size_title">حجم الأيقونات</string>
+    <string name="icon_small">صغير</string>
+    <string name="icon_medium">متوسط</string>
+    <string name="icon_large">كبير</string>
+    <string name="font_size_title">حجم الخط</string>
+    <string name="font_small">صغير</string>
+    <string name="font_medium">متوسط</string>
+    <string name="font_large">كبير</string>
+    <string name="glow_title">الإضاءة / لون التوهج</string>
+    <string name="section_order_title">ترتيب أقسام الرئيسية</string>
+    <string name="section_hero">البانر الرئيسي</string>
+    <string name="section_quick">الوصول السريع</string>
+    <string name="section_apps">التطبيقات المثبتة</string>
+    <string name="section_wallpapers">الخلفيات</string>
+    <string name="clock_title">شكل الساعة</string>
+    <string name="clock_digital">رقمية</string>
+    <string name="clock_analog">عقارب</string>
+    <string name="background_title">الخلفية</string>
+    <string name="transparency_title">شفافية القائمة</string>
+
+    <!-- Context menu (long-press OK / MENU key) — emoji prefixes kept. -->
+    <string name="menu_add_favorite">★  إضافة إلى المفضلة</string>
+    <string name="menu_remove_favorite">★  إزالة من المفضلة</string>
+    <string name="menu_hide_app">🙈  إخفاء التطبيق</string>
+    <string name="menu_unhide_app">👁  إظهار التطبيق</string>
+    <string name="menu_move">⇄  نقل</string>
+    <string name="menu_unlock_app">🔓  إلغاء قفل التطبيق (إزالة رمز PIN)</string>
+    <string name="menu_lock_app">🔒  قفل التطبيق برمز PIN</string>
+    <string name="menu_uninstall">🗑  إلغاء التثبيت</string>
+    <string name="menu_set_default_iptv">📺  تعيين كمشغّل IPTV الافتراضي</string>
+    <string name="menu_set_default_video">🎬  تعيين كتطبيق الفيديو الافتراضي</string>
+    <string name="menu_move_up">↑  نقل لأعلى</string>
+    <string name="menu_move_down">↓  نقل لأسفل</string>
+    <string name="menu_move_up_order">↑  نقل لأعلى في الترتيب</string>
+    <string name="menu_move_down_order">↓  نقل لأسفل في الترتيب</string>
+    <string name="menu_clear_default">✕  مسح الافتراضي</string>
+
+    <!-- Toasts. -->
+    <string name="toast_no_favorites">لا توجد مفضلة بعد — اضغط مطولًا على زر OK على أي تطبيق لإضافته</string>
+    <string name="toast_wallpaper">الخلفية: %1$s</string>
+    <string name="toast_app_unlocked">تم إلغاء قفل %1$s</string>
+    <string name="toast_app_locked">تم قفل %1$s — يلزم رمز PIN لفتحه</string>
+    <string name="toast_default_iptv">مشغّل IPTV الافتراضي: %1$s</string>
+    <string name="toast_default_video">تطبيق الفيديو الافتراضي: %1$s</string>
+    <string name="toast_move_mode">وضع النقل: ← → للنقل، وOK للتأكيد</string>
+    <string name="toast_theme_applied">تم تطبيق الثيم: %1$s</string>
+    <string name="toast_screensaver_off">شاشة التوقف متوقفة</string>
+    <string name="toast_screensaver_on">شاشة التوقف: %1$s</string>
+    <string name="toast_kids_on">تم تشغيل وضع الأطفال</string>
+    <string name="toast_performance_on">تم تشغيل وضع الأداء</string>
+    <string name="toast_performance_off">تم إيقاف وضع الأداء</string>
+    <string name="toast_wrong_pin">رمز PIN خاطئ</string>
+    <string name="toast_backup_saved">تم حفظ النسخة الاحتياطية: %1$s</string>
+    <string name="toast_backup_write_failed">تعذّر كتابة ملف النسخة الاحتياطية</string>
+    <string name="toast_backup_not_found">لا يوجد ملف نسخة احتياطية في ذلك المسار بعد</string>
+    <string name="toast_backup_restored">تمت استعادة النسخة الاحتياطية — أعد تشغيل اللانشر لرؤية كل شيء</string>
+    <string name="toast_backup_corrupt">ملف النسخة الاحتياطية تالف أو ليس نسخة احتياطية من SC Launcher</string>
+    <string name="toast_wifi_on">تم تشغيل الواي فاي</string>
+    <string name="toast_wifi_off">تم إيقاف الواي فاي</string>
+    <string name="toast_wifi_blocked">هذا التلفاز لا يسمح للتطبيقات بتبديل الواي فاي — يتم فتح إعدادات الواي فاي</string>
+    <string name="toast_brightness_permission">التحكم في السطوع يحتاج إذنًا — يتم فتح إعدادات النظام</string>
+    <string name="toast_brightness_unavailable">التحكم في السطوع غير متوفر في إصدار أندرويد هذا — استخدم إعدادات العرض</string>
+    <string name="toast_brightness_failed">تعذّر ضبط السطوع على هذا التلفاز</string>
+    <string name="toast_open_settings_failed">تعذّر فتح إعدادات النظام</string>
+
+    <!-- Home screen. -->
+    <string name="exit_kids_mode">الخروج من وضع الأطفال</string>
+    <string name="hint_favorites">★ المفضلة — اضغط مطولًا على OK للخيارات</string>
+    <string name="hint_apps_grid">  — اضغط مطولًا على OK للخيارات</string>
+    <string name="bottom_select">✥  اختيار</string>
+    <string name="bottom_ok">   ◉  OK</string>
+    <string name="bottom_back">   ↩  رجوع</string>
+    <string name="bottom_move_hint">   ⟵ ⟶ نقل • OK للتأكيد • رجوع للإلغاء</string>
+    <string name="bottom_manage_apps">▦  إدارة التطبيقات</string>
+    <string name="grid_favorite_badge">★ مفضل</string>
+
+    <!-- Settings sections. -->
+    <string name="settings_personalization">التخصيص</string>
+    <string name="settings_theme_store">متجر الثيمات</string>
+    <string name="settings_screensaver">شاشة التوقف</string>
+    <string name="settings_default_apps">التطبيقات الافتراضية</string>
+    <string name="settings_kids_mode">وضع الأطفال</string>
+    <string name="settings_performance_mode">وضع الأداء</string>
+    <string name="settings_device_info">معلومات الجهاز</string>
+    <string name="settings_about">حول</string>
+    <string name="settings_switch_launcher">تبديل اللانشر</string>
+    <string name="backup_title">النسخ الاحتياطي والاستعادة</string>
+
+    <!-- Settings: wallpaper / personalization. -->
+    <string name="wallpaper_note">تُرسم برمجيًا — بدون تنزيلات، وتبقى سريعة على أجهزة التلفاز الضعيفة.</string>
+    <string name="wallpaper_custom_option">صورة مخصصة (من الهاتف)</string>
+    <string name="wallpaper_custom_note">أي خلفية مخصصة تُرسل من الهاتف تظهر هنا تلقائيًا.</string>
+    <string name="wallpaper_black_lightest">أسود خالص (الأخف)</string>
+    <string name="background_cinematic">سينمائية</string>
+    <string name="glow_neon_blue">أزرق نيون</string>
+    <string name="glow_cyan">سماوي</string>
+    <string name="glow_purple">بنفسجي</string>
+    <string name="glow_pink">وردي</string>
+    <string name="glow_green">أخضر</string>
+    <string name="glow_gold">ذهبي</string>
+    <string name="section_order_note">ترتيب الأقسام (اضغط OK على أي صف لنقله)</string>
+    <string name="section_quick_favorites">الوصول السريع (المفضلة)</string>
+    <string name="section_wallpapers_card">بطاقة الخلفيات الديناميكية</string>
+    <string name="section_order_travel_note">ملاحظة: بطاقة الخلفيات الديناميكية تجلس بجانب صف التطبيقات المثبتة في التصميم، لذا تتحرك مع ذلك الصف.</string>
+    <string name="transparency_note">شفافية القائمة: %1$d%%  (ركّز على الشريط، ← → للتغيير)</string>
+
+    <!-- Settings: manage apps. -->
+    <string name="manage_note">اضغط OK على أي تطبيق للخيارات: مفضلة، إخفاء/إظهار، نقل، إلغاء تثبيت.</string>
+    <string name="status_locked">🔒 مقفل</string>
+    <string name="status_favorite">★ مفضل</string>
+    <string name="status_default_iptv">IPTV الافتراضي</string>
+    <string name="status_default_video">الفيديو الافتراضي</string>
+
+    <!-- Settings: Theme Store. -->
+    <string name="themes_note">معرض محلي فقط — ثيمات جاهزة وخلفياتك الخاصة من الهاتف. بدون خادم وبدون تنزيلات. اضغط OK على أي ثيم لتطبيقه مباشرة.</string>
+    <string name="theme_row_format">%1$s  —  توهج %2$s، %3$s، %4$s</string>
+    <string name="themes_no_custom_note">لا توجد خلفية مخصصة بعد — أرسل واحدة من تطبيق الهاتف وستظهر هنا.</string>
+
+    <!-- Settings: Quick Control entry. -->
+    <string name="quick_entry_note">إعدادات الواي فاي والصوت/مستوى الصوت والسطوع والشاشة. فقط ما يسمح به التلفاز فعلًا يكون تحكمًا حيًا — والباقي يعرض الحالة الحقيقية ويفتح شاشة النظام المطابقة.</string>
+    <string name="quick_open_center">⚡  فتح مركز التحكم السريع</string>
+
+    <!-- Settings: screensaver. -->
+    <string name="screensaver_note">شاشة خمول سينمائية: ساعة كبيرة + التاريخ فوق خلفيتك الحالية (الخلفيات الجاهزة تتبدل كل 30 ثانية). أي زر في الريموت يخرج منها. تعمل فقط بينما اللانشر في المقدمة، فلا تتعارض أبدًا مع شاشة توقف النظام.</string>
+    <string name="screensaver_off">متوقف</string>
+    <string name="screensaver_after_1_minute">بعد دقيقة واحدة</string>
+    <string name="screensaver_after_2_minutes">بعد دقيقتين</string>
+    <string name="screensaver_after_5_minutes">بعد 5 دقائق</string>
+    <string name="screensaver_after_10_minutes">بعد 10 دقائق</string>
+    <string name="screensaver_after_15_minutes">بعد 15 دقيقة</string>
+    <string name="screensaver_preview">▶  معاينة شاشة التوقف الآن</string>
+
+    <!-- Settings: backup &amp; restore. -->
+    <string name="backup_note">ملف JSON واحد فيه كل حالة اللانشر: الإعدادات والمفضلة والتطبيقات المخفية والترتيب واختيار الخلفية ورمز PIN وتطبيقات الأطفال المسموحة والتطبيقات المقفلة والتخصيص والثيمات. رمز الاقتران غير مشمول. تحذير: الملف يحتوي على رمز الوالدين — احتفظ به لنفسك.</string>
+    <string name="backup_export_row">⬇  تصدير نسخة احتياطية</string>
+    <string name="backup_file_note">ملف النسخة الاحتياطية: %1$s  (%2$s)</string>
+    <string name="backup_file_exists">موجود</string>
+    <string name="backup_file_missing">لم يتم تصديره بعد</string>
+    <string name="backup_import_row">⬆  استيراد نسخة احتياطية من ذلك الملف</string>
+
+    <!-- Settings: about. -->
+    <string name="about_identity">مجاني تمامًا. علامة SC في كل مكان — لانشر له هويته الخاصة، وليس نسخة من Google TV.</string>
+    <string name="about_version">الإصدار 1.0.0 — يعمل على Android TV وأجهزة TV Box (أندرويد 5.0 / API 21 وأحدث)، Leanback وغير Leanback، 720p / 1080p / 4K.</string>
+    <string name="about_fast">سريع ومستقر وقابل للتوسع: بدون إعلانات، بدون ملفات ثقيلة، ويعمل دون اتصال على الواي فاي المنزلي.</string>
+
+    <!-- Settings: default apps. -->
+    <string name="defaults_tv_note">زر IPTV (وفتح الفيديو) يستخدم هذه الإعدادات عندما تكون مضبوطة ومثبتة.</string>
+    <string name="defaults_iptv_row">مشغّل IPTV الافتراضي: %1$s</string>
+    <string name="defaults_video_row">تطبيق الفيديو الافتراضي: %1$s</string>
+    <string name="defaults_not_set">غير مضبوط</string>
+    <string name="choose_default_iptv">اختر مشغّل IPTV الافتراضي</string>
+    <string name="choose_default_video">اختر تطبيق الفيديو الافتراضي</string>
+
+    <!-- Settings: pairing. -->
+    <string name="pairing_note">أدخل هذا الرمز في تطبيق SC Launcher على الهاتف (نفس الواي فاي) للاقتران به.</string>
+    <string name="pairing_status_not_paired">الحالة: لم يتم الاقتران بعد.</string>
+    <string name="pairing_status_paired">الحالة: تم الاقتران ✓</string>
+    <string name="pairing_new_code">↻  رمز جديد</string>
+
+    <!-- Settings: weather city. -->
+    <string name="city_note">الإصدار الأول يعرض 24° ثابتة للمدينة المختارة — بدون أي طلب لخدمة طقس.</string>
+
+    <!-- Settings: Kids Mode. -->
+    <string name="kids_note">عند التشغيل، تعرض الرئيسية التطبيقات التي تسمح بها أدناه فقط. الإعدادات ومعلومات الجهاز والتخصيص والاقتران وإدارة التطبيقات كلها مخفية. الخروج يتطلب رمز PIN (الافتراضي 0000).</string>
+    <string name="kids_state_on">مفعّل — وضع الأطفال نشط</string>
+    <string name="kids_state_off">متوقف</string>
+    <string name="kids_row">وضع الأطفال: %1$s</string>
+    <string name="kids_allowed_note">التطبيقات المسموحة (OK للتبديل):</string>
+    <string name="kids_change_pin">🔑  تغيير رمز PIN</string>
+
+    <!-- Settings: Performance Mode. -->
+    <string name="performance_tv_note">لأجهزة التلفاز الضعيفة: بدون حركات تكبير عند التركيز، بدون تدوير تلقائي للبانر، حدود مسطحة بدل التوهج، خلفية ثابتة فقط، ذاكرة أيقونات أصغر وصورة خلفية مصغرة. يُطبَّق مباشرة.</string>
+    <string name="performance_row">وضع الأداء: %1$s</string>
+
+    <!-- Settings: Device Info entry. -->
+    <string name="device_info_entry_note">قيم حية تُقرأ من أندرويد — التخزين والذاكرة والإنترنت وإصدار أندرويد والجهاز. لا تُقدَّر أبدًا.</string>
+    <string name="device_info_open">📱  فتح مركز معلومات الجهاز</string>
+
+    <!-- Settings: switch launcher. -->
+    <string name="switch_launcher_note">لا يضبط SC Launcher نفسه كافتراضي بصمت أبدًا. استخدم هذا للعودة إلى لانشرك السابق في أي وقت.</string>
+    <string name="switch_launcher_open">🏠  فتح إعدادات الشاشة الرئيسية للنظام</string>
+    <string name="switch_launcher_chooser">اختر تطبيق الشاشة الرئيسية</string>
+    <string name="switch_launcher_hint">افتح إعدادات النظام &gt; التطبيقات &gt; التطبيقات الافتراضية &gt; تطبيق الشاشة الرئيسية</string>
+
+    <!-- Kids PIN entry. -->
+    <string name="pin_enter_current">أدخل رمز PIN الحالي</string>
+    <string name="pin_enter_new">أدخل رمز PIN الجديد</string>
+    <string name="pin_now_enter_new">أدخل الآن رمز PIN الجديد</string>
+    <string name="pin_enter_4_digits">أدخل 4 أرقام</string>
+    <string name="pin_enter_exit">أدخل رمز PIN للخروج من وضع الأطفال</string>
+    <string name="pin_enter_unlock">أدخل رمز PIN لفتح %1$s</string>
+    <string name="pin_this_app">هذا التطبيق</string>
+    <string name="pin_changed">تم تغيير رمز PIN</string>
+    <string name="kids_off">تم إيقاف وضع الأطفال</string>
+
+    <!-- Screensaver. -->
+    <string name="screensaver_exit_hint">اضغط أي زر للخروج</string>
+
+    <!-- Quick Control Center. -->
+    <string name="quick_subtitle">الواي فاي والصوت والسطوع والشاشة — فقط عناصر التحكم الحقيقية تظهر كعناصر تحكم.</string>
+    <string name="quick_open_wifi_settings">فتح إعدادات الواي فاي</string>
+    <string name="quick_mute">كتم / إلغاء الكتم</string>
+    <string name="quick_open_display_settings">فتح إعدادات العرض / الشاشة</string>
+    <string name="quick_brightness_hint">السطوع: اضغط على الصف أعلاه للسماح لـ SC Launcher بتغييره، أو استخدم إعدادات العرض.</string>
+    <string name="wifi_unavailable">الواي فاي: غير متوفر على هذا الجهاز</string>
+    <string name="wifi_off_try_on">الواي فاي: متوقف  —  اضغط OK لمحاولة تشغيله</string>
+    <string name="wifi_on_named">الواي فاي: يعمل — %1$s  (اضغط OK لمحاولة إيقافه)</string>
+    <string name="wifi_on_connected">الواي فاي: يعمل — متصل  (اضغط OK لمحاولة إيقافه)</string>
+    <string name="volume_row">مستوى الصوت: %1$s  %2$d/%3$d  (← → للتغيير)</string>
+    <string name="brightness_unavailable">السطوع: غير متوفر على هذا الجهاز</string>
+    <string name="brightness_row">السطوع: %1$s  %2$d%%%3$s</string>
+    <string name="brightness_change_hint">  (← → للتغيير)</string>
+    <string name="brightness_tap_hint">  (اضغط للسماح بتغييره)</string>
+
+    <!-- Device Info Center. -->
+    <string name="device_storage_total">التخزين — الإجمالي</string>
+    <string name="device_storage_used">التخزين — المستخدم</string>
+    <string name="device_storage_free">التخزين — المتاح</string>
+    <string name="device_ram_total">الذاكرة — الإجمالي</string>
+    <string name="device_ram_available">الذاكرة — المتاح</string>
+    <string name="device_ram_used">الذاكرة — المستخدم</string>
+    <string name="device_internet">الإنترنت</string>
+    <string name="device_wifi_network">شبكة الواي فاي</string>
+    <string name="device_android_version">إصدار أندرويد</string>
+    <string name="device_model">موديل الجهاز</string>
+    <string name="device_brand">العلامة التجارية</string>
+    <string name="device_manufacturer">الشركة المصنعة</string>
+    <string name="device_unavailable">غير متوفر</string>
+    <string name="device_not_connected">غير متصل</string>
+    <string name="device_connected_wifi">متصل (واي فاي)</string>
+    <string name="device_connected_ethernet">متصل (إيثرنت)</string>
+    <string name="device_connected_mobile">متصل (بيانات الجوال)</string>
+    <string name="device_connected">متصل</string>
+    <string name="device_android_value">أندرويد %1$s  (API %2$d)</string>
+    <string name="device_refresh">↻  تحديث</string>
+</resources>

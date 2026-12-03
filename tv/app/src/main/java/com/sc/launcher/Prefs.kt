@@ -1,0 +1,270 @@
+package com.sc.launcher
+
+import android.content.Context
+import android.content.SharedPreferences
+import android.graphics.Color
+
+/**
+ * Single source of truth for every persisted launcher setting.
+ *
+ * NOTE (honest limitation): the Kids Mode PIN is stored in plain
+ * SharedPreferences. That is a parental lock, not high-security storage —
+ * it keeps small children out, it does not resist a determined attacker
+ * with adb/root access.
+ */
+class Prefs(context: Context) {
+    private val sp: SharedPreferences =
+        context.getSharedPreferences("sc_launcher", Context.MODE_PRIVATE)
+
+    init {
+        migrateIfNeeded()
+    }
+
+    /**
+     * Versioned settings storage (current version [SETTINGS_VERSION]).
+     * - Fresh install / pre-versioned v1 data (no key stored): baseline,
+     *   nothing to migrate — just stamp version 1.
+     * - Future update: bump SETTINGS_VERSION and add a step here, e.g.
+     *   `if (stored < 2) { /* rename key X -> Y */ }`, then stamp the
+     *   new version. Migrations run once, in order, never crash the
+     *   launcher: a bad stored value is replaced by its default.
+     */
+    private fun migrateIfNeeded() {
+        val stored = sp.getInt(KEY_SETTINGS_VERSION, 0)
+        if (stored == SETTINGS_VERSION) return
+        if (stored == 0) {
+            sp.edit().putInt(KEY_SETTINGS_VERSION, SETTINGS_VERSION).apply()
+            return
+        }
+        // Future migrations go here (stored < SETTINGS_VERSION steps).
+        sp.edit().putInt(KEY_SETTINGS_VERSION, SETTINGS_VERSION).apply()
+    }
+
+    // ---- App order / visibility / favorites ----
+    /** Ordered list of package names, as last saved by the user or phone. */
+    var appOrder: List<String>
+        get() = sp.getStringSet(KEY_ORDER, emptySet())?.toList() ?: emptyList()
+        set(v) = sp.edit().putStringSet(KEY_ORDER, v.toLinkedHashSet()).apply()
+
+    var hiddenApps: Set<String>
+        get() = sp.getStringSet(KEY_HIDDEN, emptySet()) ?: emptySet()
+        set(v) = sp.edit().putStringSet(KEY_HIDDEN, v).apply()
+
+    var favoriteApps: Set<String>
+        get() = sp.getStringSet(KEY_FAVORITES, emptySet()) ?: emptySet()
+        set(v) = sp.edit().putStringSet(KEY_FAVORITES, v).apply()
+
+    fun isHidden(pkg: String) = hiddenApps.contains(pkg)
+    fun setHidden(pkg: String, hidden: Boolean) {
+        hiddenApps = if (hidden) hiddenApps + pkg else hiddenApps - pkg
+    }
+    fun isFavorite(pkg: String) = favoriteApps.contains(pkg)
+    fun setFavorite(pkg: String, fav: Boolean) {
+        favoriteApps = if (fav) favoriteApps + pkg else favoriteApps - pkg
+    }
+
+    // ---- Per-app PIN lock (Kids & Parental Mode extension) ----
+    var lockedApps: Set<String>
+        get() = sp.getStringSet(KEY_LOCKED, emptySet()) ?: emptySet()
+        set(v) = sp.edit().putStringSet(KEY_LOCKED, v).apply()
+
+    fun isLocked(pkg: String) = lockedApps.contains(pkg)
+    fun setLocked(pkg: String, locked: Boolean) {
+        lockedApps = if (locked) lockedApps + pkg else lockedApps - pkg
+    }
+
+    // ---- Recent apps (most recent first, max 8) ----
+    /** Stored as "pkg=epochMs,pkg=epochMs" — most recent first. */
+    fun recordRecent(pkg: String) {
+        if (pkg.isBlank()) return
+        val now = System.currentTimeMillis()
+        val kept = recentPackages().filter { it != pkg }.take(7)
+        val raw = ([pkg] + kept).joinToString(",") { p ->
+            "$p=${if (p == pkg) now else recentTimestamps()[p] ?: now}"
+        }
+        sp.edit().putString(KEY_RECENT, raw).apply()
+    }
+
+    fun recentPackages(): List<String> {
+        val raw = sp.getString(KEY_RECENT, "") ?: ""
+        if (raw.isBlank()) return emptyList()
+        return raw.split(",").mapNotNull { it.substringBefore("=").takeIf { s -> s.isNotBlank() } }
+    }
+
+    private fun recentTimestamps(): Map<String, Long> {
+        val raw = sp.getString(KEY_RECENT, "") ?: ""
+        if (raw.isBlank()) return emptyMap()
+        return raw.split(",").mapNotNull {
+            val parts = it.split("=")
+            if (parts.size == 2) parts[0] to (parts[1].toLongOrNull() ?: 0L) else null
+        }.toMap()
+    }
+
+    // ---- Defaults (per-action) ----
+    var defaultIptv: String?
+        get() = sp.getString(KEY_DEFAULT_IPTV, null)
+        set(v) = sp.edit().putString(KEY_DEFAULT_IPTV, v).apply()
+    var defaultVideo: String?
+        get() = sp.getString(KEY_DEFAULT_VIDEO, null)
+        set(v) = sp.edit().putString(KEY_DEFAULT_VIDEO, v).apply()
+
+    // ---- Wallpaper / theme ----
+    /** "neon" | "cinematic" | "black" | "custom" */
+    var wallpaperLevel: String
+        get() = sp.getString(KEY_WALLPAPER, "neon") ?: "neon"
+        set(v) = sp.edit().putString(KEY_WALLPAPER, v).apply()
+
+    /**
+     * Accent / glow colour. ONE source of truth: POST /api/theme and the
+     * personalization "glow" field both read/write this value.
+     */
+    var accentColor: Int
+        get() = sp.getInt(KEY_ACCENT, Color.parseColor("#1E90FF"))
+        set(v) = sp.edit().putInt(KEY_ACCENT, v).apply()
+
+    var city: String
+        get() = sp.getString(KEY_CITY, "Cairo") ?: "Cairo"
+        set(v) = sp.edit().putString(KEY_CITY, v).apply()
+
+    // ---- Personalization ----
+    /** "small" | "medium" | "large" */
+    var iconSize: String
+        get() = sp.getString(KEY_ICON_SIZE, "medium") ?: "medium"
+        set(v) = sp.edit().putString(KEY_ICON_SIZE, v).apply()
+
+    /** Tile corner shape: "rounded" | "square" | "circle" (kept in sync with themes). */
+    var iconShape: String
+        get() = sp.getString(KEY_ICON_SHAPE, "rounded") ?: "rounded"
+        set(v) = sp.edit().putString(KEY_ICON_SHAPE, v).apply()
+
+    /** "neon" | "flat" — tile icon style (Phase 2). Unknown value -> "neon". */
+    var iconStyle: String
+        get() = sp.getString(KEY_ICON_STYLE, "neon")
+            ?.takeIf { it in listOf("neon", "flat") } ?: "neon"
+        set(v) = sp.edit().putString(KEY_ICON_STYLE, v).apply()
+
+    /**
+     * App language: "system" | "ar" | "en" (Phase 2, single source of
+     * truth — TvLocale reads/writes this, never a separate prefs file).
+     * Unknown value -> "system".
+     */
+    var language: String
+        get() = sp.getString(KEY_LANGUAGE, "system")
+            ?.takeIf { it in listOf("system", "ar", "en") } ?: "system"
+        set(v) = sp.edit().putString(KEY_LANGUAGE, v).apply()
+
+    /** UI text size: "small" | "medium" | "large" */
+    var fontSize: String
+        get() = sp.getString(KEY_FONT_SIZE, "medium") ?: "medium"
+        set(v) = sp.edit().putString(KEY_FONT_SIZE, v).apply()
+
+    /** Multiplier applied to launcher UI text sizes. */
+    fun fontScale(): Float = when (fontSize) {
+        "small" -> 0.85f
+        "large" -> 1.2f
+        else -> 1.0f
+    }
+
+    /** Active theme id from the Theme Store (e.g. "neon-blue"). */
+    var themeId: String
+        get() = sp.getString(KEY_THEME, "neon-blue") ?: "neon-blue"
+        set(v) = sp.edit().putString(KEY_THEME, v).apply()
+
+    /** Screensaver idle timeout in minutes; 0 = off. Default 5. */
+    var screensaverTimeoutMin: Int
+        get() = sp.getInt(KEY_SCREENSAVER_TIMEOUT, 5).coerceIn(0, 15)
+        set(v) = sp.edit().putInt(KEY_SCREENSAVER_TIMEOUT, v.coerceIn(0, 15)).apply()
+
+    /** Home-row order, e.g. ["hero","quick","apps","wallpapers"]. */
+    var sectionOrder: List<String>
+        get() {
+            val raw = sp.getString(KEY_SECTION_ORDER, null)
+            return if (raw.isNullOrBlank()) DEFAULT_SECTIONS
+            else raw.split(",").filter { it in DEFAULT_SECTIONS }
+                .let { if (it.size == DEFAULT_SECTIONS.size) it else DEFAULT_SECTIONS }
+        }
+        set(v) = sp.edit().putString(KEY_SECTION_ORDER, v.joinToString(",")).apply()
+
+    /** "digital" | "analog" */
+    var clockStyle: String
+        get() = sp.getString(KEY_CLOCK, "digital") ?: "digital"
+        set(v) = sp.edit().putString(KEY_CLOCK, v).apply()
+
+    /** Sidebar/menu background opacity, 0..100. */
+    var menuTransparency: Int
+        get() = sp.getInt(KEY_MENU_ALPHA, 85).coerceIn(0, 100)
+        set(v) = sp.edit().putInt(KEY_MENU_ALPHA, v.coerceIn(0, 100)).apply()
+
+    // ---- Modes ----
+    var kidsMode: Boolean
+        get() = sp.getBoolean(KEY_KIDS_MODE, false)
+        set(v) = sp.edit().putBoolean(KEY_KIDS_MODE, v).apply()
+
+    var kidsAllowed: Set<String>
+        get() = sp.getStringSet(KEY_KIDS_ALLOWED, emptySet()) ?: emptySet()
+        set(v) = sp.edit().putStringSet(KEY_KIDS_ALLOWED, v).apply()
+
+    var kidsPin: String
+        get() = sp.getString(KEY_KIDS_PIN, "0000") ?: "0000"
+        set(v) = sp.edit().putString(KEY_KIDS_PIN, v).apply()
+
+    var performanceMode: Boolean
+        get() = sp.getBoolean(KEY_PERF_MODE, false)
+        set(v) = sp.edit().putBoolean(KEY_PERF_MODE, v).apply()
+
+    // ---- Phone pairing ----
+    var pairingCode: String
+        get() = sp.getString(KEY_PAIR_CODE, null) ?: generatePairCode()
+        set(v) = sp.edit().putString(KEY_PAIR_CODE, v).apply()
+    var phoneToken: String?
+        get() = sp.getString(KEY_TOKEN, null)
+        set(v) = sp.edit().putString(KEY_TOKEN, v).apply()
+
+    fun generatePairCode(): String {
+        val code = (1000..9999).random().toString()
+        pairingCode = code
+        return code
+    }
+
+    companion object {
+        /** Current settings-storage version (see migrateIfNeeded). */
+        const val SETTINGS_VERSION = 1
+        const val KEY_SETTINGS_VERSION = "settings_version"
+        const val KEY_ORDER = "app_order"
+        const val KEY_HIDDEN = "hidden_apps"
+        const val KEY_FAVORITES = "favorite_apps"
+        const val KEY_LOCKED = "locked_apps"
+        const val KEY_RECENT = "recent_apps"
+        const val KEY_DEFAULT_IPTV = "default_iptv"
+        const val KEY_DEFAULT_VIDEO = "default_video"
+        const val KEY_WALLPAPER = "wallpaper_level"
+        const val KEY_ACCENT = "accent_color"
+        const val KEY_CITY = "city"
+        const val KEY_ICON_SIZE = "icon_size"
+        const val KEY_ICON_SHAPE = "icon_shape"
+        const val KEY_ICON_STYLE = "icon_style"
+        const val KEY_LANGUAGE = "language"
+        const val KEY_FONT_SIZE = "font_size"
+        const val KEY_THEME = "theme_id"
+        const val KEY_SCREENSAVER_TIMEOUT = "screensaver_timeout_min"
+        const val KEY_SECTION_ORDER = "section_order"
+        const val KEY_CLOCK = "clock_style"
+        const val KEY_MENU_ALPHA = "menu_transparency"
+        const val KEY_KIDS_MODE = "kids_mode"
+        const val KEY_KIDS_ALLOWED = "kids_allowed"
+        const val KEY_KIDS_PIN = "kids_pin"
+        const val KEY_PERF_MODE = "performance_mode"
+        const val KEY_PAIR_CODE = "pairing_code"
+        const val KEY_TOKEN = "phone_token"
+
+        val DEFAULT_SECTIONS = listOf("hero", "quick", "apps", "wallpapers")
+
+        /** Default favorites when the user has never chosen any. */
+        val DEFAULT_FAVORITE_PACKAGES = listOf(
+            "com.google.android.youtube.tv",
+            "com.google.android.youtube",
+            "com.netflix.ninja",
+            "com.amazon.amazonvideo.livingroom"
+        )
+    }
+}

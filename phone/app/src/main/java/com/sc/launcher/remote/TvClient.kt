@@ -1,0 +1,470 @@
+package com.sc.launcher.remote
+
+import org.json.JSONArray
+import org.json.JSONException
+import org.json.JSONObject
+import java.io.BufferedReader
+import java.net.HttpURLConnection
+import java.net.URL
+
+/**
+ * Data model for one TV, as found by UDP discovery or entered manually.
+ * The TV serves HTTP on [port] (default 4567).
+ */
+data class TvDevice(val host: String, val name: String = "SC Launcher", val port: Int = 4567) {
+    val baseUrl: String get() = "http://$host:$port"
+    val displayName: String get() = "$name ($host)"
+}
+
+/** One installed app on the TV, as returned by GET /api/apps. */
+data class AppInfo(
+    val packageName: String,
+    val label: String,
+    var order: Int,
+    var hidden: Boolean,
+    var favorite: Boolean,
+    var locked: Boolean
+)
+
+/** Result of POST /api/launch — a locked app needs the parent PIN. */
+enum class LaunchResult {
+    OK, PIN_REQUIRED, WRONG_PIN, FAILED
+}
+
+/** Per-action defaults remembered by the launcher (GET/POST /api/defaults). */
+data class Defaults(val iptv: String?, val video: String?)
+
+/** One theme from GET /api/themes (bundled themes + the user's own wallpapers). */
+data class Theme(
+    val id: String,
+    val name: String,
+    val glow: String,
+    val background: String,
+    val iconShape: String
+)
+
+/** Full personalization state, as returned by GET /api/personalization. */
+data class Personalization(
+    val glow: String,
+    val iconSize: String,
+    val sectionOrder: List<String>,
+    val clock: String,
+    val background: String,
+    val menuTransparency: Int,
+    val iconShape: String,
+    val fontSize: String,
+    /** Icon style: "neon" (glow treatment) or "flat". Shared field name
+     *  with the TV app — do not rename. A TV that does not know this field
+     *  yet simply ignores it on POST and omits it on GET (default "neon"). */
+    val iconStyle: String
+) {
+    companion object {
+        val DEFAULT_SECTION_ORDER = listOf("hero", "quick", "apps", "wallpapers")
+        fun defaults() = Personalization(
+            glow = "#38BDF8",
+            iconSize = "medium",
+            sectionOrder = DEFAULT_SECTION_ORDER,
+            clock = "digital",
+            background = "neon",
+            menuTransparency = 85,
+            iconShape = "rounded",
+            fontSize = "medium",
+            iconStyle = "neon"
+        )
+    }
+}
+
+/** TV hardware / system info, as returned by GET /api/device-info. */
+data class DeviceInfo(
+    val model: String?,
+    val androidVersion: String?,
+    val ipAddress: String?,
+    val storageTotalBytes: Long,
+    val storageFreeBytes: Long,
+    val ramTotalBytes: Long,
+    val ramAvailableBytes: Long,
+    val internetConnected: Boolean
+)
+
+/** Kids Mode + Performance Mode state, as returned by GET /api/modes. */
+data class Modes(val kids: Boolean, val performance: Boolean)
+
+class TvApiException(message: String) : Exception(message)
+
+/**
+ * Minimal HTTP client for the SC Launcher TV protocol.
+ * Plain HttpURLConnection only — no external HTTP libraries.
+ * Every call has a 5 s connect + read timeout and must run off the UI thread.
+ */
+class TvClient(private val device: TvDevice, private val token: String?) {
+
+    companion object {
+        const val TIMEOUT_MS = 5000
+    }
+
+    private fun requestRaw(
+        path: String,
+        method: String = "GET",
+        body: JSONObject? = null,
+        rawBody: String? = null
+    ): String {
+        val url = URL(device.baseUrl + path)
+        val conn = url.openConnection() as HttpURLConnection
+        try {
+            conn.requestMethod = method
+            conn.connectTimeout = TIMEOUT_MS
+            conn.readTimeout = TIMEOUT_MS
+            conn.setRequestProperty("Content-Type", "application/json")
+            conn.setRequestProperty("Accept", "application/json")
+            if (token != null) {
+                conn.setRequestProperty("X-SC-Token", token)
+            }
+            // rawBody is for endpoints that take a whole JSON document
+            // (backup restore); otherwise the JSONObject body is sent.
+            val textBody = rawBody ?: body?.toString()
+            if (textBody != null) {
+                conn.doOutput = true
+                conn.outputStream.bufferedWriter(Charsets.UTF_8).use { it.write(textBody) }
+            }
+            val code = conn.responseCode
+            val stream = if (code in 200..299) conn.inputStream else conn.errorStream
+            val text = stream?.bufferedReader(Charsets.UTF_8)?.use(BufferedReader::readText) ?: ""
+            if (code !in 200..299) {
+                throw TvApiException("HTTP $code: $text")
+            }
+            return text
+        } finally {
+            conn.disconnect()
+        }
+    }
+
+    private fun request(
+        path: String,
+        method: String = "GET",
+        body: JSONObject? = null,
+        rawBody: String? = null
+    ): JSONObject {
+        val text = requestRaw(path, method, body, rawBody)
+        return if (text.isBlank()) JSONObject() else JSONObject(text)
+    }
+
+    /** GET /api/ping — also used as the "is this TV reachable?" check. */
+    fun ping(): JSONObject = request("/api/ping")
+
+    /** POST /api/pair {"code":"1234"} -> token. Called WITHOUT a token header. */
+    fun pair(code: String): String {
+        val body = JSONObject().put("code", code)
+        return request("/api/pair", "POST", body).getString("token")
+    }
+
+    /** POST /api/key {"key":"up"|"down"|"left"|"right"|"ok"|"back"|"home"|"vol_up"|"vol_down"|"mute"} */
+    fun sendKey(key: String): Boolean {
+        val body = JSONObject().put("key", key)
+        return request("/api/key", "POST", body).optBoolean("ok", true)
+    }
+
+    /** GET /api/apps -> [{package, label, order, hidden, favorite, locked}] */
+    fun getApps(): List<AppInfo> {
+        val text = requestRaw("/api/apps")
+        if (text.isBlank()) return emptyList()
+        val arr = JSONArray(text)
+        val out = ArrayList<AppInfo>(arr.length())
+        for (i in 0 until arr.length()) {
+            // One malformed entry must not drop the whole app list.
+            try {
+                val o = arr.getJSONObject(i)
+                out.add(
+                    AppInfo(
+                        packageName = o.getString("package"),
+                        label = o.optString("label", o.getString("package")),
+                        order = o.optInt("order", i),
+                        hidden = o.optBoolean("hidden", false),
+                        favorite = o.optBoolean("favorite", false),
+                        locked = o.optBoolean("locked", false)
+                    )
+                )
+            } catch (e: JSONException) {
+                continue
+            }
+        }
+        out.sortBy { it.order }
+        return out
+    }
+
+    /**
+     * POST /api/launch {"package":..} or {"package":..,"pin":"0000"}.
+     * A locked app without a PIN (or with a wrong PIN) does NOT launch:
+     * the TV answers {"ok":false,"error":"pin_required"} or
+     * {"ok":false,"error":"wrong_pin"} — on HTTP 200 or on an error status,
+     * both are mapped here so the caller can show the right message.
+     */
+    fun launchDetailed(packageName: String, pin: String? = null): LaunchResult {
+        val body = JSONObject().put("package", packageName)
+        if (pin != null) body.put("pin", pin)
+        val text = try {
+            requestRaw("/api/launch", "POST", body)
+        } catch (e: TvApiException) {
+            // Error responses still carry the JSON error body in the message.
+            val msg = e.message ?: ""
+            return when {
+                msg.contains("wrong_pin") -> LaunchResult.WRONG_PIN
+                msg.contains("pin_required") -> LaunchResult.PIN_REQUIRED
+                else -> LaunchResult.FAILED
+            }
+        }
+        if (text.isBlank()) return LaunchResult.FAILED
+        val o = JSONObject(text)
+        if (o.optBoolean("ok", false)) return LaunchResult.OK
+        return when (o.optString("error", "")) {
+            "wrong_pin" -> LaunchResult.WRONG_PIN
+            "pin_required" -> LaunchResult.PIN_REQUIRED
+            else -> LaunchResult.FAILED
+        }
+    }
+
+    /** POST /api/launch {"package":..} — plain launch, no PIN. */
+    fun launch(packageName: String): Boolean {
+        return launchDetailed(packageName) == LaunchResult.OK
+    }
+
+    /** POST /api/apps/lock {"package":..,"locked":true|false} */
+    fun setLocked(packageName: String, locked: Boolean): Boolean {
+        val body = JSONObject().put("package", packageName).put("locked", locked)
+        return request("/api/apps/lock", "POST", body).optBoolean("ok", true)
+    }
+
+    /** POST /api/apps/order {"order":["pkg1","pkg2",...]} */
+    fun setOrder(packages: List<String>): Boolean {
+        val body = JSONObject().put("order", JSONArray(packages))
+        return request("/api/apps/order", "POST", body).optBoolean("ok", true)
+    }
+
+    /** POST /api/apps/hidden {"package":..,"hidden":true|false} */
+    fun setHidden(packageName: String, hidden: Boolean): Boolean {
+        val body = JSONObject().put("package", packageName).put("hidden", hidden)
+        return request("/api/apps/hidden", "POST", body).optBoolean("ok", true)
+    }
+
+    /** POST /api/apps/favorite {"package":..,"favorite":true|false} */
+    fun setFavorite(packageName: String, favorite: Boolean): Boolean {
+        val body = JSONObject().put("package", packageName).put("favorite", favorite)
+        return request("/api/apps/favorite", "POST", body).optBoolean("ok", true)
+    }
+
+    /**
+     * POST /api/apps/uninstall {"package":..}.
+     * The TV fires the standard ACTION_DELETE intent; the Android system
+     * confirmation dialog appears ON THE TV and the user confirms with the remote.
+     */
+    fun requestUninstall(packageName: String): Boolean {
+        val body = JSONObject().put("package", packageName)
+        return request("/api/apps/uninstall", "POST", body).optBoolean("ok", true)
+    }
+
+    /** POST /api/wallpaper {"level":"neon"|"cinematic"|"black"} */
+    fun setWallpaperLevel(level: String): Boolean {
+        val body = JSONObject().put("level", level)
+        return request("/api/wallpaper", "POST", body).optBoolean("ok", true)
+    }
+
+    /** POST /api/wallpaper {"image":"<base64 jpeg>"} */
+    fun setWallpaperImage(base64Jpeg: String): Boolean {
+        val body = JSONObject().put("image", base64Jpeg)
+        return request("/api/wallpaper", "POST", body).optBoolean("ok", true)
+    }
+
+    /** POST /api/theme {"accent":"#RRGGBB"} */
+    fun setAccent(hexColor: String): Boolean {
+        val body = JSONObject().put("accent", hexColor)
+        return request("/api/theme", "POST", body).optBoolean("ok", true)
+    }
+
+    /** GET /api/defaults -> {"iptv":"pkg"|null,"video":"pkg"|null} */
+    fun getDefaults(): Defaults {
+        val o = request("/api/defaults")
+        val iptv = if (o.isNull("iptv")) null else o.optString("iptv")
+        val video = if (o.isNull("video")) null else o.optString("video")
+        return Defaults(iptv, video)
+    }
+
+    /** POST /api/defaults {"action":"iptv"|"video","package":..} */
+    fun setDefault(action: String, packageName: String): Boolean {
+        val body = JSONObject().put("action", action).put("package", packageName)
+        return request("/api/defaults", "POST", body).optBoolean("ok", true)
+    }
+
+    /** Clear one default by sending an empty package (TV clears it). */
+    fun clearDefault(action: String): Boolean {
+        val body = JSONObject().put("action", action).put("package", "")
+        return request("/api/defaults", "POST", body).optBoolean("ok", true)
+    }
+
+    /**
+     * GET /api/device-info -> storage, RAM, internet status, Android version,
+     * model and IP of the TV. Throws TvApiException (e.g. HTTP 404) when the
+     * TV build does not support this endpoint yet.
+     */
+    fun getDeviceInfo(): DeviceInfo {
+        val o = request("/api/device-info")
+        return DeviceInfo(
+            model = if (o.isNull("model")) null else o.optString("model"),
+            androidVersion = if (o.isNull("androidVersion")) null else o.optString("androidVersion"),
+            ipAddress = if (o.isNull("ipAddress")) null else o.optString("ipAddress"),
+            storageTotalBytes = o.optLong("storageTotalBytes", 0),
+            storageFreeBytes = o.optLong("storageFreeBytes", 0),
+            ramTotalBytes = o.optLong("ramTotalBytes", 0),
+            ramAvailableBytes = o.optLong("ramAvailableBytes", 0),
+            internetConnected = o.optBoolean("internetConnected", false)
+        )
+    }
+
+    /**
+     * GET /api/personalization -> {"glow","iconSize","sectionOrder","clock",
+     * "background","menuTransparency","iconShape","fontSize","iconStyle"}.
+     * Missing fields fall back to defaults — an older TV that does not send
+     * "iconStyle" yet reads as "neon".
+     */
+    fun getPersonalization(): Personalization {
+        val o = request("/api/personalization")
+        val order = ArrayList<String>()
+        val arr = o.optJSONArray("sectionOrder")
+        if (arr != null) {
+            for (i in 0 until arr.length()) {
+                val section = arr.optString(i)
+                if (section.isNotBlank()) order.add(section)
+            }
+        }
+        if (order.isEmpty()) order.addAll(Personalization.DEFAULT_SECTION_ORDER)
+        return Personalization(
+            glow = o.optString("glow", "#38BDF8"),
+            iconSize = o.optString("iconSize", "medium"),
+            sectionOrder = order,
+            clock = o.optString("clock", "digital"),
+            background = o.optString("background", "neon"),
+            menuTransparency = o.optInt("menuTransparency", 85),
+            iconShape = o.optString("iconShape", "rounded"),
+            fontSize = o.optString("fontSize", "medium"),
+            iconStyle = o.optString("iconStyle", "neon")
+        )
+    }
+
+    /**
+     * POST /api/personalization with only the fields that changed, e.g.
+     * {"glow":"#8B5CF6"} or {"sectionOrder":["hero","apps","quick","wallpapers"]}.
+     * The glow color is the same accent as POST /api/theme.
+     */
+    fun updatePersonalization(fields: JSONObject): Boolean {
+        return request("/api/personalization", "POST", fields).optBoolean("ok", true)
+    }
+
+    // ------------------------------------------------------------ Theme Store
+
+    /**
+     * GET /api/themes -> [{"id","name","glow","background","iconShape"}, ...]
+     * Bundled themes plus the user's own wallpapers sent from the phone.
+     */
+    fun getThemes(): List<Theme> {
+        val text = requestRaw("/api/themes")
+        if (text.isBlank()) return emptyList()
+        val arr = JSONArray(text)
+        val out = ArrayList<Theme>(arr.length())
+        for (i in 0 until arr.length()) {
+            // One malformed entry must not drop the whole theme list.
+            try {
+                val o = arr.getJSONObject(i)
+                out.add(
+                    Theme(
+                        id = o.getString("id"),
+                        name = o.optString("name", o.getString("id")),
+                        glow = o.optString("glow", "#38BDF8"),
+                        background = o.optString("background", "neon"),
+                        iconShape = o.optString("iconShape", "rounded")
+                    )
+                )
+            } catch (e: JSONException) {
+                continue
+            }
+        }
+        return out
+    }
+
+    /** POST /api/themes/apply {"themeId":"neon-blue"} — applies live on the TV. */
+    fun applyTheme(themeId: String): Boolean {
+        val body = JSONObject().put("themeId", themeId)
+        return request("/api/themes/apply", "POST", body).optBoolean("ok", true)
+    }
+
+    // ------------------------------------------------------------ SC Modes
+    // Kids Mode + Performance Mode share one endpoint, GET/POST /api/modes.
+    // Turning Kids Mode OFF requires the PIN; a wrong PIN is HTTP 403
+    // {"ok":false,"error":"wrong_pin"}. Default PIN is 0000 until changed.
+
+    /** GET /api/modes -> {"kids":bool,"performance":bool} */
+    fun getModes(): Modes {
+        val o = request("/api/modes")
+        return Modes(
+            kids = o.optBoolean("kids", false),
+            performance = o.optBoolean("performance", false)
+        )
+    }
+
+    /**
+     * POST /api/modes. Pass only the fields being changed:
+     * {"kids":true} to turn Kids Mode on,
+     * {"kids":false,"pin":"0000"} to turn it off (PIN required),
+     * {"performance":true|false} for Performance Mode.
+     * Throws TvApiException on HTTP 403 (wrong PIN).
+     */
+    fun setModes(kids: Boolean? = null, performance: Boolean? = null, pin: String? = null): Boolean {
+        val body = JSONObject()
+        if (kids != null) body.put("kids", kids)
+        if (performance != null) body.put("performance", performance)
+        if (pin != null) body.put("pin", pin)
+        return request("/api/modes", "POST", body).optBoolean("ok", true)
+    }
+
+    /** GET /api/kids/apps -> {"allowed":["pkg",...]} */
+    fun getKidsAllowedApps(): List<String> {
+        val o = request("/api/kids/apps")
+        val arr = o.optJSONArray("allowed") ?: return emptyList()
+        val out = ArrayList<String>(arr.length())
+        for (i in 0 until arr.length()) {
+            val pkg = arr.optString(i)
+            if (pkg.isNotBlank()) out.add(pkg)
+        }
+        return out
+    }
+
+    /** POST /api/kids/apps {"allowed":["pkg1","pkg2",...]} */
+    fun setKidsAllowedApps(allowed: List<String>): Boolean {
+        val body = JSONObject().put("allowed", JSONArray(allowed))
+        return request("/api/kids/apps", "POST", body).optBoolean("ok", true)
+    }
+
+    /**
+     * POST /api/kids/pin {"current":"0000","new":"1234"}.
+     * Throws TvApiException on HTTP 403 (wrong current PIN).
+     */
+    fun changeKidsPin(currentPin: String, newPin: String): Boolean {
+        val body = JSONObject().put("current", currentPin).put("new", newPin)
+        return request("/api/kids/pin", "POST", body).optBoolean("ok", true)
+    }
+
+    // ------------------------------------------------------------ Backup
+    // GET /api/backup downloads the TV's full settings as one JSON document
+    // (settings, favorites, hidden apps, order, wallpaper choice, PIN, Kids
+    // allowed apps, locked apps, personalization, themes). POST
+    // /api/backup/restore uploads such a document to restore everything.
+    // The backup CONTAINS the parent PIN — the phone UI says so plainly.
+
+    /** GET /api/backup -> the full settings JSON as a raw string. */
+    fun getBackup(): String {
+        return requestRaw("/api/backup")
+    }
+
+    /** POST /api/backup/restore with the whole backup JSON as the body. */
+    fun restoreBackup(backupJson: String): Boolean {
+        return request("/api/backup/restore", "POST", rawBody = backupJson)
+            .optBoolean("ok", true)
+    }
+}

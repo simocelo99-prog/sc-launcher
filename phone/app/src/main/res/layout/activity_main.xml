@@ -1,0 +1,206 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  SC Launcher Remote — own identity: black x blue Neon x gold touches.
+  Custom SC logo (res/drawable/ic_sc_logo.xml) in the header.
+  No Google TV styling, layout, or branding is used anywhere in this app.
+-->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/bg"
+    android:orientation="vertical">
+
+    <!-- Header: SC logo + name + Premium Edition + About.
+         Title block is a vertical stack with weight 1 so the header fits
+         narrow phones (320dp) as well as tablets. -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:padding="12dp">
+
+        <ImageView
+            android:layout_width="40dp"
+            android:layout_height="40dp"
+            android:contentDescription="@string/app_name"
+            android:src="@drawable/ic_sc_logo" />
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="10dp"
+            android:layout_weight="1"
+            android:orientation="vertical">
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:text="@string/app_name"
+                android:textColor="@color/text"
+                android:textSize="20sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:text="@string/premium_edition"
+                android:textColor="@color/gold"
+                android:textSize="12sp" />
+        </LinearLayout>
+
+        <!-- Language (System / العربية / English) sits next to About so it
+             is always one tap away; both buttons are wrap_content and the
+             title block shrinks (weight 1), so the header still fits 320dp. -->
+        <Button
+            android:id="@+id/language_button"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="8dp"
+            android:background="@drawable/btn_neon"
+            android:text="@string/language_button"
+            android:textColor="@color/neon_blue" />
+
+        <Button
+            android:id="@+id/about_button"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="8dp"
+            android:background="@drawable/btn_neon"
+            android:text="@string/about_button"
+            android:textColor="@color/neon_blue" />
+    </LinearLayout>
+
+    <!-- Connection status -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:background="@color/surface"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:padding="10dp">
+
+        <View
+            android:id="@+id/status_dot"
+            android:layout_width="12dp"
+            android:layout_height="12dp"
+            android:background="@drawable/dot_red" />
+
+        <TextView
+            android:id="@+id/status_text"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="8dp"
+            android:layout_weight="1"
+            android:text="@string/status_not_connected"
+            android:textColor="@color/text"
+            android:textSize="14sp" />
+
+        <Button
+            android:id="@+id/retry_button"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:background="@drawable/btn_neon"
+            android:text="@string/retry"
+            android:textColor="@color/neon_blue"
+            android:visibility="gone" />
+
+        <Button
+            android:id="@+id/connect_button"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="8dp"
+            android:background="@drawable/btn_neon"
+            android:text="@string/connect"
+            android:textColor="@color/neon_blue" />
+    </LinearLayout>
+
+    <!-- Active tab -->
+    <FrameLayout
+        android:id="@+id/fragment_container"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1" />
+
+    <!-- Tab bar (scrollable so all seven tabs stay readable) -->
+    <HorizontalScrollView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:background="@color/surface"
+        android:scrollbars="none">
+
+        <LinearLayout
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal">
+
+            <Button
+                android:id="@+id/tab_remote"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:background="@drawable/tab_button"
+                android:minWidth="96dp"
+                android:text="@string/tab_remote"
+                android:textColor="@color/text" />
+
+            <Button
+                android:id="@+id/tab_apps"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:background="@drawable/tab_button"
+                android:minWidth="96dp"
+                android:text="@string/tab_apps"
+                android:textColor="@color/text" />
+
+            <Button
+                android:id="@+id/tab_wallpaper"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:background="@drawable/tab_button"
+                android:minWidth="96dp"
+                android:text="@string/tab_wallpaper"
+                android:textColor="@color/text" />
+
+            <Button
+                android:id="@+id/tab_device"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:background="@drawable/tab_button"
+                android:minWidth="96dp"
+                android:text="@string/tab_device"
+                android:textColor="@color/text" />
+
+            <Button
+                android:id="@+id/tab_style"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:background="@drawable/tab_button"
+                android:minWidth="96dp"
+                android:text="@string/tab_style"
+                android:textColor="@color/text" />
+
+            <Button
+                android:id="@+id/tab_modes"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:background="@drawable/tab_button"
+                android:minWidth="96dp"
+                android:text="@string/tab_modes"
+                android:textColor="@color/text" />
+
+            <Button
+                android:id="@+id/tab_backup"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:background="@drawable/tab_button"
+                android:minWidth="96dp"
+                android:text="@string/tab_backup"
+                android:textColor="@color/text" />
+        </LinearLayout>
+    </HorizontalScrollView>
+
+</LinearLayout>

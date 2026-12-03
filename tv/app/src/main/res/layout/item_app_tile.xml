@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Installed Apps row tile: app icon + label. The "+" tile reuses this
+     layout with a "+" text icon (see MainActivity). -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="@dimen/app_tile"
+    android:layout_height="@dimen/app_tile"
+    android:orientation="vertical"
+    android:gravity="center"
+    android:background="@drawable/tile_bg"
+    android:focusable="true"
+    android:focusableInTouchMode="true"
+    android:padding="8dp">
+
+    <TextView
+        android:id="@+id/lockBadge"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="end"
+        android:text="🔒"
+        android:textSize="16sp"
+        android:visibility="gone" />
+    <ImageView
+        android:id="@+id/appIcon"
+        android:layout_width="64dp"
+        android:layout_height="64dp"
+        android:scaleType="fitCenter" />
+    <TextView
+        android:id="@+id/appTextIcon"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="+"
+        android:textColor="@color/text_secondary"
+        android:textSize="44sp"
+        android:visibility="gone" />
+    <TextView
+        android:id="@+id/appLabel"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center"
+        android:textColor="@color/white"
+        android:textSize="15sp"
+        android:maxLines="1"
+        android:ellipsize="end"
+        android:layout_marginTop="6dp" />
+</LinearLayout>
