@@ -11,12 +11,10 @@ buildscript {
     }
 }
 
-allprojects {
-    repositories {
-        google()
-        mavenCentral()
-    }
-}
+// NOTE: no allprojects { repositories { ... } } here — settings.gradle
+// declares FAIL_ON_PROJECT_REPOS, so project repositories come from
+// settings only. The buildscript block above is unaffected (plugin
+// classpaths).
 
 task clean(type: Delete) {
     delete rootProject.buildDir

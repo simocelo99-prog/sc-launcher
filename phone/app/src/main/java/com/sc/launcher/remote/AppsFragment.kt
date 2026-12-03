@@ -85,8 +85,8 @@ class AppsFragment : Fragment() {
 
             override fun isLongPressDragEnabled(): Boolean = true
 
-            override fun onClear(view: RecyclerView.ViewHolder) {
-                super.onClear(view)
+            override fun clearView(recyclerView: RecyclerView, viewHolder: RecyclerView.ViewHolder) {
+                super.clearView(recyclerView, viewHolder)
                 postOrder()
             }
         })

@@ -188,8 +188,8 @@ class PersonalizationFragment : Fragment() {
 
             override fun onSwiped(viewHolder: RecyclerView.ViewHolder, direction: Int) {}
             override fun isLongPressDragEnabled(): Boolean = true
-            override fun onClear(view: RecyclerView.ViewHolder) {
-                super.onClear(view)
+            override fun clearView(recyclerView: RecyclerView, viewHolder: RecyclerView.ViewHolder) {
+                super.clearView(recyclerView, viewHolder)
                 postFields(JSONObject().put("sectionOrder", JSONArray(sections)))
             }
         })
