@@ -44,7 +44,7 @@ class Prefs(context: Context) {
     /** Ordered list of package names, as last saved by the user or phone. */
     var appOrder: List<String>
         get() = sp.getStringSet(KEY_ORDER, emptySet())?.toList() ?: emptyList()
-        set(v) = sp.edit().putStringSet(KEY_ORDER, v.toLinkedHashSet()).apply()
+        set(v) = sp.edit().putStringSet(KEY_ORDER, v.toSet()).apply()
 
     var hiddenApps: Set<String>
         get() = sp.getStringSet(KEY_HIDDEN, emptySet()) ?: emptySet()
@@ -79,7 +79,7 @@ class Prefs(context: Context) {
         if (pkg.isBlank()) return
         val now = System.currentTimeMillis()
         val kept = recentPackages().filter { it != pkg }.take(7)
-        val raw = ([pkg] + kept).joinToString(",") { p ->
+        val raw = (listOf(pkg) + kept).joinToString(",") { p ->
             "$p=${if (p == pkg) now else recentTimestamps()[p] ?: now}"
         }
         sp.edit().putString(KEY_RECENT, raw).apply()

@@ -50,7 +50,7 @@ class SkylineView @JvmOverloads constructor(
         paint.color = Color.parseColor("#00D4FF")
         val arch = Path().apply {
             moveTo(w * 0.72f, h)
-            quadraticBezierTo(w * 0.86f, h * 0.05f, w * 0.98f, h * 0.55f)
+            quadTo(w * 0.86f, h * 0.05f, w * 0.98f, h * 0.55f)
         }
         canvas.drawPath(arch, paint)
         paint.style = Paint.Style.FILL

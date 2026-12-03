@@ -1067,7 +1067,7 @@ class MainActivity : AppCompatActivity(), RemoteBus.Listener, LauncherServer.Lis
                 icon.visibility = View.GONE
                 textIcon.visibility = View.VISIBLE
                 textIcon.text = "+"
-                label.text = getString(R.string.all_apps)
+                label.text = h.view.context.getString(R.string.all_apps)
                 label.textSize = 15f * fontScale
                 lock.visibility = View.GONE
                 h.view.tag = "plus"
