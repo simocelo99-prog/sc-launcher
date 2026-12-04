@@ -175,7 +175,13 @@ class Prefs(context: Context) {
         get() = sp.getInt(KEY_SCREENSAVER_TIMEOUT, 5).coerceIn(0, 15)
         set(v) = sp.edit().putInt(KEY_SCREENSAVER_TIMEOUT, v.coerceIn(0, 15)).apply()
 
-    /** Home-row order, e.g. ["hero","quick","apps","wallpapers"]. */
+    /**
+     * Home-row order, e.g. ["hero","quick","apps","wallpapers"].
+     * VESTIGIAL on the home screen since v1.1: the home screen is a
+     * single favorites dock now and ignores this value. The key is
+     * kept (and still carried by GET/POST /api/personalization and by
+     * backup/restore) so the phone companion keeps working unchanged.
+     */
     var sectionOrder: List<String>
         get() {
             val raw = sp.getString(KEY_SECTION_ORDER, null)

@@ -8,6 +8,7 @@
     <string name="iptv">IPTV</string>
     <string name="apps">Apps</string>
     <string name="settings">Settings</string>
+    <string name="setting_pill">Setting</string>
     <string name="quick_access">Quick Access</string>
     <string name="installed_apps">Installed Apps</string>
     <string name="dynamic_wallpapers">Dynamic\nWallpapers</string>
@@ -168,6 +169,7 @@
     <string name="glow_green">Green</string>
     <string name="glow_gold">Gold</string>
     <string name="section_order_note">Section order (OK on a row to move it)</string>
+    <string name="section_order_vestigial">Home is now a single dock of favorites (v1.1) — section order is kept for the phone app but no longer changes the home screen.</string>
     <string name="section_quick_favorites">Quick Access (favorites)</string>
     <string name="section_wallpapers_card">Dynamic Wallpapers card</string>
     <string name="section_order_travel_note">Note: the Dynamic Wallpapers card sits beside the Installed Apps row in the mockup layout, so it travels with that row.</string>
@@ -209,7 +211,7 @@
 
     <!-- Settings: about. -->
     <string name="about_identity">Completely free. SC branding throughout — a launcher with its own identity, not a copy of Google TV.</string>
-    <string name="about_version">Version 1.0.0 — runs on Android TV and TV boxes (Android 5.0 / API 21 and newer), Leanback and non-Leanback, 720p / 1080p / 4K.</string>
+    <string name="about_version">Version 1.1.0 — runs on Android TV and TV boxes (Android 5.0 / API 21 and newer), Leanback and non-Leanback, 720p / 1080p / 4K.</string>
     <string name="about_fast">Fast, stable, extensible: no ads, no heavy assets, works offline on your home Wi-Fi.</string>
 
     <!-- Settings: default apps. -->
@@ -238,7 +240,7 @@
     <string name="kids_change_pin">🔑  Change PIN</string>
 
     <!-- Settings: Performance Mode. -->
-    <string name="performance_tv_note">For low-end TVs: no focus-scale animations, no banner auto-rotate, flat borders instead of glow, static background only, smaller icon cache and downscaled wallpaper bitmap. Applies live.</string>
+    <string name="performance_tv_note">For low-end TVs: no focus-scale animations, flat borders instead of glow, static background only, smaller icon cache and downscaled wallpaper bitmap. Applies live.</string>
     <string name="performance_row">Performance Mode: %1$s</string>
 
     <!-- Settings: Device Info entry. -->

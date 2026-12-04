@@ -284,32 +284,11 @@ class SettingsActivity : AppCompatActivity() {
                 showSection("personalization")
             }
         }
-        // (c) Section order — each row opens a move menu (D-pad friendly).
-        note(getString(R.string.section_order_note))
-        val order = prefs.sectionOrder.toMutableList()
-        val labels = mapOf(
-            "hero" to R.string.section_hero,
-            "quick" to R.string.section_quick_favorites,
-            "apps" to R.string.section_apps,
-            "wallpapers" to R.string.section_wallpapers_card
-        )
-        for ((i, key) in order.withIndex()) {
-            optionRow("${i + 1}.  ${getString(labels[key] ?: R.string.section_hero)}", false) {
-                val entries = mutableListOf<NeonMenu.Entry>()
-                if (i > 0) entries += NeonMenu.Entry(getString(R.string.menu_move_up)) {
-                    order.add(i - 1, order.removeAt(i))
-                    prefs.sectionOrder = order
-                    showSection("personalization")
-                }
-                if (i < order.size - 1) entries += NeonMenu.Entry(getString(R.string.menu_move_down)) {
-                    order.add(i + 1, order.removeAt(i))
-                    prefs.sectionOrder = order
-                    showSection("personalization")
-                }
-                NeonMenu.show(this, getString(labels[key] ?: R.string.section_hero), entries)
-            }
-        }
-        note(getString(R.string.section_order_travel_note))
+        // (c) Section order — VESTIGIAL since v1.1: the home screen is a
+        // single favorites dock, so there is nothing to reorder. The
+        // stored value is kept for the phone protocol / backup only, and
+        // the reorder UI is deliberately gone (it would change nothing).
+        note(getString(R.string.section_order_vestigial))
         // (d) Clock shape.
         note(getString(R.string.clock_title))
         for ((style, labelRes) in listOf(

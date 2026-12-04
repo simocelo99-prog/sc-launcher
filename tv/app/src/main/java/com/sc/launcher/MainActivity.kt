@@ -15,26 +15,33 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
+import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AppCompatActivity
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import java.text.SimpleDateFormat
-import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 
 /**
- * Home screen — the approved Neon mockup, live.
+ * Home screen (v1.1 redesign) — full-screen photo wallpaper, nothing
+ * translucent over it except the bottom dock scrim.
  *
- * - Sidebar: SC logo, Home / IPTV / Apps / Settings (Kids Mode replaces
- *   everything but Home + "Exit Kids Mode"), weather widget (static 24°,
- *   city from prefs — v1 has no weather API).
- * - Top bar: live clock (digital or analog per Personalization) + date.
- * - Hero: programmatic night-city skyline + "Explore now" (opens Apps).
- * - Quick Access = favorites row (defaults: IPTV, YouTube, Netflix,
- *   Prime Video when installed).
- * - Installed Apps row + Dynamic Wallpapers card (cycles wallpaper level).
- * - Bottom bar: Select / OK / Back hints + Manage Apps.
+ * - Top bar: "Setting" pill (top-left, opens SettingsActivity) · live
+ *   clock (digital or analog per Personalization) + date + weather
+ *   (static 24°, city from prefs — v1 has no weather API), top-right.
+ * - ONE bottom dock row of large tiles = favorites / Quick Access
+ *   (defaults: IPTV, YouTube, Netflix, Prime Video when installed).
+ *   Same tile component as v1 (icon + label, Neon focus frame).
+ * - NO hero banner, NO persistent sidebar, NO persistent bottom hints
+ *   bar, NO other rows on the home screen. Installed Apps live in
+ *   AppsActivity (full grid, Recent row on top); wallpapers live in
+ *   Settings > Theme Store / Personalization; Quick Control lives in
+ *   the sidebar overlay.
+ * - Sidebar = OVERLAY (opaque dark navy panel + dim backdrop): Left
+ *   from the dock's first tile (or from the Setting pill) opens it;
+ *   Right returns to the dock; Back closes it. In Kids Mode it shows
+ *   only Home + "Exit Kids Mode".
  *
  * REMOTE ONLY: every control is D-pad focusable with a glowing frame.
  * Long-press OK on any tile opens the Neon context menu; the MENU key
@@ -46,8 +53,9 @@ import java.util.Locale
  * HOME (locked): this activity is the registered HOME/LEANBACK_LAUNCHER
  * (see AndroidManifest). KEYCODE_HOME cannot be intercepted by a regular
  * app — the system delivers Home to the default launcher, which is this
- * app when the user chose it. The on-screen Home item scrolls to top and
- * clears any open screen. See Settings > "Switch launcher" for the way back.
+ * app when the user chose it. The on-screen Home item focuses the dock
+ * and clears any open screen. See Settings > "Switch launcher" for the
+ * way back.
  */
 class MainActivity : AppCompatActivity(), RemoteBus.Listener, LauncherServer.Listener {
 
@@ -57,13 +65,11 @@ class MainActivity : AppCompatActivity(), RemoteBus.Listener, LauncherServer.Lis
     private lateinit var clockTime: TextView
     private lateinit var clockDate: TextView
     private lateinit var analogClock: AnalogClockView
-    private lateinit var contentScroll: View
-    private lateinit var quickRow: RecyclerView
-    private lateinit var appsRow: RecyclerView
-    private lateinit var recentRow: RecyclerView
-    private lateinit var recentTitle: View
-    private lateinit var heroCard: View
+    private lateinit var dockRow: RecyclerView
     private lateinit var sidebar: LinearLayout
+    private lateinit var sidebarOverlay: View
+    private lateinit var overlayDim: View
+    private lateinit var settingPill: View
     private lateinit var moveHint: TextView
     private lateinit var weatherTemp: TextView
     private lateinit var weatherCity: TextView
@@ -88,14 +94,22 @@ class MainActivity : AppCompatActivity(), RemoteBus.Listener, LauncherServer.Lis
         if (minutes > 0) idleHandler.postDelayed(idleRunnable, minutes * 60_000L)
     }
 
+    /** Back closes the sidebar overlay when it is open (else normal Back). */
+    private val overlayBackCallback = object : OnBackPressedCallback(false) {
+        override fun handleOnBackPressed() {
+            closeSidebarOverlay()
+        }
+    }
+
     /**
      * Remote navigation (physical remote AND phone keys, which MainActivity
      * routes through here as synthetic key events — one mapping for both).
-     * Up/Down = between sections, Left/Right = between items in a section,
-     * Left from a row's first item = sidebar, Right from the sidebar =
-     * back to the rows. Move mode keeps its own Left/Right handling, so
-     * section navigation is skipped while it is active. Dialogs (NeonMenu)
-     * have their own window and never reach this method.
+     * Up/Down = top bar <-> dock, Left/Right = between dock tiles,
+     * Left from the dock's first tile (or the Setting pill) = sidebar
+     * overlay, Right from the sidebar = back to the dock. Move mode keeps
+     * its own Left/Right handling, so section navigation is skipped while
+     * it is active. Dialogs (NeonMenu) have their own window and never
+     * reach this method.
      */
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         if (event.action == KeyEvent.ACTION_DOWN) {
@@ -121,19 +135,22 @@ class MainActivity : AppCompatActivity(), RemoteBus.Listener, LauncherServer.Lis
      * Recorded continuously by the global focus listener and re-read in
      * onPause, so returning from an opened app restores focus EXACTLY on
      * the launched element (section + position + package). If that element
-     * is gone (uninstalled / hidden), restore falls back to the first item
-     * of the same section, then to the hero — never a crash, never a
-     * focus-less screen.
+     * is gone (uninstalled / hidden), restore falls back to the same
+     * package elsewhere, then the same position, then the dock's first
+     * tile, then the Setting pill — never a crash, never a focus-less
+     * screen.
      */
     private data class FocusState(
-        val section: String, // "sidebar" | "hero" | "quick" | "recent" | "apps" | "card" | "bottom"
+        val section: String, // "sidebar" | "topbar" | "dock"
         val position: Int = 0,
         val pkg: String? = null,
         val viewId: Int = 0
     )
     private var savedFocus: FocusState? = null
-    /** Last content focus, so Right from the sidebar returns to the rows. */
+    /** Last home focus (top bar or dock), so Right from the sidebar returns to it. */
     private var lastContentFocus: FocusState? = null
+    /** Last dock column, so Down from the top bar returns to the same tile. */
+    private var lastDockPosition: Int = 0
     private var lastSidebarId: Int = R.id.navHome
 
     private val sidebarIds = setOf(
@@ -143,7 +160,7 @@ class MainActivity : AppCompatActivity(), RemoteBus.Listener, LauncherServer.Lis
 
     private val packageReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
-            // App installed/removed/uninstalled -> refresh rows.
+            // App installed/removed/uninstalled -> refresh the dock.
             if (intent?.action in listOf(
                     Intent.ACTION_PACKAGE_ADDED,
                     Intent.ACTION_PACKAGE_REMOVED,
@@ -153,7 +170,7 @@ class MainActivity : AppCompatActivity(), RemoteBus.Listener, LauncherServer.Lis
                 refreshRows()
                 // App installed/removed: the focused tile may be gone;
                 // restoreFocus falls back to the same section's first item.
-                contentScroll.post { restoreFocus() }
+                dockRow.post { restoreFocus() }
             }
         }
     }
@@ -174,13 +191,11 @@ class MainActivity : AppCompatActivity(), RemoteBus.Listener, LauncherServer.Lis
         wallpaper = findViewById(R.id.wallpaper)
         clockTime = findViewById(R.id.clockTime)
         clockDate = findViewById(R.id.clockDate)
-        contentScroll = findViewById(R.id.contentScroll)
-        quickRow = findViewById(R.id.quickRow)
-        appsRow = findViewById(R.id.appsRow)
-        recentRow = findViewById(R.id.recentRow)
-        recentTitle = findViewById(R.id.recentTitle)
-        heroCard = findViewById(R.id.heroCard)
+        dockRow = findViewById(R.id.dockRow)
         sidebar = findViewById(R.id.sidebar)
+        sidebarOverlay = findViewById(R.id.sidebarOverlay)
+        overlayDim = findViewById(R.id.overlayDim)
+        settingPill = findViewById(R.id.settingPill)
         moveHint = findViewById(R.id.moveModeHint)
         weatherTemp = findViewById(R.id.weatherTemp)
         weatherCity = findViewById(R.id.weatherCity)
@@ -193,14 +208,14 @@ class MainActivity : AppCompatActivity(), RemoteBus.Listener, LauncherServer.Lis
         }
         (clockTime.parent as? LinearLayout)?.addView(analogClock, 0)
 
-        quickRow.layoutManager =
-            LinearLayoutManager(this, LinearLayoutManager.HORIZONTAL, false)
-        appsRow.layoutManager =
-            LinearLayoutManager(this, LinearLayoutManager.HORIZONTAL, false)
-        recentRow.layoutManager =
+        dockRow.layoutManager =
             LinearLayoutManager(this, LinearLayoutManager.HORIZONTAL, false)
 
-        // Sidebar navigation.
+        // Top bar: Setting pill opens SettingsActivity.
+        settingPill.setOnClickListener { openSettings() }
+        FocusHelper.attach(settingPill, 28f)
+
+        // Sidebar overlay navigation.
         findViewById<View>(R.id.navHome).apply {
             isSelected = true
             setOnClickListener { goHome() }
@@ -210,11 +225,6 @@ class MainActivity : AppCompatActivity(), RemoteBus.Listener, LauncherServer.Lis
         findViewById<View>(R.id.navFavorites).setOnClickListener { focusFavorites() }
         findViewById<View>(R.id.navQuick).setOnClickListener { openQuickControl() }
         findViewById<View>(R.id.navSettings).setOnClickListener { openSettings() }
-        findViewById<View>(R.id.quickControlCard).setOnClickListener { openQuickControl() }
-        findViewById<View>(R.id.exploreBtn).setOnClickListener { openApps() }
-        findViewById<View>(R.id.wallpaperCard).setOnClickListener { cycleWallpaper() }
-        findViewById<View>(R.id.manageAppsHint).setOnClickListener { openSettingsManage() }
-        FocusHelper.attach(findViewById(R.id.manageAppsHint), 12f)
 
         // Record every focus change: this is what makes exact focus
         // restore possible when the user returns from an opened app.
@@ -222,20 +232,7 @@ class MainActivity : AppCompatActivity(), RemoteBus.Listener, LauncherServer.Lis
             newFocus?.let { recordFocus(it) }
         }
 
-        // Hero carousel dots (decorative in v1 — one hero, dots show position).
-        val dots = findViewById<LinearLayout>(R.id.heroDots)
-        repeat(6) { i ->
-            val dot = View(this).apply {
-                layoutParams = LinearLayout.LayoutParams(14, 14).apply {
-                    marginStart = 8; marginEnd = 8
-                }
-                background = android.graphics.drawable.GradientDrawable().apply {
-                    shape = android.graphics.drawable.GradientDrawable.OVAL
-                    setColor(if (i == 0) Color.parseColor("#00D4FF") else 0xFF5A6B9A.toInt())
-                }
-            }
-            dots.addView(dot)
-        }
+        onBackPressedDispatcher.addCallback(this, overlayBackCallback)
 
         // Keep the phone server alive + attach UI refresh listener.
         startService(Intent(this, LauncherServerService::class.java))
@@ -296,9 +293,9 @@ class MainActivity : AppCompatActivity(), RemoteBus.Listener, LauncherServer.Lis
         updateClock()
         resetIdleTimer()
         if (prefs.kidsMode) applyKidsModeUi()
-        // Focus restore runs after layout: adapters were just rebuilt, so
-        // the target view only exists once the rows have been laid out.
-        contentScroll.post { restoreFocus() }
+        // Focus restore runs after layout: the adapter was just rebuilt, so
+        // the target view only exists once the dock has been laid out.
+        dockRow.post { restoreFocus() }
     }
 
     override fun onPause() {
@@ -330,9 +327,10 @@ class MainActivity : AppCompatActivity(), RemoteBus.Listener, LauncherServer.Lis
     override fun onRemoteKey(key: String) {
         resetIdleTimer() // phone-remote keys count as activity too
         // Direction keys are re-dispatched as real key events so the phone
-        // remote follows EXACTLY the same section navigation as the
-        // physical remote (dispatchKeyEvent above). OK/Back keep their
-        // direct actions: OK clicks the focused view, Back goes back.
+        // remote follows EXACTLY the same navigation as the physical
+        // remote (dispatchKeyEvent above). OK/Back keep their direct
+        // actions: OK clicks the focused view, Back goes back (and closes
+        // the sidebar overlay first, via the back callback).
         when (key) {
             "up" -> dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_UP))
             "down" -> dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_DOWN))
@@ -350,10 +348,10 @@ class MainActivity : AppCompatActivity(), RemoteBus.Listener, LauncherServer.Lis
             prefs = Prefs(this)
             applyPersonalization()
             refreshRows()
-            // Rebuilding the rows destroys the focused tile's view: restore
+            // Rebuilding the dock destroys the focused tile's view: restore
             // focus to the same element (or its fallback) so the screen is
             // never left focus-less after a phone-driven change.
-            contentScroll.post { restoreFocus() }
+            dockRow.post { restoreFocus() }
         }
     }
 
@@ -406,9 +404,12 @@ class MainActivity : AppCompatActivity(), RemoteBus.Listener, LauncherServer.Lis
         wallpaper.level = prefs.wallpaperLevel
         wallpaper.accent = prefs.accentColor
         wallpaper.staticOnly = prefs.performanceMode
-        // Menu transparency: sidebar background alpha.
-        val alpha = (prefs.menuTransparency * 255 / 100).coerceIn(0, 255)
-        sidebar.background?.mutate()?.alpha = alpha
+        // Menu transparency: the sidebar panel itself stays OPAQUE by
+        // design (v1.1 — no wallpaper bleed-through), so the setting now
+        // drives the overlay's dim backdrop instead: 100% transparency =
+        // no dim at all, 0% = fully black behind the panel.
+        val dimAlpha = ((100 - prefs.menuTransparency) * 255 / 100).coerceIn(0, 255)
+        overlayDim.background?.mutate()?.alpha = dimAlpha
         // City (static 24° in v1 — no weather API). The stored value stays
         // the English name; only the DISPLAY name is localized.
         weatherCity.text = cityDisplayName(prefs.city)
@@ -416,7 +417,9 @@ class MainActivity : AppCompatActivity(), RemoteBus.Listener, LauncherServer.Lis
         weatherTemp.text = "24°"
         topWeatherTemp.text = "24°"
         updateClock()
-        applySectionOrder()
+        // NOTE (v1.1): prefs.sectionOrder is kept for the phone protocol
+        // and backup, but the home screen is a single dock now, so the
+        // stored order is ignored here — there is nothing to reorder.
         if (prefs.kidsMode) applyKidsModeUi() else applyNormalUi()
     }
 
@@ -434,56 +437,18 @@ class MainActivity : AppCompatActivity(), RemoteBus.Listener, LauncherServer.Lis
         }
     )
 
-    /** Reorder the home rows per Personalization > Section order. */
-    private fun applySectionOrder() {
-        // The content column is a fixed LinearLayout; reordering is done by
-        // re-attaching its section views in the stored order. Sections are
-        // identified by tags set in code below (first run only).
-        val content = (contentScroll as? android.view.ViewGroup)?.getChildAt(0)
-            as? LinearLayout ?: return
-        // Tag sections once.
-        if (content.getChildAt(0)?.tag == null) {
-            content.getChildAt(0).tag = "topbar"
-            content.getChildAt(1).tag = "hero"
-            content.getChildAt(2).tag = "quickTitle"
-            content.getChildAt(3).tag = "quick"
-            content.getChildAt(4).tag = "recentTitle"
-            content.getChildAt(5).tag = "recent"
-            content.getChildAt(6).tag = "appsSection"
-        }
-        val byTag = mutableMapOf<String, View>()
-        for (i in 0 until content.childCount) {
-            val v = content.getChildAt(i)
-            (v.tag as? String)?.let { byTag[it] = v }
-        }
-        val order = listOf("topbar") + prefs.sectionOrder.map {
-            when (it) {
-                "hero" -> listOf("hero")
-                // Recent travels with Quick Access (favorites).
-                "quick" -> listOf("quickTitle", "quick", "recentTitle", "recent")
-                "apps" -> listOf("appsSection")
-                "wallpapers" -> emptyList() // wallpapers card lives inside appsSection
-                else -> emptyList()
-            }
-        }.flatten()
-        content.removeAllViews()
-        for (tag in order) byTag[tag]?.let { content.addView(it) }
-        // Any leftover section (should not happen) goes back at the end.
-        for ((tag, v) in byTag) if (tag !in order) content.addView(v)
-    }
-
     // ---------------- Kids Mode UI ----------------
 
     private fun applyKidsModeUi() {
-        // Sidebar: only Home + Exit Kids Mode. Settings/IPTV/Apps hidden.
+        // Sidebar overlay: only Home + Exit Kids Mode. Settings/IPTV/Apps
+        // hidden — and the top-bar Setting pill is hidden too, so a child
+        // cannot reach Settings from the home screen at all.
         findViewById<View>(R.id.navIptv).visibility = View.GONE
         findViewById<View>(R.id.navApps).visibility = View.GONE
         findViewById<View>(R.id.navFavorites).visibility = View.GONE
         findViewById<View>(R.id.navQuick).visibility = View.GONE
         findViewById<View>(R.id.navSettings).visibility = View.GONE
-        findViewById<View>(R.id.manageAppsHint).visibility = View.GONE
-        findViewById<View>(R.id.wallpaperCard).visibility = View.GONE
-        findViewById<View>(R.id.quickControlCard).visibility = View.GONE
+        settingPill.visibility = View.GONE
         findViewById<View>(R.id.navHome).setOnClickListener { goHome() }
         // Add the Exit tile if not present yet.
         if (sidebar.findViewWithTag<View>("exitKids") == null) {
@@ -522,13 +487,38 @@ class MainActivity : AppCompatActivity(), RemoteBus.Listener, LauncherServer.Lis
         findViewById<View>(R.id.navFavorites).visibility = View.VISIBLE
         findViewById<View>(R.id.navQuick).visibility = View.VISIBLE
         findViewById<View>(R.id.navSettings).visibility = View.VISIBLE
-        findViewById<View>(R.id.manageAppsHint).visibility = View.VISIBLE
-        findViewById<View>(R.id.wallpaperCard).visibility = View.VISIBLE
-        findViewById<View>(R.id.quickControlCard).visibility = View.VISIBLE
+        settingPill.visibility = View.VISIBLE
         sidebar.findViewWithTag<View>("exitKids")?.let { sidebar.removeView(it) }
     }
 
-    // ---------------- Rows ----------------
+    // ---------------- Sidebar overlay ----------------
+
+    private fun isSidebarOpen(): Boolean = sidebarOverlay.visibility == View.VISIBLE
+
+    private fun openSidebarOverlay() {
+        sidebarOverlay.visibility = View.VISIBLE
+        overlayBackCallback.isEnabled = true
+        val target = findViewById<View>(lastSidebarId)
+            ?.takeIf { it.visibility == View.VISIBLE }
+            ?: findViewById<View>(R.id.navHome)
+        target?.requestFocus()
+    }
+
+    private fun closeSidebarOverlay() {
+        sidebarOverlay.visibility = View.GONE
+        overlayBackCallback.isEnabled = false
+        // Return focus to the last home focus (dock tile or Setting pill).
+        when (val target = lastContentFocus) {
+            null -> focusTile(dockRow, 0)
+            else -> when (target.section) {
+                "dock" -> focusTile(dockRow, target.position)
+                "topbar" -> settingPill.requestFocus()
+                else -> focusTile(dockRow, 0)
+            }
+        }
+    }
+
+    // ---------------- Dock ----------------
 
     private fun refreshRows() {
         val iconSizePx = when (prefs.iconSize) {
@@ -544,25 +534,10 @@ class MainActivity : AppCompatActivity(), RemoteBus.Listener, LauncherServer.Lis
             repo.loadAll().filter { it.packageName in prefs.kidsAllowed && !it.hidden }
         } else repo.loadVisible()
 
-        // Quick Access = favorites (in Kids Mode: allowed apps only).
+        // The dock IS the favorites row (in Kids Mode: allowed apps only).
         val favorites = if (prefs.kidsMode) visible
         else repo.loadFavorites().filter { it.packageName in visible.map { v -> v.packageName } }
-        quickRow.adapter = QuickAdapter(favorites, iconPx, fontScale, ::launchGated, ::openTileMenu)
-        appsRow.adapter = AppsRowAdapter(visible, favorites, iconPx, fontScale, ::launchGated, ::openTileMenu)
-
-        // Recent row: recently used apps, most recent first, max 8.
-        // In Kids Mode only allowed apps appear.
-        val recents = if (prefs.kidsMode) {
-            repo.loadRecent().filter { it.packageName in prefs.kidsAllowed }
-        } else repo.loadRecent()
-        if (recents.isEmpty()) {
-            recentTitle.visibility = View.GONE
-            recentRow.visibility = View.GONE
-        } else {
-            recentTitle.visibility = View.VISIBLE
-            recentRow.visibility = View.VISIBLE
-            recentRow.adapter = RecentAdapter(recents, iconPx, fontScale, ::launchGated, ::openTileMenu)
-        }
+        dockRow.adapter = QuickAdapter(favorites, iconPx, fontScale, ::launchGated, ::openTileMenu)
     }
 
     /**
@@ -612,48 +587,28 @@ class MainActivity : AppCompatActivity(), RemoteBus.Listener, LauncherServer.Lis
     private fun openSettings() = startActivity(Intent(this, SettingsActivity::class.java))
     private fun openQuickControl() = startActivity(Intent(this, QuickControlActivity::class.java))
 
-    /** Favorites fast access: scroll to the Quick Access row and focus its first tile. */
+    /** Favorites fast access: focus the dock's first tile. */
     private fun focusFavorites() {
-        (contentScroll as? android.widget.ScrollView)?.smoothScrollTo(0, 0)
-        if (!focusTile(quickRow, 0)) {
+        closeSidebarOverlay()
+        if (!focusTile(dockRow, 0)) {
             Toast.makeText(this, getString(R.string.toast_no_favorites), Toast.LENGTH_LONG).show()
         }
     }
-    private fun openSettingsManage() =
-        startActivity(Intent(this, SettingsActivity::class.java).putExtra("section", "manage"))
 
-    private fun cycleWallpaper() {
-        val next = when (prefs.wallpaperLevel) {
-            "neon" -> "cinematic"
-            "cinematic" -> "black"
-            "black" -> "neon"
-            else -> "neon"
-        }
-        prefs.wallpaperLevel = next
-        applyPersonalization()
-        val levelLabel = getString(
-            when (next) {
-                "cinematic" -> R.string.wallpaper_cinematic
-                "black" -> R.string.wallpaper_black
-                else -> R.string.wallpaper_neon
-            }
-        )
-        Toast.makeText(this, getString(R.string.toast_wallpaper, levelLabel), Toast.LENGTH_SHORT).show()
-    }
-
-    /** On-screen Home: scroll to top, clear move mode, focus the hero. */
+    /** On-screen Home: close the overlay, clear move mode, focus the dock. */
     private fun goHome() {
         cancelMoveMode()
-        (contentScroll as? android.widget.ScrollView)?.smoothScrollTo(0, 0)
-        heroCard.requestFocus()
+        if (isSidebarOpen()) closeSidebarOverlay()
+        focusTile(dockRow, 0)
     }
 
     // ---------------- Remote navigation model ----------------
     //
-    // Up / Down = between SECTIONS (hero -> Quick Access -> Recent ->
-    // Installed Apps -> bottom bar). Left / Right = between ITEMS inside
-    // a section. Left from a row's first item = sidebar; Right from the
-    // sidebar = back to the rows (last content focus). OK opens the
+    // Up / Down = top bar <-> dock. Left / Right = between dock tiles.
+    // Left from the dock's first tile (or the Setting pill) opens the
+    // sidebar overlay; Right from the sidebar returns to the dock (last
+    // content focus); Back closes the overlay. Up/Down inside the sidebar
+    // move between its nav items (default focus search). OK opens the
     // focused app; Back goes back; Home returns here (onNewIntent).
     // Long-press OK (or the MENU key) opens the options menu — see
     // openTileMenu / onKeyDown. Every focused element shows the Neon
@@ -666,23 +621,20 @@ class MainActivity : AppCompatActivity(), RemoteBus.Listener, LauncherServer.Lis
                 if (view.id in sidebarIds) lastSidebarId = view.id
                 savedFocus = FocusState("sidebar", 0, null, view.id)
             }
-            "hero" -> {
-                savedFocus = FocusState("hero")
-                lastContentFocus = savedFocus
+            "topbar" -> {
+                val state = FocusState("topbar", 0, null, view.id)
+                savedFocus = state
+                lastContentFocus = state
             }
-            "quick", "recent", "apps" -> {
+            "dock" -> {
                 val tag = view.tag as? String
                 val pkg = tag?.takeIf { it.startsWith("app:") }?.removePrefix("app:")
-                val state = FocusState(section, positionInRow(view), pkg)
+                val state = FocusState("dock", positionInRow(view), pkg)
                 savedFocus = state
                 lastContentFocus = state
+                lastDockPosition = state.position
             }
-            "card", "bottom" -> {
-                val state = FocusState(section, 0, null, view.id)
-                savedFocus = state
-                lastContentFocus = state
-            }
-            else -> { /* clock, dots, etc.: not restorable, keep previous */ }
+            else -> { /* clock, weather, etc.: not restorable, keep previous */ }
         }
     }
 
@@ -692,12 +644,8 @@ class MainActivity : AppCompatActivity(), RemoteBus.Listener, LauncherServer.Lis
         while (v != null) {
             when (v.id) {
                 R.id.sidebar -> return "sidebar"
-                R.id.heroCard -> return "hero"
-                R.id.quickRow -> return "quick"
-                R.id.recentRow -> return "recent"
-                R.id.appsRow -> return "apps"
-                R.id.wallpaperCard, R.id.quickControlCard -> return "card"
-                R.id.manageAppsHint -> return "bottom"
+                R.id.settingPill -> return "topbar"
+                R.id.dockRow -> return "dock"
             }
             v = v.parent as? View
         }
@@ -736,121 +684,78 @@ class MainActivity : AppCompatActivity(), RemoteBus.Listener, LauncherServer.Lis
         return true
     }
 
-    /** Up/Down: move between sections, keeping the column position. */
+    /** Up/Down: top bar <-> dock. Inside the sidebar, default nav applies. */
     private fun navigateVertical(dir: Int): Boolean {
         val focused = window.decorView.findFocus() ?: return false
-        val section = sectionOf(focused)
-        if (section == "sidebar") return false // default: between nav items
-        val pos = positionInRow(focused)
-        val order = mutableListOf("hero", "quick")
-        if (recentRow.visibility == View.VISIBLE) order += "recent"
-        order += "apps"
-        order += "bottom"
-        val idx = when (section) {
-            "hero" -> 0
-            "quick" -> 1
-            "recent" -> order.indexOf("recent")
-            "apps", "card" -> order.indexOf("apps")
-            "bottom" -> order.lastIndex
-            else -> return false
-        }
-        val target = idx + dir
-        if (target !in order.indices) {
-            // Up from the hero goes to the sidebar; Down past the bottom
-            // bar goes nowhere.
-            if (dir < 0 && section == "hero") {
-                findViewById<View>(lastSidebarId)?.requestFocus()
-                return true
-            }
-            return false
-        }
-        return when (order[target]) {
-            "hero" -> { heroCard.requestFocus(); true }
-            "quick" -> focusTile(quickRow, pos)
-            "recent" -> focusTile(recentRow, pos)
-            "apps" -> focusTile(appsRow, pos)
-            "bottom" -> {
-                findViewById<View>(R.id.manageAppsHint)?.requestFocus(); true
-            }
+        if (isSidebarOpen()) return false // default: between nav items
+        return when (sectionOf(focused)) {
+            "dock" -> if (dir < 0) {
+                if (settingPill.visibility == View.VISIBLE) {
+                    settingPill.requestFocus(); true
+                } else false
+            } else false
+            "topbar" -> if (dir > 0) focusTile(dockRow, lastDockPosition)
+            else false
             else -> false
         }
     }
 
-    /** Left: previous item in the row, or the sidebar from the first item. */
+    /** Left: previous tile, or the sidebar overlay from the first tile / Setting pill. */
     private fun navigateLeft(): Boolean {
         val focused = window.decorView.findFocus() ?: return false
         return when (sectionOf(focused)) {
             "sidebar" -> false // already at the left edge
-            "hero" -> {
-                findViewById<View>(lastSidebarId)?.requestFocus(); true
-            }
-            "quick", "recent", "apps" -> {
+            "topbar" -> { openSidebarOverlay(); true }
+            "dock" -> {
                 if (positionInRow(focused) > 0) false // default: previous tile
-                else {
-                    findViewById<View>(lastSidebarId)?.requestFocus(); true
-                }
-            }
-            "card" -> {
-                // Cards sit right of the apps row: Left goes into that row.
-                focusTile(appsRow, (appsRow.adapter?.itemCount ?: 1) - 2)
-            }
-            "bottom" -> {
-                findViewById<View>(lastSidebarId)?.requestFocus(); true
+                else { openSidebarOverlay(); true }
             }
             else -> false
         }
     }
 
-    /** Right: next item in the row, or back to the rows from the sidebar. */
+    /** Right: next tile, or back to the dock from the sidebar overlay. */
     private fun navigateRight(): Boolean {
         val focused = window.decorView.findFocus() ?: return false
         if (sectionOf(focused) != "sidebar") return false // default: next tile
-        return when (val target = lastContentFocus) {
-            null -> focusTile(quickRow, 0)
-            else -> when (target.section) {
-                "quick" -> focusTile(quickRow, target.position)
-                "recent" -> focusTile(recentRow, target.position)
-                "apps" -> focusTile(appsRow, target.position)
-                "hero" -> { heroCard.requestFocus(); true }
-                "card" -> {
-                    findViewById<View>(target.viewId)?.requestFocus() ?: false
-                }
-                "bottom" -> {
-                    findViewById<View>(R.id.manageAppsHint)?.requestFocus(); true
-                }
-                else -> focusTile(quickRow, 0)
-            }
-        }
+        closeSidebarOverlay()
+        return true
     }
 
     /**
      * Restore focus EXACTLY where the user left it (same section +
-     * position + package). Called on every resume, after the rows are
-     * rebuilt. Fallbacks, in order: same package elsewhere in the
-     * section -> same position -> first item of the same section ->
-     * hero. Never a crash, never a focus-less screen.
+     * position + package). Called on every resume, after the dock is
+     * rebuilt. Fallbacks, in order: same package in the dock -> same
+     * position -> dock's first tile -> Setting pill. Never a crash,
+     * never a focus-less screen.
      */
     private fun restoreFocus() {
         val state = savedFocus
         if (state == null) {
-            heroCard.requestFocus() // first launch: hero is the entry point
+            // First launch: the dock's first tile is the entry point.
+            if (!focusTile(dockRow, 0) && settingPill.visibility == View.VISIBLE) {
+                settingPill.requestFocus()
+            }
             return
         }
         when (state.section) {
             "sidebar" -> {
-                val target = findViewById<View>(state.viewId)
-                    ?.takeIf { it.visibility == View.VISIBLE }
-                    ?: findViewById<View>(R.id.navHome)
-                target?.requestFocus() ?: heroCard.requestFocus()
-            }
-            "hero" -> heroCard.requestFocus()
-            "quick", "recent", "apps" -> {
-                val row = when (state.section) {
-                    "quick" -> quickRow
-                    "recent" -> recentRow
-                    else -> appsRow
+                if (isSidebarOpen()) {
+                    val target = findViewById<View>(state.viewId)
+                        ?.takeIf { it.visibility == View.VISIBLE }
+                        ?: findViewById<View>(R.id.navHome)
+                    target?.requestFocus() ?: focusTile(dockRow, 0)
+                } else {
+                    // Overlay was closed while away: restore the dock instead.
+                    focusTile(dockRow, 0)
                 }
-                val items = sectionItems(state.section)
+            }
+            "topbar" -> {
+                if (settingPill.visibility == View.VISIBLE) settingPill.requestFocus()
+                else focusTile(dockRow, 0)
+            }
+            "dock" -> {
+                val items = dockPackages()
                 val pos = when {
                     state.pkg != null && items.indexOf(state.pkg) >= 0 ->
                         items.indexOf(state.pkg)
@@ -858,35 +763,22 @@ class MainActivity : AppCompatActivity(), RemoteBus.Listener, LauncherServer.Lis
                     items.isNotEmpty() -> 0
                     else -> -1
                 }
-                if (pos < 0 || !focusTile(row, pos)) heroCard.requestFocus()
-            }
-            "card" -> {
-                findViewById<View>(state.viewId)
-                    ?.takeIf { it.visibility == View.VISIBLE }
-                    ?.requestFocus() ?: heroCard.requestFocus()
-            }
-            "bottom" -> {
-                findViewById<View>(R.id.manageAppsHint)?.requestFocus()
-                    ?: heroCard.requestFocus()
+                if (pos < 0 || !focusTile(dockRow, pos)) {
+                    if (settingPill.visibility == View.VISIBLE) settingPill.requestFocus()
+                }
             }
         }
     }
 
-    /** Package names in a home section, in row order (for restore lookup). */
-    private fun sectionItems(section: String): List<String> {
+    /** Package names in the dock, in row order (for restore lookup). */
+    private fun dockPackages(): List<String> {
         val visible = if (prefs.kidsMode) {
             repo.loadAll().filter { it.packageName in prefs.kidsAllowed && !it.hidden }
         } else repo.loadVisible()
-        return when (section) {
-            "quick" -> if (prefs.kidsMode) visible.map { it.packageName }
-            else repo.loadFavorites()
-                .filter { it.packageName in visible.map { v -> v.packageName } }
-                .map { it.packageName }
-            "recent" -> repo.loadRecent()
-                .filter { if (prefs.kidsMode) it.packageName in prefs.kidsAllowed else true }
-                .map { it.packageName }
-            else -> visible.map { it.packageName }
-        }
+        return if (prefs.kidsMode) visible.map { it.packageName }
+        else repo.loadFavorites()
+            .filter { it.packageName in visible.map { v -> v.packageName } }
+            .map { it.packageName }
     }
 
     // ---------------- Context menu + move mode ----------------
@@ -936,7 +828,10 @@ class MainActivity : AppCompatActivity(), RemoteBus.Listener, LauncherServer.Lis
 
     private fun startMoveMode(app: AppInfo) {
         moveTarget = app
-        moveList = repo.loadVisible().toMutableList()
+        // Move mode reorders the DOCK (favorites). The working list is the
+        // favorites in dock order; confirm splices it back into the full
+        // app order so non-favorite apps keep their positions.
+        moveList = repo.loadFavorites().toMutableList()
         moveHint.visibility = View.VISIBLE
         Toast.makeText(this, getString(R.string.toast_move_mode), Toast.LENGTH_LONG).show()
     }
@@ -948,7 +843,10 @@ class MainActivity : AppCompatActivity(), RemoteBus.Listener, LauncherServer.Lis
 
     private fun confirmMoveMode() {
         moveTarget?.let {
-            prefs.appOrder = moveList.map { a -> a.packageName }
+            val full = repo.loadVisible().map { a -> a.packageName }.toMutableList()
+            val favPositions = full.indices.filter { i -> full[i] in moveList.map { m -> m.packageName } }
+            favPositions.forEachIndexed { i, pos -> full[pos] = moveList[i].packageName }
+            prefs.appOrder = full
         }
         cancelMoveMode()
         refreshRows()
@@ -961,20 +859,20 @@ class MainActivity : AppCompatActivity(), RemoteBus.Listener, LauncherServer.Lis
                 KeyEvent.KEYCODE_DPAD_LEFT -> {
                     if (idx > 0) {
                         moveList.add(idx - 1, moveList.removeAt(idx))
-                        appsRow.adapter = AppsRowAdapter(
-                            moveList, repo.loadFavorites(), 68, prefs.fontScale(), ::launchGated, ::openTileMenu
+                        dockRow.adapter = QuickAdapter(
+                            moveList, 68, prefs.fontScale(), ::launchGated, ::openTileMenu
                         )
-                        appsRow.scrollToPosition(idx - 1)
+                        dockRow.scrollToPosition(idx - 1)
                     }
                     return true
                 }
                 KeyEvent.KEYCODE_DPAD_RIGHT -> {
                     if (idx in 0 until moveList.size - 1) {
                         moveList.add(idx + 1, moveList.removeAt(idx))
-                        appsRow.adapter = AppsRowAdapter(
-                            moveList, repo.loadFavorites(), 68, prefs.fontScale(), ::launchGated, ::openTileMenu
+                        dockRow.adapter = QuickAdapter(
+                            moveList, 68, prefs.fontScale(), ::launchGated, ::openTileMenu
                         )
-                        appsRow.scrollToPosition(idx + 1)
+                        dockRow.scrollToPosition(idx + 1)
                     }
                     return true
                 }
@@ -1035,103 +933,6 @@ class MainActivity : AppCompatActivity(), RemoteBus.Listener, LauncherServer.Lis
             label.text = app.label
             label.textSize = 19f * fontScale
             star.visibility = View.VISIBLE
-            h.view.tag = "app:${app.packageName}"
-            FocusHelper.attach(h.view)
-            h.view.setOnClickListener { onClick(app) }
-            h.view.setOnLongClickListener { onLongPress(app); true }
-        }
-    }
-
-    private class AppsRowAdapter(
-        private val items: List<AppInfo>,
-        private val favorites: List<AppInfo>,
-        private val iconPx: Int,
-        private val fontScale: Float,
-        private val onClick: (AppInfo) -> Unit,
-        private val onLongPress: (AppInfo) -> Unit
-    ) : RecyclerView.Adapter<AppsRowAdapter.VH>() {
-        class VH(val view: View) : RecyclerView.ViewHolder(view)
-        override fun onCreateViewHolder(parent: android.view.ViewGroup, viewType: Int): VH {
-            val v = android.view.LayoutInflater.from(parent.context)
-                .inflate(R.layout.item_app_tile, parent, false)
-            return VH(v)
-        }
-        override fun getItemCount() = items.size + 1 // + "+" tile
-        override fun onBindViewHolder(h: VH, position: Int) {
-            val icon = h.view.findViewById<ImageView>(R.id.appIcon)
-            val textIcon = h.view.findViewById<TextView>(R.id.appTextIcon)
-            val label = h.view.findViewById<TextView>(R.id.appLabel)
-            val lock = h.view.findViewById<TextView>(R.id.lockBadge)
-            if (position == items.size) {
-                // "+" tile -> full Apps grid.
-                icon.visibility = View.GONE
-                textIcon.visibility = View.VISIBLE
-                textIcon.text = "+"
-                label.text = h.view.context.getString(R.string.all_apps)
-                label.textSize = 15f * fontScale
-                lock.visibility = View.GONE
-                h.view.tag = "plus"
-                FocusHelper.attach(h.view)
-                h.view.setOnClickListener {
-                    h.view.context.startActivity(
-                        Intent(h.view.context, AppsActivity::class.java)
-                    )
-                }
-                return
-            }
-            val app = items[position]
-            if (app.icon != null) {
-                icon.setImageDrawable(app.icon); icon.visibility = View.VISIBLE
-                textIcon.visibility = View.GONE
-            } else {
-                icon.visibility = View.GONE
-                textIcon.visibility = View.VISIBLE
-                textIcon.text = app.label.take(1).uppercase(Locale.getDefault())
-            }
-            icon.layoutParams.width = iconPx; icon.layoutParams.height = iconPx
-            label.text = app.label
-            label.textSize = 15f * fontScale
-            lock.visibility = if (app.locked) View.VISIBLE else View.GONE
-            h.view.tag = "app:${app.packageName}"
-            FocusHelper.attach(h.view)
-            h.view.setOnClickListener { onClick(app) }
-            h.view.setOnLongClickListener { onLongPress(app); true }
-        }
-    }
-
-    /** Recent row: same tile as Installed Apps, no "+" tile. */
-    private class RecentAdapter(
-        private val items: List<AppInfo>,
-        private val iconPx: Int,
-        private val fontScale: Float,
-        private val onClick: (AppInfo) -> Unit,
-        private val onLongPress: (AppInfo) -> Unit
-    ) : RecyclerView.Adapter<RecentAdapter.VH>() {
-        class VH(val view: View) : RecyclerView.ViewHolder(view)
-        override fun onCreateViewHolder(parent: android.view.ViewGroup, viewType: Int): VH {
-            val v = android.view.LayoutInflater.from(parent.context)
-                .inflate(R.layout.item_app_tile, parent, false)
-            return VH(v)
-        }
-        override fun getItemCount() = items.size
-        override fun onBindViewHolder(h: VH, position: Int) {
-            val app = items[position]
-            val icon = h.view.findViewById<ImageView>(R.id.appIcon)
-            val textIcon = h.view.findViewById<TextView>(R.id.appTextIcon)
-            val label = h.view.findViewById<TextView>(R.id.appLabel)
-            val lock = h.view.findViewById<TextView>(R.id.lockBadge)
-            if (app.icon != null) {
-                icon.setImageDrawable(app.icon); icon.visibility = View.VISIBLE
-                textIcon.visibility = View.GONE
-            } else {
-                icon.visibility = View.GONE
-                textIcon.visibility = View.VISIBLE
-                textIcon.text = app.label.take(1).uppercase(Locale.getDefault())
-            }
-            icon.layoutParams.width = iconPx; icon.layoutParams.height = iconPx
-            label.text = app.label
-            label.textSize = 15f * fontScale
-            lock.visibility = if (app.locked) View.VISIBLE else View.GONE
             h.view.tag = "app:${app.packageName}"
             FocusHelper.attach(h.view)
             h.view.setOnClickListener { onClick(app) }

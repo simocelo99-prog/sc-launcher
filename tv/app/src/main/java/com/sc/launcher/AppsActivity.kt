@@ -21,6 +21,8 @@ class AppsActivity : AppCompatActivity() {
     private lateinit var prefs: Prefs
     private lateinit var repo: AppRepository
     private lateinit var grid: RecyclerView
+    private lateinit var recentRow: RecyclerView
+    private lateinit var recentTitle: View
     private var apps: List<AppInfo> = emptyList()
     /** Package of the tile focused when leaving (restored exactly on return). */
     private var savedPkg: String? = null
@@ -45,6 +47,12 @@ class AppsActivity : AppCompatActivity() {
         }
         grid = findViewById(R.id.grid)
         grid.layoutManager = GridLayoutManager(this, 6)
+        recentRow = findViewById(R.id.recentRow)
+        recentTitle = findViewById(R.id.recentTitle)
+        recentRow.layoutManager =
+            androidx.recyclerview.widget.LinearLayoutManager(
+                this, androidx.recyclerview.widget.LinearLayoutManager.HORIZONTAL, false
+            )
         refresh()
     }
 
@@ -82,6 +90,21 @@ class AppsActivity : AppCompatActivity() {
             repo.loadAll().filter { it.packageName in prefs.kidsAllowed && !it.hidden }
         } else repo.loadVisible()
         grid.adapter = GridAdapter(apps, ::launchNow, ::openTileMenu)
+
+        // Recent row (v1.1: moved here from the home screen): recently
+        // used apps, most recent first, max 8. In Kids Mode only allowed
+        // apps appear. Hidden when empty.
+        val recents = if (prefs.kidsMode) {
+            repo.loadRecent().filter { it.packageName in prefs.kidsAllowed }
+        } else repo.loadRecent()
+        if (recents.isEmpty()) {
+            recentTitle.visibility = View.GONE
+            recentRow.visibility = View.GONE
+        } else {
+            recentTitle.visibility = View.VISIBLE
+            recentRow.visibility = View.VISIBLE
+            recentRow.adapter = RecentAdapter(recents, ::launchNow, ::openTileMenu)
+        }
     }
 
     /**
@@ -173,6 +196,43 @@ class AppsActivity : AppCompatActivity() {
             label.text = app.label
             label.textSize = 18f * Prefs(h.view.context).fontScale()
             fav.visibility = if (app.favorite) View.VISIBLE else View.GONE
+            lock.visibility = if (app.locked) View.VISIBLE else View.GONE
+            h.view.tag = "app:${app.packageName}"
+            FocusHelper.attach(h.view)
+            h.view.setOnClickListener { onClick(app) }
+            h.view.setOnLongClickListener { onLongPress(app); true }
+        }
+    }
+
+    /** Recent row: same tile as the grid rows (no "+" tile). */
+    private class RecentAdapter(
+        private val items: List<AppInfo>,
+        private val onClick: (AppInfo) -> Unit,
+        private val onLongPress: (AppInfo) -> Unit
+    ) : RecyclerView.Adapter<RecentAdapter.VH>() {
+        class VH(val view: View) : RecyclerView.ViewHolder(view)
+        override fun onCreateViewHolder(parent: android.view.ViewGroup, viewType: Int): VH {
+            val v = android.view.LayoutInflater.from(parent.context)
+                .inflate(R.layout.item_app_tile, parent, false)
+            return VH(v)
+        }
+        override fun getItemCount() = items.size
+        override fun onBindViewHolder(h: VH, position: Int) {
+            val app = items[position]
+            val icon = h.view.findViewById<ImageView>(R.id.appIcon)
+            val textIcon = h.view.findViewById<TextView>(R.id.appTextIcon)
+            val label = h.view.findViewById<TextView>(R.id.appLabel)
+            val lock = h.view.findViewById<TextView>(R.id.lockBadge)
+            if (app.icon != null) {
+                icon.setImageDrawable(app.icon); icon.visibility = View.VISIBLE
+                textIcon.visibility = View.GONE
+            } else {
+                icon.visibility = View.GONE
+                textIcon.visibility = View.VISIBLE
+                textIcon.text = app.label.take(1).uppercase(java.util.Locale.getDefault())
+            }
+            label.text = app.label
+            label.textSize = 15f * Prefs(h.view.context).fontScale()
             lock.visibility = if (app.locked) View.VISIBLE else View.GONE
             h.view.tag = "app:${app.packageName}"
             FocusHelper.attach(h.view)

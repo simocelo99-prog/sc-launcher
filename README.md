@@ -1,4 +1,4 @@
-# SC Launcher – Premium Edition (v1.0.0)
+# SC Launcher – Premium Edition (v1.1.0)
 
 Custom Android TV launcher for the Sharp 4T 65" Google TV — and for
 Android TV / TV boxes in general (API 21+, Leanback and non-Leanback).
@@ -8,53 +8,68 @@ fast and light for low-end Android TV. Completely free, SC branding
 throughout.
 
 - `tv/` — the native Kotlin TV app (package `com.sc.launcher`, minSdk 21,
-  targetSdk 34, version 1.0.0 code 1). See `tv/README.md` for the build.
+  targetSdk 34, version 1.1.0 code 2). See `tv/README.md` for the build.
 - The phone companion app implements the client side of the protocol
   below; both apps must implement it exactly as written here.
 
-## Home screen (approved mockup)
+## Home screen (v1.1 redesign)
 
-Left sidebar (SC logo, Home / IPTV / Apps / Favorites / Quick Control /
-Settings, weather widget 24° Cairo) · top bar (live clock + date,
-weather) · hero banner "YOUR ENTERTAINMENT HUB" + Explore now ·
-**Quick Access = favorites row** · **Recent row** (recently used apps,
-most recent first, max 8) · Installed Apps row (+ tile opens the full
-grid) · Dynamic Wallpapers card + Quick Control card · bottom bar
-(Select / OK / Back · Manage Apps).
+Full-screen photo wallpaper (the user's photo or the built-in level),
+nothing translucent over it except a subtle dark gradient scrim across
+the bottom ~25% so tile labels stay readable on any wallpaper, light or
+dark. Minimal top bar: a "Setting" pill top-left (opens Settings) and
+live clock + date + weather (24° Cairo) top-right. ONE bottom dock row
+of large rounded-square tiles = favorites / Quick Access (icon + label
+below the icon, same tile component as v1). No hero banner, no
+persistent sidebar, no persistent bottom hints bar, no other rows.
 
-## Remote navigation (Phase 1 — locked model)
+The sidebar is an OVERLAY now: Left from the dock's first tile (or
+from the Setting pill) opens it; Right returns to the dock (last
+content focus); Back closes it. The overlay panel is opaque dark navy
+— the wallpaper never bleeds through it. It holds the same items as
+before: SC logo header, Home / IPTV / Apps / Favorites / Quick Control
+/ Settings, weather widget. In Kids Mode it shows only Home + "Exit
+Kids Mode" (and the top-bar Setting pill is hidden too).
 
-- **Up / Down:** move between SECTIONS — hero → Quick Access
-  (favorites) → Recent → Installed Apps → bottom bar (Manage Apps).
-  The column position is kept when moving between rows.
-- **Left / Right:** move between apps/items INSIDE a section.
-- **OK:** open the focused app. **Back:** go back. **Home:** return
-  to the home screen (the remote's Home key goes to the default
-  launcher, which is this app; the on-screen Home item does the same).
+Rehoused, not removed: Recent row (recently used apps, most recent
+first, max 8) now sits at the TOP of AppsActivity, above the full app
+grid; Installed Apps live in AppsActivity; Dynamic Wallpapers live in
+Settings > Theme Store / Personalization; Quick Control lives in the
+sidebar overlay; Manage Apps is reachable from the tile long-press
+menu and from Settings > Manage Apps.
+
+## Remote navigation (Phase 1 — locked model, v1.1 layout)
+
+- **Up / Down:** move between SECTIONS — top bar (Setting pill) ↔
+  dock (favorites). The dock column is kept when moving between them.
+- **Left / Right:** move between tiles INSIDE the dock.
+- **OK:** open the focused app. **Back:** go back; when the sidebar
+  overlay is open, Back closes it first. **Home:** return to the home
+  screen (the remote's Home key goes to the default launcher, which is
+  this app; the on-screen Home item focuses the dock's first tile).
 - **Long-press OK** on an app opens its options menu (favorite / hide /
   reorder / uninstall / lock / set default). The **MENU key mirrors
   long-press** exactly, for remotes without long-press.
-- **Sidebar:** part of the same model. Left from a row's first item
-  moves focus to the sidebar (to the last-used nav item); Right from
-  the sidebar returns to the rows (to the last content focus); Up from
-  the hero moves focus to the sidebar; Up/Down inside the sidebar move
-  between its nav items. In Kids Mode the sidebar shows only Home +
-  "Exit Kids Mode".
+- **Sidebar overlay:** Left from the dock's first tile (or from the
+  Setting pill) opens it (focus goes to the last-used nav item); Right
+  from the sidebar returns to the dock (to the last content focus);
+  Up/Down inside the sidebar move between its nav items. In Kids Mode
+  the sidebar shows only Home + "Exit Kids Mode".
 - **Neon focus frame:** every focused element shows a clear, visible
   glowing frame — tiles via the `tile_bg` selector + `FocusHelper`
   (accent-coloured border, scale-up unless Performance Mode is on),
-  sidebar items via the `nav_item_bg` selector (blue pill), the bottom
-  "Manage Apps" hint via `FocusHelper`.
+  sidebar items via the `nav_item_bg` selector (blue pill), the
+  Setting pill via `FocusHelper`.
 - **Focus restore (treated as a bug if lost):** the launcher records
   the focused element (section + position + package) on every focus
   change and again in `onPause` / before launching. On resume it
   restores focus EXACTLY on that element. If the element is gone
-  (uninstalled / hidden), it falls back to the same package elsewhere
-  in the section, then the same position, then the section's first
-  item, then the hero — never a crash, never a focus-less screen.
-  The same save/restore applies to the full app grid
-  (`AppsActivity`). Row rebuilds (phone-driven changes, app
-  install/remove) also re-restore focus.
+  (uninstalled / hidden), it falls back to the same package in the
+  dock, then the same position, then the dock's first tile, then the
+  Setting pill — never a crash, never a focus-less screen. First
+  launch focuses the dock's first tile. The same save/restore applies
+  to the full app grid (`AppsActivity`). Row rebuilds (phone-driven
+  changes, app install/remove) also re-restore focus.
 - **Phone remote = physical remote:** keys arriving over the LAN
   protocol (`POST /api/key`) are re-dispatched as real key events
   through the same `dispatchKeyEvent` path, so the phone honours
@@ -88,7 +103,7 @@ reach it immediately.
 
 ## App management (v1)
 
-- **Favorites:** Quick Access IS the favorites row. Defaults (if
+- **Favorites:** the dock IS the favorites row. Defaults (if
   installed): IPTV, YouTube, Netflix, Prime Video. Any app can be added
   to / removed from favorites; persists in SharedPreferences.
 - **Hide:** any app can be hidden. Hidden apps disappear from home rows
@@ -146,13 +161,17 @@ If a value cannot be read it shows "unavailable", never a fake number.
   (small / medium / large), icon shape (rounded / square / circle), icon
   style (Neon glow / Flat — Neon = glowing 4dp focus stroke + bright fill
   + scale-up, Flat = 2dp solid focus stroke, no scale-up, no bright fill),
-  font size (small / medium / large), section order (hero / Quick Access /
-  Installed Apps / wallpapers — move mode with D-pad), clock shape
+  font size (small / medium / large), clock shape
   (digital / analog), background (neon / cinematic / black / custom),
   menu transparency (0–100%, D-pad slider). All persist in
-  SharedPreferences and apply live on the home screen. Note: the Dynamic
-  Wallpapers card sits beside the Installed Apps row in the mockup
-  layout, so it travels with that row when reordering.
+  SharedPreferences and apply live on the home screen. NOTE (v1.1):
+  section order is VESTIGIAL on the home screen — the home is a single
+  favorites dock now, so the stored order is ignored there. The setting
+  is kept (and still carried by GET/POST /api/personalization and by
+  backup) so the phone companion keeps working unchanged; the reorder
+  UI in Settings was removed because it would change nothing. Menu
+  transparency no longer fades the sidebar (the overlay panel is opaque
+  by design); it now drives the dim backdrop behind the overlay.
 - **Language** (Settings, first section): System default / العربية /
   English. Applies immediately (activity recreates); Arabic gets full RTL
   mirroring (manifest `supportsRtl="true"`, all layouts use start/end).
@@ -180,7 +199,7 @@ SharedPreferences — a parental lock, not high-security storage.
 ## Performance Mode
 
 Settings > Performance Mode (toggle, persists, applies live). When ON:
-no focus-scale animations, no banner auto-rotate, flat borders instead
+no focus-scale animations, flat borders instead
 of glow, static background only (no dynamic wallpaper animation),
 smaller icon cache and downscaled wallpaper bitmap.
 
@@ -255,7 +274,9 @@ volume keys adjust `AudioManager` `STREAM_MUSIC`. Responds `{"ok":true}`.
 - `POST /api/personalization` — partial fields as above; applies
   immediately, persists, responds `{"ok":true}`. `iconStyle` is validated
   to `"neon"|"flat"` only (unknown values ignored); the phone companion
-  already reads/sends it under the same field name.
+  already reads/sends it under the same field name. NOTE (v1.1):
+  `sectionOrder` is still stored and returned, but the home screen is a
+  single favorites dock now and ignores it.
 - `GET /api/themes` → `[{"id","name","glow","background","iconShape"}, ...]`
   — bundled themes plus the user's own wallpapers sent from the phone.
 - `POST /api/themes/apply` `{"themeId":"neon-blue"}` → `{"ok":true}` —
@@ -283,7 +304,7 @@ volume keys adjust `AudioManager` `STREAM_MUSIC`. Responds `{"ok":true}`.
 
 ### Ping & device info
 
-`GET /api/ping` → `{"ok":true,"name":"SC Launcher","version":"1.0.0"}`.
+`GET /api/ping` → `{"ok":true,"name":"SC Launcher","version":"1.1.0"}`.
 
 `GET /api/device-info` →
 `{"model","androidVersion","ipAddress","storageTotalBytes","storageFreeBytes","ramTotalBytes","ramAvailableBytes","internetConnected"}`
@@ -297,7 +318,7 @@ Unknown routes: `404 {"ok":false,"error":"not_found"}`.
 
 ## Quick Control Center
 
-Sidebar entry "Quick Control" + home card. Wi-Fi (real status; toggle
+Sidebar-overlay entry "Quick Control" (v1.1: the home card is gone). Wi-Fi (real status; toggle
 attempted via `WifiManager` — on Android 10+ a regular app cannot
 toggle Wi-Fi, so if the state does not change the UI says so and opens
 system Wi-Fi settings instead of faking it), volume (`AudioManager`
@@ -333,11 +354,12 @@ D-pad PIN entry screen first; a correct PIN launches it.
 
 ## Recent row, Favorites fast access, font size, backup
 
-- **Recent row:** recently used apps, most recent first, max 8.
+- **Recent row (v1.1: at the TOP of AppsActivity, above the full grid):**
+  recently used apps, most recent first, max 8.
   The launch time is recorded on EVERY launch, including launches
   triggered from the phone via `/api/launch`.
-- **Favorites fast access:** sidebar "Favorites" entry scrolls to the
-  Quick Access row and focuses its first tile.
+- **Favorites fast access:** sidebar-overlay "Favorites" entry focuses
+  the dock's first tile.
 - **Font size:** Personalization offers small / medium / large;
   applies to launcher UI text, persists, applies live.
 - **Backup & restore:** Settings > Backup & restore exports ONE JSON
@@ -398,7 +420,7 @@ D-pad PIN entry screen first; a correct PIN launches it.
 
 See `tv/README.md`. CI (`.github/workflows/build-apk.yml` for the TV app,
 `.github/workflows/build-phone-apk.yml` for the phone app) builds signed
-**release** APKs (v1.0.0 code 1) with AGP 8.13.0 / Gradle 8.14.3 /
+**release** APKs (v1.1.0 code 2) with AGP 8.13.0 / Gradle 8.14.3 /
 JDK 21 (same proven setup as SC Fast View), signed with the fixed
 SC Launcher release key (alias `sclauncher`, stored as GitHub secrets;
 backup under `~/workspace/sc-launcher-keystore/`).

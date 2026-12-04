@@ -43,6 +43,37 @@
                 android:textSize="16sp" />
         </LinearLayout>
 
+        <!-- Recent row (most recently used, max 8; hidden when empty) —
+             v1.1: the home screen is a single dock now, so Recent lives
+             here, at the top of the full app grid. -->
+        <LinearLayout
+            android:id="@+id/recentTitle"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:gravity="center_vertical"
+            android:layout_marginTop="20dp">
+            <View
+                android:layout_width="4dp"
+                android:layout_height="28dp"
+                android:background="@color/accent_blue" />
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/recent"
+                android:textColor="@color/white"
+                android:textSize="26sp"
+                android:textStyle="bold"
+                android:layout_marginStart="14dp" />
+        </LinearLayout>
+        <androidx.recyclerview.widget.RecyclerView
+            android:id="@+id/recentRow"
+            android:layout_width="match_parent"
+            android:layout_height="@dimen/app_tile"
+            android:layout_marginTop="12dp"
+            android:clipChildren="false"
+            android:clipToPadding="false" />
+
         <androidx.recyclerview.widget.RecyclerView
             android:id="@+id/grid"
             android:layout_width="match_parent"
