@@ -270,6 +270,12 @@ class AppRepository(private val context: Context, private val prefs: Prefs) {
      * fire after the flow proved alive; a LATE callback after the
      * fallback only toasts, never opens Settings again.
      *
+     * v1.3.7.1: two fixes for the v1.3.7 field failure (no dialog AND
+     * no Settings page, 2026-12-06): the status PendingIntent is now
+     * FLAG_MUTABLE so the framework can fill in the status extras,
+     * and [openAppSettings] starts from the application context so
+     * the delayed fallback cannot throw on a stale Activity.
+     *
      * Cancel (STATUS_FAILURE_ABORTED) and any other failure only toast
      * — the user chose not to uninstall, so Settings is NOT opened.
      *
@@ -401,11 +407,18 @@ class AppRepository(private val context: Context, private val prefs: Prefs) {
 
             val statusIntent = Intent(ACTION_UNINSTALL_STATUS + pkg)
                 .setPackage(context.packageName)
+            // v1.3.7.1: FLAG_MUTABLE, not FLAG_IMMUTABLE. The framework
+            // delivers the status by filling EXTRA_STATUS / EXTRA_INTENT
+            // into this PendingIntent when it sends it — an immutable
+            // PendingIntent cannot be filled in, so on this Sharp TV the
+            // status callback NEVER arrived and the confirmation dialog
+            // never appeared (field failure v1.3.7, 2026-12-06). AOSP
+            // uses FLAG_MUTABLE for uninstall status receivers.
             val statusReceiver = PendingIntent.getBroadcast(
                 appContext,
                 pkg.hashCode(),
                 statusIntent,
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE
             ).intentSender
 
             timeoutRunnable?.let { mainHandler.postDelayed(it, UNINSTALL_TIMEOUT_MS) }
@@ -426,6 +439,14 @@ class AppRepository(private val context: Context, private val prefs: Prefs) {
      * v1.3.6 Settings fallback, used ONLY by the uninstall timeout
      * (v1.3.7): the app's Settings page always shows Uninstall /
      * Disable on Google TV. Never called on cancel or failure.
+     *
+     * v1.3.7.1: starts the intent from the APPLICATION context, not
+     * the repo's (possibly Activity) context. The timeout fires ~20 s
+     * after the menu tap, by which time the Activity that opened the
+     * menu may be destroyed — starting from that stale context threw
+     * and the fallback silently failed on v1.3.7 (field failure
+     * 2026-12-06: "Could not open uninstall" toast). FLAG_ACTIVITY_NEW_TASK
+     * was already set; the context was the problem, not the flag.
      */
     private fun openAppSettings(pkg: String) {
         try {
@@ -433,7 +454,7 @@ class AppRepository(private val context: Context, private val prefs: Prefs) {
                 android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
                 Uri.parse("package:$pkg")
             ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            context.startActivity(settingsIntent)
+            context.applicationContext.startActivity(settingsIntent)
             toastOnMain(R.string.toast_uninstall_open_settings)
         } catch (e: Exception) {
             toastOnMain(R.string.toast_uninstall_failed)

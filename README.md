@@ -1,4 +1,4 @@
-# SC Launcher – Premium Edition (v1.3.7)
+# SC Launcher – Premium Edition (v1.3.7.1)
 
 Custom Android TV launcher for the Sharp 4T 65" Google TV — and for
 Android TV / TV boxes in general (API 21+, Leanback and non-Leanback).
@@ -8,7 +8,7 @@ fast and light for low-end Android TV. Completely free, SC branding
 throughout.
 
 - `tv/` — the native Kotlin TV app (package `com.sc.launcher`, minSdk 21,
-  targetSdk 34, version 1.3.7 code 12). See `tv/README.md` for the build.
+  targetSdk 34, version 1.3.7.1 code 13). See `tv/README.md` for the build.
 - The phone companion app implements the client side of the protocol
   below; both apps must implement it exactly as written here.
 
@@ -261,7 +261,7 @@ update exists.
   metadata, and installs it the same way. Any delta failure falls
   back silently to the full-APK download.
 - **Update notifications (v1.3.6):** the phone app posts a system notification when its own update is available (periodic WorkManager check every 6 h, `POST_NOTIFICATIONS` on Android 13+, one notification per version; tapping it opens the update dialog), and the TV shows a gold "Update available" pill in the home top bar (driven by the launch auto-check plus a 30-min re-check while home is visible; tapping it opens the update dialog). Both respect the auto-check toggle and Kids Mode suppression.
-- **Uninstall via PackageInstaller (v1.3.7):** "Uninstall" first tries `PackageInstaller.uninstall()` with a status receiver, so the system's own small confirmation dialog appears instead of jumping straight to Settings; the Settings page stays only as a ~20 s timeout fallback (no status callback at all), and cancelling never opens Settings.
+- **Uninstall via PackageInstaller (v1.3.7, fixed v1.3.7.1):** "Uninstall" first tries `PackageInstaller.uninstall()` with a status receiver, so the system's own small confirmation dialog appears instead of jumping straight to Settings; the Settings page stays only as a ~20 s timeout fallback (no status callback at all), and cancelling never opens Settings. v1.3.7.1 fixes the v1.3.7 field failure where neither appeared: the status PendingIntent is now FLAG_MUTABLE (an immutable one could not receive the status extras) and the Settings fallback starts from the application context (the delayed fallback threw on a stale Activity context).
 - **Prompt:** a compact Neon-styled dialog with the new version number and short,
   plain-language "What's new" bullets (the release workflow writes them clean;
   the app also strips any markdown / commit hash / asset list as a safety net),
@@ -378,7 +378,7 @@ volume keys adjust `AudioManager` `STREAM_MUSIC`. Responds `{"ok":true}`.
 
 ### Ping & device info
 
-`GET /api/ping` → `{"ok":true,"name":"SC Launcher","version":"1.3.7"}`.
+`GET /api/ping` → `{"ok":true,"name":"SC Launcher","version":"1.3.7.1"}`.
 
 `GET /api/device-info` →
 `{"model","androidVersion","ipAddress","storageTotalBytes","storageFreeBytes","ramTotalBytes","ramAvailableBytes","internetConnected"}`
@@ -494,7 +494,7 @@ D-pad PIN entry screen first; a correct PIN launches it.
 
 See `tv/README.md`. CI (`.github/workflows/build-apk.yml` for the TV app,
 `.github/workflows/build-phone-apk.yml` for the phone app) builds signed
-**release** APKs (v1.3.7 code 12, phone v1.2.2 code 5) with AGP 8.13.0 / Gradle 8.14.3 /
+**release** APKs (v1.3.7.1 code 13, phone v1.2.2 code 5) with AGP 8.13.0 / Gradle 8.14.3 /
 JDK 21 (same proven setup as SC Fast View), signed with the fixed
 SC Launcher release key (alias `sclauncher`, stored as GitHub secrets;
 backup under `~/workspace/sc-launcher-keystore/`).
@@ -550,7 +550,7 @@ against it, so do not change it without changing the apps too.
   `main`, wait for CI to go green, then create and push the tag
   `v<versionName>` pointing at that commit — the release workflow
   does the rest. Current release:
-  [v1.3.7](https://github.com/simocelo99-prog/sc-launcher/releases/tag/v1.3.7)
-  (TV `versionCode: 12`, phone `remoteVersionCode: 5` — uninstall via
-  PackageInstaller with system confirmation dialog, ~20 s Settings
-  fallback).
+  [v1.3.7.1](https://github.com/simocelo99-prog/sc-launcher/releases/tag/v1.3.7.1)
+  (TV `versionCode: 13`, phone `remoteVersionCode: 5` — uninstall
+  confirmation dialog fixed: mutable status PendingIntent, Settings
+  fallback from the application context).
