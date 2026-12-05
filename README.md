@@ -1,4 +1,4 @@
-# SC Launcher – Premium Edition (v1.3.6)
+# SC Launcher – Premium Edition (v1.3.7)
 
 Custom Android TV launcher for the Sharp 4T 65" Google TV — and for
 Android TV / TV boxes in general (API 21+, Leanback and non-Leanback).
@@ -8,7 +8,7 @@ fast and light for low-end Android TV. Completely free, SC branding
 throughout.
 
 - `tv/` — the native Kotlin TV app (package `com.sc.launcher`, minSdk 21,
-  targetSdk 34, version 1.3.6 code 11). See `tv/README.md` for the build.
+  targetSdk 34, version 1.3.7 code 12). See `tv/README.md` for the build.
 - The phone companion app implements the client side of the protocol
   below; both apps must implement it exactly as written here.
 
@@ -125,13 +125,16 @@ reach it immediately.
   Order persists in the stored full app order. (v1.3.4: move used to be
   favorites-only — the user asked for it on every app. Moving never
   stars the app; favorites stay a separate ★ badge.)
-- **Uninstall:** context menu "Uninstall" fires the standard
-  `ACTION_DELETE` intent (`package:` URI). If the TV's installer does
-  not present the confirmation (seen on the Sharp Google TV, where the
-  tap silently did nothing), the launcher falls back to the app's
-  system Settings page, where Uninstall / Disable always works, and
-  toasts what happened. The launcher refreshes afterwards
-  (PACKAGE_REMOVED receiver + refresh on resume).
+- **Uninstall:** context menu "Uninstall" first calls
+  `PackageInstaller.uninstall()` with a status receiver (v1.3.7): the
+  system shows its own small confirmation dialog (started from the
+  `STATUS_PENDING_USER_ACTION` intent) and reports success / cancel /
+  failure with a toast. If NO status callback arrives within ~20 s
+  (the dialog never appeared on the Sharp Google TV), the launcher
+  falls back once to the app's system Settings page, where Uninstall /
+  Disable always works, and toasts what happened. Cancel never opens
+  Settings. The launcher refreshes afterwards (PACKAGE_REMOVED
+  receiver + refresh on resume).
 - **Default apps:** per-action defaults in SharedPreferences — "default
   IPTV player" and "default video app". The IPTV tile uses the stored
   default if set and installed, else any known IPTV player, else a toast
@@ -258,6 +261,7 @@ update exists.
   metadata, and installs it the same way. Any delta failure falls
   back silently to the full-APK download.
 - **Update notifications (v1.3.6):** the phone app posts a system notification when its own update is available (periodic WorkManager check every 6 h, `POST_NOTIFICATIONS` on Android 13+, one notification per version; tapping it opens the update dialog), and the TV shows a gold "Update available" pill in the home top bar (driven by the launch auto-check plus a 30-min re-check while home is visible; tapping it opens the update dialog). Both respect the auto-check toggle and Kids Mode suppression.
+- **Uninstall via PackageInstaller (v1.3.7):** "Uninstall" first tries `PackageInstaller.uninstall()` with a status receiver, so the system's own small confirmation dialog appears instead of jumping straight to Settings; the Settings page stays only as a ~20 s timeout fallback (no status callback at all), and cancelling never opens Settings.
 - **Prompt:** a compact Neon-styled dialog with the new version number and short,
   plain-language "What's new" bullets (the release workflow writes them clean;
   the app also strips any markdown / commit hash / asset list as a safety net),
@@ -319,9 +323,11 @@ volume keys adjust `AudioManager` `STREAM_MUSIC`. Responds `{"ok":true}`.
 - `POST /api/apps/order` `{"order":["pkg1","pkg2",...]}` — reorder home rows.
 - `POST /api/apps/hidden` `{"package":..,"hidden":true|false}`
 - `POST /api/apps/favorite` `{"package":..,"favorite":true|false}`
-- `POST /api/apps/uninstall` `{"package":..}` → fires `ACTION_DELETE` on
-  the TV, responds `{"ok":true}` once the intent is fired (the system
-  confirm happens on the TV screen).
+- `POST /api/apps/uninstall` `{"package":..}` → runs the TV's
+  `PackageInstaller.uninstall()` flow (system confirmation dialog,
+  ~20 s Settings fallback if no status callback arrives), responds
+  `{"ok":true}` once the flow is started (the system confirm happens
+  on the TV screen).
 
 ### Defaults
 
@@ -372,7 +378,7 @@ volume keys adjust `AudioManager` `STREAM_MUSIC`. Responds `{"ok":true}`.
 
 ### Ping & device info
 
-`GET /api/ping` → `{"ok":true,"name":"SC Launcher","version":"1.3.6"}`.
+`GET /api/ping` → `{"ok":true,"name":"SC Launcher","version":"1.3.7"}`.
 
 `GET /api/device-info` →
 `{"model","androidVersion","ipAddress","storageTotalBytes","storageFreeBytes","ramTotalBytes","ramAvailableBytes","internetConnected"}`
@@ -488,7 +494,7 @@ D-pad PIN entry screen first; a correct PIN launches it.
 
 See `tv/README.md`. CI (`.github/workflows/build-apk.yml` for the TV app,
 `.github/workflows/build-phone-apk.yml` for the phone app) builds signed
-**release** APKs (v1.3.6 code 11, phone v1.2.2 code 5) with AGP 8.13.0 / Gradle 8.14.3 /
+**release** APKs (v1.3.7 code 12, phone v1.2.2 code 5) with AGP 8.13.0 / Gradle 8.14.3 /
 JDK 21 (same proven setup as SC Fast View), signed with the fixed
 SC Launcher release key (alias `sclauncher`, stored as GitHub secrets;
 backup under `~/workspace/sc-launcher-keystore/`).
@@ -544,7 +550,7 @@ against it, so do not change it without changing the apps too.
   `main`, wait for CI to go green, then create and push the tag
   `v<versionName>` pointing at that commit — the release workflow
   does the rest. Current release:
-  [v1.3.6](https://github.com/simocelo99-prog/sc-launcher/releases/tag/v1.3.6)
-  (TV `versionCode: 11`, phone `remoteVersionCode: 5` — uninstall fix
-  (app Settings page), update notifications (phone system notification
-  + TV top-bar badge)).
+  [v1.3.7](https://github.com/simocelo99-prog/sc-launcher/releases/tag/v1.3.7)
+  (TV `versionCode: 12`, phone `remoteVersionCode: 5` — uninstall via
+  PackageInstaller with system confirmation dialog, ~20 s Settings
+  fallback).
