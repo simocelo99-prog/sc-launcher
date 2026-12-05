@@ -5,7 +5,7 @@ app over the same Wi-Fi. LAN only — no cloud, no account, no ads, no
 analytics. **Completely free.**
 
 - Package: `com.sc.launcher.remote`
-- Version: **1.2.2 (code 5)**
+- Version: **1.2.3 (code 6)**
 - minSdk 23, targetSdk 34, compileSdk 34
 - Plain Views (no Compose), AndroidX appcompat + recyclerview +
   security-crypto only. HTTP via `HttpURLConnection` — no external HTTP libs.

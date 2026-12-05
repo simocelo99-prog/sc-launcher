@@ -6,6 +6,20 @@
     <string name="close_all">Close all apps</string>
     <string name="closed_apps_count">Closed %1$d apps</string>
     <string name="quick_control">Quick Control</string>
+    <string name="prayer_times">Prayer Times</string>
+    <string name="prayer_fajr">Fajr</string>
+    <string name="prayer_sunrise">Sunrise</string>
+    <string name="prayer_dhuhr">Dhuhr</string>
+    <string name="prayer_asr">Asr</string>
+    <string name="prayer_maghrib">Maghrib</string>
+    <string name="prayer_isha">Isha</string>
+    <string name="prayer_midnight">Midnight</string>
+    <string name="prayer_next">Next prayer</string>
+    <string name="prayer_next_tomorrow">Next prayer (tomorrow)</string>
+    <string name="prayer_loading">Loading prayer times…</string>
+    <string name="prayer_unavailable">Prayer times are unavailable right now — check your connection and try again.</string>
+    <string name="prayer_last_saved">Showing the last saved times</string>
+    <string name="prayer_retry">Try again</string>
     <string name="recent">Recent</string>
     <string name="iptv">IPTV</string>
     <string name="apps">Apps</string>
@@ -160,6 +174,7 @@
     <string name="settings_kids_mode">Kids Mode</string>
     <string name="settings_performance_mode">Performance Mode</string>
     <string name="settings_device_info">Device Info</string>
+    <string name="settings_power">Power</string>
     <string name="settings_about">About</string>
     <string name="settings_switch_launcher">Switch launcher</string>
     <string name="backup_title">Backup &amp; restore</string>
@@ -262,7 +277,7 @@
     <string name="pairing_new_code">↻  New code</string>
 
     <!-- Settings: weather city. -->
-    <string name="city_note">v1 shows a static 24° for the chosen city — no weather API call.</string>
+    <string name="city_note">Shows the live Cairo temperature, refreshed every 2 hours; the last known value is kept when offline. The city name is a label only — the temperature is always Cairo\'s.</string>
 
     <!-- Settings: Kids Mode. -->
     <string name="kids_note">When ON, home shows ONLY the apps you allow below. Settings, Device Info, Personalization, pairing and Manage Apps are all hidden. Exit needs the PIN (default 0000).</string>
@@ -279,6 +294,16 @@
     <!-- Settings: Device Info entry. -->
     <string name="device_info_entry_note">Live values read from Android — storage, RAM, internet, Android version, device. Never estimated.</string>
     <string name="device_info_open">📱  Open Device Info Center</string>
+
+    <!-- Settings: Power (device admin, v1.3.8). -->
+    <string name="power_note">Let the phone turn the TV screen off (Power Off button). This needs the device admin — it can only lock the screen, nothing else.</string>
+    <string name="power_status_row">Device admin: %1$s</string>
+    <string name="power_enable_admin">✓  Enable device admin (turn screen off from phone)</string>
+    <string name="power_disable_admin">✕  Disable device admin</string>
+    <string name="power_admin_disabled">Device admin disabled</string>
+    <string name="power_admin_failed">Could not open the activation screen</string>
+    <string name="power_admin_explanation">SC Launcher uses the device admin only to turn the TV screen off when you press Power Off on the phone. It cannot wipe the device or change passwords.</string>
+    <string name="power_uninstall_note">Note: Android will not let you uninstall SC Launcher while the device admin is active — disable it here first.</string>
 
     <!-- Settings: switch launcher. -->
     <string name="switch_launcher_note">SC Launcher never sets itself as default silently. Use this to go back to your previous launcher at any time.</string>

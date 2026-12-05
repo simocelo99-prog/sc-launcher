@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Gold-tinted card button (mock: highlighted action, e.g. Home). -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="rectangle">
+    <gradient
+        android:angle="270"
+        android:startColor="#24D4AF37"
+        android:endColor="#0AD4AF37"
+        android:type="linear" />
+    <stroke android:width="1.5dp" android:color="#80D4AF37" />
+    <corners android:radius="14dp" />
+</shape>

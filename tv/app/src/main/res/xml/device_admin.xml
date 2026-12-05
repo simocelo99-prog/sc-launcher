@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Device admin policies (v1.3.8): force-lock ONLY — the phone
+     companion's Power Off (DevicePolicyManager.lockNow()). No wipe,
+     no password rules. -->
+<device-admin xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-policies>
+        <force-lock />
+    </uses-policies>
+</device-admin>

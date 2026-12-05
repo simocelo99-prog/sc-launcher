@@ -9,10 +9,14 @@ import android.content.SharedPreferences
 import android.content.pm.PackageInstaller
 import android.content.pm.PackageManager
 import android.content.pm.ResolveInfo
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.Drawable
 import android.net.Uri
 import android.os.Build
 import android.widget.Toast
+import java.io.ByteArrayOutputStream
 import java.util.Locale
 
 /** One launchable app on the TV. */
@@ -131,6 +135,52 @@ class AppRepository(private val context: Context, private val prefs: Prefs) {
 
     /** Apps shown on the home rows (hidden apps excluded). */
     fun loadVisible(): List<AppInfo> = loadAll().filter { !it.hidden }
+
+    /**
+     * PNG bytes for one app icon (v1.3.8, GET /api/apps/icon).
+     * Reuses the cached loadAll() list, so the icon is the same
+     * Drawable the dock shows. Encoded once and cached (LRU, 48
+     * entries) so repeat requests are cheap; the /api/apps list
+     * payload itself stays light (no icons in it). Returns null when
+     * the package is unknown or has no icon. The cache is dropped
+     * with the app list in [invalidateCache].
+     */
+    fun appIconPng(pkg: String): ByteArray? {
+        val app = loadAll().firstOrNull { it.packageName == pkg } ?: return null
+        val icon = app.icon ?: return null
+        synchronized(cacheLock) {
+            iconPngCache[pkg]?.let { return it }
+            val png = drawableToPng(icon) ?: return null
+            iconPngCache[pkg] = png
+            return png
+        }
+    }
+
+    /** Encode a launcher icon Drawable to PNG bytes. Bitmap icons are
+     * used as-is; anything else is drawn onto a fresh bitmap. A COPY
+     * of the Drawable is drawn (never the shared dock instance), so
+     * setBounds() here cannot disturb a tile that is on screen. */
+    private fun drawableToPng(drawable: Drawable): ByteArray? {
+        return try {
+            val bitmap = if (drawable is BitmapDrawable && drawable.bitmap != null) {
+                drawable.bitmap
+            } else {
+                val copy = drawable.constantState?.newDrawable()?.mutate() ?: drawable
+                val w = copy.intrinsicWidth.takeIf { it > 0 } ?: 192
+                val h = copy.intrinsicHeight.takeIf { it > 0 } ?: 192
+                Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).also { bmp ->
+                    val canvas = Canvas(bmp)
+                    copy.setBounds(0, 0, w, h)
+                    copy.draw(canvas)
+                }
+            }
+            val out = ByteArrayOutputStream()
+            if (!bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)) return null
+            out.toByteArray()
+        } catch (e: Exception) {
+            null
+        }
+    }
 
     /** Quick Access row = the favorites row. */
     fun loadFavorites(): List<AppInfo> {
@@ -514,8 +564,21 @@ class AppRepository(private val context: Context, private val prefs: Prefs) {
          * via the Prefs listener above.
          */
         fun invalidateCache() {
-            synchronized(cacheLock) { cachedAll = null }
+            synchronized(cacheLock) {
+                cachedAll = null
+                iconPngCache.clear()
+            }
         }
+
+        /** LRU cache of encoded icon PNGs (see [AppRepository.appIconPng]):
+         * 48 entries is ~a full app list on most TVs; eldest evicted
+         * first. Guarded by [cacheLock], cleared with the app list. */
+        private val iconPngCache = object : LinkedHashMap<String, ByteArray>(48, 0.75f, true) {
+            override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, ByteArray>?): Boolean {
+                return size > ICON_PNG_CACHE_MAX
+            }
+        }
+        private const val ICON_PNG_CACHE_MAX = 48
 
         /**
          * AUTO-CLOSE (v1.3.2, set-based since v1.3.3): packages of the

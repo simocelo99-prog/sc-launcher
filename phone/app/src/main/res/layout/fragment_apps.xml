@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Apps screen — luxury (v1.3.8, per the approved mock): gold title,
+     counts line, gold Default-apps card, soft-cornered dark app cards. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
@@ -12,48 +14,64 @@
         android:gravity="center_vertical"
         android:orientation="horizontal">
 
-        <TextView
+        <LinearLayout
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
-            android:text="@string/apps_title"
-            android:textColor="@color/text"
-            android:textSize="18sp"
-            android:textStyle="bold" />
+            android:orientation="vertical">
+
+            <TextView
+                android:id="@+id/apps_title_text"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/apps_title"
+                android:textColor="@color/text"
+                android:textSize="22sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/apps_counts"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:textColor="@color/muted"
+                android:textSize="13sp" />
+        </LinearLayout>
 
         <Button
             android:id="@+id/btn_edit"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:background="@drawable/btn_neon"
+            android:background="@drawable/btn_pill_gold"
             android:text="@string/edit"
-            android:textColor="@color/neon_blue" />
+            android:textColor="@color/gold_light" />
 
         <Button
             android:id="@+id/btn_refresh_apps"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginStart="8dp"
-            android:background="@drawable/btn_neon"
+            android:background="@drawable/btn_pill_blue"
             android:text="@string/refresh"
-            android:textColor="@color/neon_blue" />
+            android:textColor="@color/neon_blue_light" />
     </LinearLayout>
 
     <!-- Default apps -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="8dp"
-        android:background="@drawable/bg_card"
+        android:layout_marginTop="12dp"
+        android:background="@drawable/bg_defaults_card"
         android:orientation="vertical"
         android:padding="12dp">
 
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
+            android:letterSpacing="0.25"
             android:text="@string/defaults_title"
-            android:textColor="@color/gold"
-            android:textSize="15sp"
+            android:textColor="@color/gold_light"
+            android:textSize="13sp"
             android:textStyle="bold" />
 
         <TextView

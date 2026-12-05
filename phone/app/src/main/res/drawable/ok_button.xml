@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Glowing radial-gold OK center (mock): outer gold glow halo +
+     inner radial gold disc, dark text on top. -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item>
+        <shape android:shape="oval">
+            <solid android:color="#55D4AF37" />
+        </shape>
+    </item>
+    <item
+        android:top="6dp" android:bottom="6dp"
+        android:left="6dp" android:right="6dp">
+        <shape android:shape="oval">
+            <gradient
+                android:type="radial"
+                android:gradientRadius="56dp"
+                android:centerX="0.5"
+                android:centerY="0.35"
+                android:startColor="#F5D67A"
+                android:centerColor="#D4AF37"
+                android:endColor="#9A7B1E" />
+        </shape>
+    </item>
+</layer-list>

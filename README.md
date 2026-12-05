@@ -1,4 +1,4 @@
-# SC Launcher – Premium Edition (v1.3.7.1)
+# SC Launcher – Premium Edition (v1.3.8)
 
 Custom Android TV launcher for the Sharp 4T 65" Google TV — and for
 Android TV / TV boxes in general (API 21+, Leanback and non-Leanback).
@@ -8,7 +8,7 @@ fast and light for low-end Android TV. Completely free, SC branding
 throughout.
 
 - `tv/` — the native Kotlin TV app (package `com.sc.launcher`, minSdk 21,
-  targetSdk 34, version 1.3.7.1 code 13). See `tv/README.md` for the build.
+  targetSdk 34, version 1.3.8 code 14). See `tv/README.md` for the build.
 - The phone companion app implements the client side of the protocol
   below; both apps must implement it exactly as written here.
 
@@ -18,7 +18,7 @@ Full-screen photo wallpaper (the user's photo or the built-in level),
 nothing translucent over it except a subtle dark gradient scrim across
 the bottom ~25% so tile labels stay readable on any wallpaper, light or
 dark. Minimal top bar: a compact "Setting" pill top-left (opens
-the sidebar overlay; Settings is an item inside it) and live clock + date + weather (24° Cairo) top-right. ONE
+the sidebar overlay; Settings is an item inside it) and live clock + date + real weather (Open-Meteo, Cairo, refreshed every 2 h) top-right. ONE
 wide bottom dock row of small tiles = ALL visible apps on a
 translucent dark-navy strip, in the user's custom order (favorites
 are ★-marked but no longer jump to the front; first run is favorites
@@ -33,7 +33,7 @@ every item — including Close All, Quick Control and the weather card —
 is reachable on a 1080p screen. The overlay panel is opaque dark navy
 — the wallpaper never bleeds through it. It holds the same items as
 before: SC logo header, Home / IPTV / Apps / Favorites / Quick Control
-/ Settings, weather widget. In Kids Mode it shows only Home + "Exit
+/ Prayer Times / Settings, weather widget. In Kids Mode it shows only Home + "Exit
 Kids Mode" (and the top-bar Setting pill is hidden too).
 
 Rehoused, not removed: Recent row (recently used apps, most recent
@@ -261,7 +261,7 @@ update exists.
   metadata, and installs it the same way. Any delta failure falls
   back silently to the full-APK download.
 - **Update notifications (v1.3.6):** the phone app posts a system notification when its own update is available (periodic WorkManager check every 6 h, `POST_NOTIFICATIONS` on Android 13+, one notification per version; tapping it opens the update dialog), and the TV shows a gold "Update available" pill in the home top bar (driven by the launch auto-check plus a 30-min re-check while home is visible; tapping it opens the update dialog). Both respect the auto-check toggle and Kids Mode suppression.
-- **Uninstall via PackageInstaller (v1.3.7, fixed v1.3.7.1):** "Uninstall" first tries `PackageInstaller.uninstall()` with a status receiver, so the system's own small confirmation dialog appears instead of jumping straight to Settings; the Settings page stays only as a ~20 s timeout fallback (no status callback at all), and cancelling never opens Settings. v1.3.7.1 fixes the v1.3.7 field failure where neither appeared: the status PendingIntent is now FLAG_MUTABLE (an immutable one could not receive the status extras) and the Settings fallback starts from the application context (the delayed fallback threw on a stale Activity context).
+- **Uninstall via PackageInstaller (v1.3.7):** "Uninstall" first tries `PackageInstaller.uninstall()` with a status receiver, so the system's own small confirmation dialog appears instead of jumping straight to Settings; the Settings page stays only as a ~20 s timeout fallback (no status callback at all), and cancelling never opens Settings.
 - **Prompt:** a compact Neon-styled dialog with the new version number and short,
   plain-language "What's new" bullets (the release workflow writes them clean;
   the app also strips any markdown / commit hash / asset list as a safety net),
@@ -297,6 +297,30 @@ Phone also supports manual IP entry. After pairing, clients must send
 header `X-SC-Token` with the stored token on every call except
 `/api/pair` and `/api/ping`.
 
+### What's new in v1.3.8
+
+- **Luxury phone redesign:** deep black + gold + blue-neon remote and
+  Apps screens (circular D-pad with glowing gold OK, dark cards, gold
+  tab indicator, real app icons in the Apps list), new recolored SC
+  logo as the phone app icon (TV icon unchanged). About shows
+  Developer: Mostafa Mahmoud + Contact: SC.downloder@gmail.com.
+- **Power button:** turns the screen off via Device Admin
+  (`lockNow()`, one-time activation in TV Settings) and wakes the TV
+  back up with the phone's IR blaster (Sharp power codes, point the
+  phone at the TV; says so plainly if the phone has no IR emitter).
+- **HDMI / source switching** from the phone (`/api/inputs`), plus
+  the full physical-remote key set: number pad, media keys, channel
+  up/down, 4 color buttons, MENU / GUIDE / INFO / EXIT, YouTube +
+  Netflix quick-launch.
+- **Real weather** (Open-Meteo, Cairo, refreshed every 2 h, cached
+  offline — never a hardcoded temperature) with a real condition icon.
+- **Prayer Times** sidebar item (Aladhan, method 5 Cairo, fetched
+  once a day, cached offline) with the next prayer highlighted;
+  names follow the launcher language (Arabic / English).
+- **Uninstall fix carried from v1.3.7.1:** the confirmation dialog
+  now appears (mutable status PendingIntent) and the Settings-page
+  fallback starts from the application context.
+
 ### Pairing
 
 `POST /api/pair` `{"code":"1234"}` — 4-digit code shown on the TV
@@ -310,9 +334,56 @@ SharedPreferences). Wrong code: `403 {"ok":false,"error":"wrong_code"}`.
 the server dispatches the equivalent D-pad/key action inside the app;
 volume keys adjust `AudioManager` `STREAM_MUSIC`. Responds `{"ok":true}`.
 
+Extended keys (v1.3.8) — same `POST /api/key`, same dispatch path
+(the phone keys are re-dispatched as synthetic key events inside the
+foreground launcher activity, exactly like the physical remote):
+`"0"`–`"9"`, `"play_pause"`, `"mute"`, `"channel_up"`, `"channel_down"`,
+`"red"`, `"green"`, `"yellow"`, `"blue"`, `"menu"`, `"guide"`, `"info"`,
+`"exit"`, `"rewind"`, `"fast_forward"`, `"stop"`. Media keys
+(`play_pause`, `rewind`, `fast_forward`, `stop`, and `mute` while
+something is playing) are tried against the system's active media
+session FIRST (`AudioManager.dispatchMediaKeyEvent`) — that is the
+only path that reaches the app actually playing while the launcher
+sits in the background; if that dispatch throws, the key falls back
+to the normal synthetic-key path. `mute` with nothing playing keeps
+its old behaviour (direct volume toggle), so mute on the home screen
+still works. Digits reach the PIN screen too: while `KidsPinActivity`
+is foreground it registers itself as the remote listener, so phone
+number-pad digits type the PIN (arrows move between grid cells, OK
+clicks the focused cell, Back cancels). Honest limit: keys other than
+the media keys only ever reach the launcher's own screens — a regular
+app cannot inject keys into a foreground third-party app.
+
+### Inputs (v1.3.8)
+
+- `GET /api/inputs` → `[{"id":"...","label":"HDMI 1"}, ...]` — TV
+  inputs switchable via a passthrough URI, from
+  `TvInputManager.getTvInputList()` filtered to passthrough inputs.
+  Empty array when the TV exposes no inputs to third-party apps.
+- `POST /api/inputs/switch` `{"inputId":"..."}` → `{"ok":true}` or
+  `{"ok":false,"error":"..."}` — fires `ACTION_VIEW` with
+  `TvContract.buildChannelUriForPassthroughInput(inputId)`.
+
+### Power (v1.3.8, device admin)
+
+- `GET /api/power/admin` → `{"active":true|false}` — whether the SC
+  Launcher device admin is active (force-lock policy only).
+- `POST /api/power/off` → `{"ok":true}` when the screen was locked
+  via `DevicePolicyManager.lockNow()`; `{"ok":false,"error":
+  "admin_inactive"}` when the admin was never enabled; any other
+  failure carries the exception message. The user enables the admin
+  once in TV Settings > Power (system activation screen) and disables
+  it from the same place — Android blocks uninstall while an admin is
+  active.
+
 ### Apps
 
 - `GET /api/apps` → `[{"package":..,"label":..,"order":n,"hidden":bool,"favorite":bool,"locked":bool}]`
+- `GET /api/apps/icon?package=<pkg>` (v1.3.8) → the app's launcher
+  icon as PNG bytes (`Content-Type: image/png`, icons cached on the
+  TV); `404 {"ok":false,"error":"not_found"}` when the package is
+  unknown or has no icon. Icons are deliberately NOT in the
+  `/api/apps` list payload — that stays light.
 - `POST /api/launch` `{"package":..}` — launch the app on the TV. For a
   PIN-locked app the phone sends `{"package":..,"pin":"0000"}`; without a
   PIN (or with a wrong one) the TV answers
@@ -378,7 +449,7 @@ volume keys adjust `AudioManager` `STREAM_MUSIC`. Responds `{"ok":true}`.
 
 ### Ping & device info
 
-`GET /api/ping` → `{"ok":true,"name":"SC Launcher","version":"1.3.7.1"}`.
+`GET /api/ping` → `{"ok":true,"name":"SC Launcher","version":"1.3.8"}`.
 
 `GET /api/device-info` →
 `{"model","androidVersion","ipAddress","storageTotalBytes","storageFreeBytes","ramTotalBytes","ramAvailableBytes","internetConnected"}`
@@ -494,7 +565,7 @@ D-pad PIN entry screen first; a correct PIN launches it.
 
 See `tv/README.md`. CI (`.github/workflows/build-apk.yml` for the TV app,
 `.github/workflows/build-phone-apk.yml` for the phone app) builds signed
-**release** APKs (v1.3.7.1 code 13, phone v1.2.2 code 5) with AGP 8.13.0 / Gradle 8.14.3 /
+**release** APKs (v1.3.8 code 14, phone v1.2.3 code 6) with AGP 8.13.0 / Gradle 8.14.3 /
 JDK 21 (same proven setup as SC Fast View), signed with the fixed
 SC Launcher release key (alias `sclauncher`, stored as GitHub secrets;
 backup under `~/workspace/sc-launcher-keystore/`).
@@ -550,7 +621,7 @@ against it, so do not change it without changing the apps too.
   `main`, wait for CI to go green, then create and push the tag
   `v<versionName>` pointing at that commit — the release workflow
   does the rest. Current release:
-  [v1.3.7.1](https://github.com/simocelo99-prog/sc-launcher/releases/tag/v1.3.7.1)
-  (TV `versionCode: 13`, phone `remoteVersionCode: 5` — uninstall
-  confirmation dialog fixed: mutable status PendingIntent, Settings
-  fallback from the application context).
+  [v1.3.8](https://github.com/simocelo99-prog/sc-launcher/releases/tag/v1.3.8)
+  (TV `versionCode: 14`, phone `remoteVersionCode: 6` — luxury phone
+  redesign with working Power + HDMI, real app icons, real weather,
+  prayer times, uninstall dialog fix).

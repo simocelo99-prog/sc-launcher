@@ -2,20 +2,31 @@
 <!--
   SC Launcher identity — LOCKED: black x blue Neon x gold touches.
   Own personality, not a Google TV copy. No Google TV colors/branding.
+  Luxury palette (v1.3.8, per the approved mock): deep black #070708,
+  gold primary #D4AF37 / #E8C76A, blue neon secondary #2E7CF6 / #7FB8FF.
 -->
 <resources>
     <color name="black">#000000</color>
-    <color name="bg">#05070D</color>
-    <color name="surface">#0E1424</color>
-    <color name="surface2">#141B30</color>
-    <color name="text">#EDEFF5</color>
-    <color name="muted">#8A93AD</color>
-    <color name="neon_blue">#38BDF8</color>
+    <color name="bg">#070708</color>
+    <color name="surface">#111116</color>
+    <color name="surface2">#17171D</color>
+    <color name="card">#101014</color>
+    <color name="card_border">#232329</color>
+    <color name="track">#26262E</color>
+    <color name="text">#F5F1E8</color>
+    <color name="muted">#9A958A</color>
+    <color name="neon_blue">#2E7CF6</color>
+    <color name="neon_blue_light">#7FB8FF</color>
     <color name="neon_purple">#8B5CF6</color>
     <color name="neon_cyan">#22D3EE</color>
     <color name="pink">#EC4899</color>
-    <color name="gold">#E8B84B</color>
-    <color name="gold_dark">#D4AF37</color>
+    <color name="gold">#D4AF37</color>
+    <color name="gold_light">#E8C76A</color>
+    <color name="gold_dark">#9A7B1E</color>
+    <color name="gold_deep">#F5D67A</color>
     <color name="ok_green">#34D399</color>
     <color name="danger">#F87171</color>
+    <!-- Adaptive-icon background (v1.3.8): solid deep black behind the
+         luxury logo foreground layer. -->
+    <color name="icon_bg">#070708</color>
 </resources>

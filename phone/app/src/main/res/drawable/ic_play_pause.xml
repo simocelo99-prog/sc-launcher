@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Play triangle + pause bar (play/pause toggle). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp"
+    android:viewportWidth="24" android:viewportHeight="24">
+    <path android:fillColor="@color/gold_light"
+        android:pathData="M6,4 L14,12 L6,20 z" />
+    <path android:fillColor="@color/gold_light"
+        android:pathData="M17,4 L20,4 L20,20 L17,20 z" />
+</vector>

@@ -76,6 +76,7 @@ class SettingsActivity : AppCompatActivity() {
             "backup" to getString(R.string.backup_title),
             "updates" to getString(R.string.settings_updates),
             "deviceinfo" to getString(R.string.settings_device_info),
+            "power" to getString(R.string.settings_power),
             "about" to getString(R.string.settings_about),
             "switch" to getString(R.string.settings_switch_launcher)
         )
@@ -127,6 +128,7 @@ class SettingsActivity : AppCompatActivity() {
             "kids" -> showKids()
             "performance" -> showPerformance()
             "deviceinfo" -> showDeviceInfoEntry()
+            "power" -> showPower()
             "updates" -> showUpdates()
             "backup" -> showBackup()
             "about" -> showAbout()
@@ -688,6 +690,36 @@ class SettingsActivity : AppCompatActivity() {
         optionRow(getString(R.string.device_info_open), false) {
             startActivity(Intent(this, DeviceInfoActivity::class.java))
         }
+    }
+
+    // ---------------- Power (device admin, v1.3.8) ----------------
+
+    /** Power Off needs the device admin: enable once here (system
+     * activation screen), disable from the same place before
+     * uninstalling — Android blocks uninstall while an admin is
+     * active. onResume re-runs showSection, so the status refreshes
+     * after returning from the activation screen. */
+    private fun showPower() {
+        title(getString(R.string.settings_power))
+        note(getString(R.string.power_note))
+        val active = PowerAdmin.isActive(this)
+        note(getString(R.string.power_status_row, getString(if (active) R.string.on else R.string.off)))
+        if (active) {
+            optionRow(getString(R.string.power_disable_admin), false) {
+                PowerAdmin.disable(this)
+                Toast.makeText(this, getString(R.string.power_admin_disabled), Toast.LENGTH_SHORT).show()
+                showSection("power")
+            }
+        } else {
+            optionRow(getString(R.string.power_enable_admin), false) {
+                try {
+                    startActivity(PowerAdmin.enableIntent(this))
+                } catch (e: Exception) {
+                    Toast.makeText(this, getString(R.string.power_admin_failed), Toast.LENGTH_LONG).show()
+                }
+            }
+        }
+        note(getString(R.string.power_uninstall_note))
     }
 
     private fun showSwitchLauncher() {

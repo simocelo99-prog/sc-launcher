@@ -29,7 +29,7 @@ import androidx.appcompat.app.AppCompatActivity
  * The PIN is stored in SharedPreferences (parental lock, not
  * high-security storage — see Prefs).
  */
-class KidsPinActivity : AppCompatActivity() {
+class KidsPinActivity : AppCompatActivity(), RemoteBus.Listener {
 
     private lateinit var prefs: Prefs
     private lateinit var repo: AppRepository
@@ -115,6 +115,50 @@ class KidsPinActivity : AppCompatActivity() {
         root.addView(grid)
         setContentView(root)
         grid.post { first?.requestFocus() }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        // PHONE DIGITS REACH THE PIN SCREEN (v1.3.8 routing fix):
+        // the RemoteBus listener lives in MainActivity, which clears
+        // it when it pauses — so phone keys never reached this screen
+        // and number-pad digits could not type a PIN. While the PIN
+        // screen is foreground it registers ITSELF as the listener
+        // (same pattern as MainActivity: set in onResume, cleared in
+        // onPause only if still ours), so the handoff is clean in
+        // both directions.
+        RemoteBus.listener = this
+    }
+
+    override fun onPause() {
+        super.onPause()
+        if (RemoteBus.listener == this) RemoteBus.listener = null
+    }
+
+    /**
+     * Phone remote on the PIN screen: digits type the PIN directly
+     * (same onKey() as the physical number keys and the on-screen
+     * grid). Arrows move between grid cells via the same
+     * RemoteBus.moveFocus() fallback MainActivity uses for synthetic
+     * keys (events injected at the Activity level never get the
+     * framework's default focus movement); OK clicks the focused
+     * cell; Back cancels; Home leaves the screen.
+     */
+    override fun onRemoteKey(key: String) {
+        when (key) {
+            "0", "1", "2", "3", "4", "5", "6", "7", "8", "9" -> onKey(key)
+            "up" -> RemoteBus.moveFocus(window.decorView, View.FOCUS_UP)
+            "down" -> RemoteBus.moveFocus(window.decorView, View.FOCUS_DOWN)
+            "left" -> RemoteBus.moveFocus(window.decorView, View.FOCUS_LEFT)
+            "right" -> RemoteBus.moveFocus(window.decorView, View.FOCUS_RIGHT)
+            "ok" -> window.decorView.findFocus()?.performClick()
+            "back" -> onBackPressedDispatcher.onBackPressed()
+        }
+    }
+
+    override fun onHomeRequested() {
+        // Same as Back: leave the PIN screen without unlocking.
+        finish()
     }
 
     // v1.3.5: the physical remote's number keys type the PIN directly

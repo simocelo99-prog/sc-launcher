@@ -2,6 +2,9 @@ package com.sc.launcher.remote
 
 import android.os.Bundle
 import android.text.InputType
+import android.text.SpannableString
+import android.text.Spanned
+import android.text.style.ForegroundColorSpan
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
@@ -9,6 +12,8 @@ import android.widget.AdapterView
 import android.widget.ArrayAdapter
 import android.widget.Button
 import android.widget.EditText
+import android.widget.ImageButton
+import android.widget.ImageView
 import android.widget.Spinner
 import android.widget.TextView
 import androidx.appcompat.app.AlertDialog
@@ -26,7 +31,7 @@ import java.util.Collections
  *  - drag rows to reorder (ItemTouchHelper); up/down buttons as fallback.
  *  - star = favorite (shows in the TV Quick Access row).
  *  - hide/unhide (hidden apps stay listed here, dimmed, with an unhide option).
- *  - lock/unlock per app (🔒 badge): a locked app asks for the parent PIN
+ *  - lock/unlock per app (padlock icon): a locked app asks for the parent PIN
  *    on the phone before it launches — same PIN as Kids Mode (default
  *    0000, changeable in Modes). A wrong PIN shows a clear error and the
  *    TV also prompts for the PIN on its own screen.
@@ -34,12 +39,16 @@ import java.util.Collections
  *    confirms with the remote — the phone only sends the command).
  *  - default IPTV player / default video app pickers at the top.
  *
- * Icons are not fetched in v1 (labels only), per the brief.
+ * Icons (v1.3.8): the real icon from the TV (GET /api/apps/icon),
+ * loaded lazily per visible row via AppIconCache — a neutral
+ * placeholder tile until it arrives, never a fake brand tile.
  */
 class AppsFragment : Fragment() {
 
     private lateinit var adapter: AppAdapter
     private lateinit var emptyText: TextView
+    private lateinit var appsTitleText: TextView
+    private lateinit var appsCounts: TextView
     private lateinit var iptvSpinner: Spinner
     private lateinit var videoSpinner: Spinner
     private lateinit var defaultsNote: TextView
@@ -56,6 +65,8 @@ class AppsFragment : Fragment() {
     ): View? {
         val view = inflater.inflate(R.layout.fragment_apps, container, false)
         emptyText = view.findViewById(R.id.apps_empty)
+        appsTitleText = view.findViewById(R.id.apps_title_text)
+        appsCounts = view.findViewById(R.id.apps_counts)
         iptvSpinner = view.findViewById(R.id.spinner_iptv)
         videoSpinner = view.findViewById(R.id.spinner_video)
         defaultsNote = view.findViewById(R.id.defaults_note)
@@ -99,6 +110,18 @@ class AppsFragment : Fragment() {
             adapter.notifyDataSetChanged()
         }
         view.findViewById<Button>(R.id.btn_refresh_apps).setOnClickListener { refresh() }
+
+        // Luxury title (mock): "Apps on the TV" with "TV" in gold.
+        val title = getString(R.string.apps_title)
+        val spannable = SpannableString(title)
+        val tvStart = title.indexOf("TV")
+        if (tvStart >= 0) {
+            spannable.setSpan(
+                ForegroundColorSpan(requireContext().getColor(R.color.gold)),
+                tvStart, tvStart + 2, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
+            )
+        }
+        appsTitleText.text = spannable
         return view
     }
 
@@ -129,6 +152,13 @@ class AppsFragment : Fragment() {
                     apps.addAll(loaded)
                     adapter.notifyDataSetChanged()
                     emptyText.visibility = if (apps.isEmpty()) View.VISIBLE else View.GONE
+                    // Counts line (mock): "14 apps • 3 hidden • 4 favorites".
+                    appsCounts.text = getString(
+                        R.string.apps_counts,
+                        apps.size,
+                        apps.count { it.hidden },
+                        apps.count { it.favorite }
+                    )
                     setupDefaultsSpinners(defaults)
                 }
             } catch (e: Exception) {
@@ -382,10 +412,13 @@ class AppsFragment : Fragment() {
     }
 
     private inner class AppViewHolder(view: View) : RecyclerView.ViewHolder(view) {
+        private val iconView: ImageView = view.findViewById(R.id.app_icon)
         private val labelText: TextView = view.findViewById(R.id.app_label)
         private val packageText: TextView = view.findViewById(R.id.app_package)
-        private val starButton: Button = view.findViewById(R.id.btn_favorite)
-        private val lockButton: Button = view.findViewById(R.id.btn_lock)
+        private val tagFavorite: TextView = view.findViewById(R.id.tag_favorite)
+        private val tagLocked: TextView = view.findViewById(R.id.tag_locked)
+        private val starButton: ImageButton = view.findViewById(R.id.btn_favorite)
+        private val lockButton: ImageButton = view.findViewById(R.id.btn_lock)
         private val hideButton: Button = view.findViewById(R.id.btn_hide)
         private val upButton: Button = view.findViewById(R.id.btn_up)
         private val downButton: Button = view.findViewById(R.id.btn_down)
@@ -394,12 +427,30 @@ class AppsFragment : Fragment() {
         fun bind(app: AppInfo) {
             labelText.text = app.label
             packageText.text = app.packageName
-            starButton.text = if (app.favorite) "★" else "☆"
-            // Lock badge: locked apps show 🔒 (gold) and ask for the PIN.
-            lockButton.text = if (app.locked) "🔒" else "🔓"
-            lockButton.setTextColor(
-                if (app.locked) requireContext().getColor(R.color.gold)
-                else requireContext().getColor(R.color.muted)
+            // Real icon from the TV, loaded lazily (placeholder until
+            // it arrives — see AppIconCache). Never a fake brand tile.
+            val client = activity().makeClient()
+            if (client != null) {
+                AppIconCache.load(requireContext(), client, app.packageName, iconView)
+            }
+            // Favorite: gold filled star + FAVORITE tag + gold card border.
+            starButton.setImageResource(
+                if (app.favorite) R.drawable.ic_star else R.drawable.ic_star_outline
+            )
+            tagFavorite.visibility = if (app.favorite) View.VISIBLE else View.GONE
+            // Locked: gold padlock + blue LOCKED tag (vector, no emoji).
+            tagLocked.visibility = if (app.locked) View.VISIBLE else View.GONE
+            lockButton.setImageResource(
+                if (app.locked) R.drawable.ic_lock else R.drawable.ic_lock_open
+            )
+            lockButton.setColorFilter(
+                requireContext().getColor(
+                    if (app.locked) R.color.gold_light else R.color.muted
+                )
+            )
+            itemView.setBackgroundResource(
+                if (app.favorite) R.drawable.bg_card_luxury_fav
+                else R.drawable.bg_card_luxury
             )
             hideButton.text =
                 if (app.hidden) getString(R.string.unhide) else getString(R.string.hide)

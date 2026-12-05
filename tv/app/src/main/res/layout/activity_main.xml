@@ -131,6 +131,7 @@
             android:layout_marginStart="28dp"
             android:layout_marginEnd="28dp" />
         <TextView
+            android:id="@+id/topWeatherIcon"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:text="☀"
@@ -145,7 +146,7 @@
                 android:id="@+id/topWeatherTemp"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="24°"
+                android:text="—"
                 android:textColor="@color/white"
                 android:textSize="34sp"
                 android:textStyle="bold" />
@@ -413,13 +414,36 @@
                     android:layout_marginStart="20dp" />
             </LinearLayout>
 
+            <!-- v1.3.8 PRAYER TIMES: today's times for Cairo (Aladhan
+                 API, method 5) — opens PrayerTimesActivity. -->
+            <LinearLayout
+                android:id="@+id/navPrayer"
+                style="@style/NavItem"
+                android:layout_marginTop="12dp">
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="🕌"
+                    android:textColor="@color/white"
+                    android:textSize="30sp" />
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/prayer_times"
+                    android:textColor="@color/white"
+                    android:textSize="26sp"
+                    android:layout_marginStart="20dp" />
+            </LinearLayout>
+
             <View
                 android:layout_width="match_parent"
                 android:layout_height="0dp"
                 android:layout_weight="1" />
 
             <!-- Weather widget (bottom of sidebar, like the mockup).
-                 v1: static 24° + city from prefs; no weather API call. -->
+                 v1.3.8: LIVE Cairo temperature + condition icon from
+                 Open-Meteo (see WeatherFetcher); "—" + hidden icon until
+                 the first real fetch, last-known value kept offline. -->
             <LinearLayout
                 android:id="@+id/weatherCard"
                 android:layout_width="match_parent"
@@ -429,6 +453,7 @@
                 android:background="@drawable/card_bg"
                 android:padding="16dp">
                 <TextView
+                    android:id="@+id/weatherIcon"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:text="☀"
@@ -443,7 +468,7 @@
                         android:id="@+id/weatherTemp"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="24°"
+                        android:text="—"
                         android:textColor="@color/white"
                         android:textSize="32sp"
                         android:textStyle="bold" />

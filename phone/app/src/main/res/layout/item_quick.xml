@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Quick-launch tile (Remote screen): real TV icon + label. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="88dp"
+    android:layout_height="match_parent"
+    android:layout_marginEnd="8dp"
+    android:background="@drawable/btn_luxury"
+    android:gravity="center"
+    android:orientation="vertical"
+    android:padding="8dp">
+
+    <ImageView
+        android:id="@+id/quick_icon"
+        android:layout_width="52dp"
+        android:layout_height="52dp"
+        android:background="@drawable/bg_icon_tile"
+        android:contentDescription="@string/app_icon_desc"
+        android:scaleType="fitCenter"
+        android:src="@drawable/ic_app_placeholder" />
+
+    <TextView
+        android:id="@+id/quick_label"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="6dp"
+        android:ellipsize="end"
+        android:gravity="center"
+        android:maxLines="1"
+        android:textColor="@color/text"
+        android:textSize="12sp" />
+</LinearLayout>

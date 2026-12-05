@@ -1,19 +1,70 @@
 package com.sc.launcher.remote
 
 import android.os.Bundle
+import android.text.InputType
 import android.view.HapticFeedbackConstants
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.widget.Button
+import android.widget.EditText
+import android.widget.GridLayout
+import android.widget.ImageView
+import android.widget.ProgressBar
+import android.widget.TextView
+import androidx.appcompat.app.AlertDialog
 import androidx.fragment.app.Fragment
+import androidx.recyclerview.widget.LinearLayoutManager
+import androidx.recyclerview.widget.RecyclerView
 
 /**
- * Full remote: D-pad (up/down/left/right + OK), Back, Home,
- * Volume up/down and Mute. Every button sends POST /api/key and gives
- * haptic feedback. Hold-to-repeat is intentionally not in v1.
+ * Full remote — luxury UI (v1.3.8, per the approved mock):
+ * circular D-pad with glowing radial-gold OK, BACK / HOME / MENU /
+ * POWER / SOURCE cards, volume -/+ with a blue-neon level bar,
+ * Quick-launch favorites row (+ YouTube / Netflix), PLAY/PAUSE +
+ * MUTE, number pad (PIN entry / channel numbers), transport keys,
+ * channel up/down, 4 color buttons, GUIDE / INFO / EXIT.
+ *
+ * Every key goes through the existing phone -> TV path
+ * (POST /api/key) with the exact key names the TV understands
+ * (see TvClient.sendKey / RemoteBus.keyCodeFor on the TV):
+ * digits "0"-"9", "play_pause", "mute", "channel_up",
+ * "channel_down", "red", "green", "yellow", "blue", "menu",
+ * "guide", "info", "exit", "rewind", "fast_forward", "stop".
+ *
+ * POWER works both ways: TV reachable -> POST /api/power/off
+ * (Device Admin lockNow()); TV unreachable -> IR wake from the
+ * phone's blaster (Sharp power codes, see SharpIrCodes / IrPower).
+ *
+ * Volume level: the TV offers no volume-query endpoint, so the bar
+ * is a SESSION-LOCAL estimate — it starts unknown (empty bar, no
+ * percentage) and moves one step per vol press (Android
+ * STREAM_MUSIC has 15 steps). It is not the TV's real level.
  */
 class RemoteFragment : Fragment() {
+
+    companion object {
+        /** Device-admin guidance is shown ONCE per app session. */
+        private var powerAdminGuidanceShown = false
+
+        private val YOUTUBE_PACKAGES = listOf("com.google.android.youtube.tv")
+        private const val NETFLIX_PACKAGE = "com.netflix.ninja"
+        private const val VOLUME_STEPS = 15
+        private const val IR_WAKE_WAIT_MS = 4000L
+    }
+
+    private lateinit var volBar: ProgressBar
+    private lateinit var volLabel: TextView
+    private lateinit var quickAdapter: QuickAdapter
+    private var quickApps: MutableList<AppInfo> = ArrayList()
+
+    /** Session-local volume estimate (0..VOLUME_STEPS); null = unknown. */
+    private var volLevel: Int? = null
+
+    /** IR wake state: which variant is being tried, attempts left. */
+    private var irWakeIndex = 0
+    private var irWakeAttemptsLeft = 0
+    private var irWakeInProgress = false
 
     private fun activity(): MainActivity = requireActivity() as MainActivity
 
@@ -23,23 +74,406 @@ class RemoteFragment : Fragment() {
         savedInstanceState: Bundle?
     ): View? {
         val view = inflater.inflate(R.layout.fragment_remote, container, false)
+        volBar = view.findViewById(R.id.vol_bar)
+        volLabel = view.findViewById(R.id.vol_level_label)
+
+        // D-pad + OK (existing keys, unchanged).
         bindKey(view, R.id.btn_up, "up")
         bindKey(view, R.id.btn_down, "down")
         bindKey(view, R.id.btn_left, "left")
         bindKey(view, R.id.btn_right, "right")
         bindKey(view, R.id.btn_ok, "ok")
+
+        // Action row.
         bindKey(view, R.id.btn_back, "back")
         bindKey(view, R.id.btn_home, "home")
-        bindKey(view, R.id.btn_vol_up, "vol_up")
-        bindKey(view, R.id.btn_vol_down, "vol_down")
+        bindKey(view, R.id.btn_menu, "menu")
+        view.findViewById<Button>(R.id.btn_power).setOnClickListener { button ->
+            button.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+            onPowerButton()
+        }
+        view.findViewById<Button>(R.id.btn_source).setOnClickListener { button ->
+            button.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+            onSourceButton()
+        }
+
+        // Volume -/+ (also nudge the local level bar) and Mute.
+        bindVolumeKey(view, R.id.btn_vol_up, "vol_up", +1)
+        bindVolumeKey(view, R.id.btn_vol_down, "vol_down", -1)
         bindKey(view, R.id.btn_mute, "mute")
+
+        // Play / Pause + transport + channels.
+        bindKey(view, R.id.btn_play_pause, "play_pause")
+        bindKey(view, R.id.btn_rewind, "rewind")
+        bindKey(view, R.id.btn_stop, "stop")
+        bindKey(view, R.id.btn_fast_forward, "fast_forward")
+        bindKey(view, R.id.btn_channel_up, "channel_up")
+        bindKey(view, R.id.btn_channel_down, "channel_down")
+
+        // Number pad: each button's text IS the digit key ("0"-"9").
+        val numpad = view.findViewById<GridLayout>(R.id.numpad)
+        for (i in 0 until numpad.childCount) {
+            val child = numpad.getChildAt(i)
+            if (child is Button) {
+                val digit = child.text.toString()
+                child.setOnClickListener { button ->
+                    button.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+                    activity().sendKey(digit)
+                }
+            }
+        }
+
+        // Color buttons.
+        bindKey(view, R.id.btn_color_red, "red")
+        bindKey(view, R.id.btn_color_green, "green")
+        bindKey(view, R.id.btn_color_yellow, "yellow")
+        bindKey(view, R.id.btn_color_blue, "blue")
+
+        // GUIDE / INFO / EXIT (MENU is already in the action row).
+        bindKey(view, R.id.btn_guide, "guide")
+        bindKey(view, R.id.btn_info, "info")
+        bindKey(view, R.id.btn_exit, "exit")
+
+        // Quick launch: horizontal favorites row.
+        val quickRecycler = view.findViewById<RecyclerView>(R.id.quick_recycler)
+        quickRecycler.layoutManager =
+            LinearLayoutManager(requireContext(), LinearLayoutManager.HORIZONTAL, false)
+        quickAdapter = QuickAdapter()
+        quickRecycler.adapter = quickAdapter
         return view
     }
 
+    override fun onResume() {
+        super.onResume()
+        loadQuickLaunch()
+    }
+
     private fun bindKey(view: View, buttonId: Int, key: String) {
+        // View, not Button: the D-pad keys are ImageButtons.
+        view.findViewById<View>(buttonId).setOnClickListener { button ->
+            button.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+            activity().sendKey(key)
+        }
+    }
+
+    /**
+     * Volume keys also move the local level bar (see the class doc:
+     * session-local estimate only — the TV reports no real level).
+     */
+    private fun bindVolumeKey(view: View, buttonId: Int, key: String, delta: Int) {
         view.findViewById<Button>(buttonId).setOnClickListener { button ->
             button.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
             activity().sendKey(key)
+            nudgeVolume(delta)
+        }
+    }
+
+    private fun nudgeVolume(delta: Int) {
+        val level = ((volLevel ?: VOLUME_STEPS / 2) + delta).coerceIn(0, VOLUME_STEPS)
+        volLevel = level
+        val percent = level * 100 / VOLUME_STEPS
+        volBar.progress = percent
+        volLabel.text = getString(R.string.volume_level, percent)
+    }
+
+    // ------------------------------------------------------------ quick launch
+
+    /**
+     * Quick-launch row: the TV's favorites first (in order), then
+     * YouTube + Netflix when installed and not already favorites.
+     * Tapping one launches it on the TV (PIN prompt for locked apps).
+     */
+    private fun loadQuickLaunch() {
+        val client = activity().makeClient() ?: return
+        Thread {
+            try {
+                val loaded = client.getApps()
+                val row = ArrayList<AppInfo>(8)
+                row.addAll(loaded.filter { it.favorite && !it.hidden })
+                for (pkg in YOUTUBE_PACKAGES + NETFLIX_PACKAGE) {
+                    if (row.any { it.packageName == pkg }) continue
+                    loaded.firstOrNull { it.packageName == pkg }?.let { row.add(it) }
+                }
+                activity().runOnUiThread {
+                    if (!isAdded) return@runOnUiThread
+                    quickApps.clear()
+                    quickApps.addAll(row.take(8))
+                    quickAdapter.notifyDataSetChanged()
+                }
+            } catch (e: Exception) {
+                // Quick launch is a bonus row — a failed load leaves it
+                // empty instead of erroring the whole remote screen.
+            }
+        }.start()
+    }
+
+    private fun onQuickAppTapped(app: AppInfo) {
+        if (app.locked) {
+            promptPinAndLaunch(app)
+            return
+        }
+        launchQuickApp(app, pin = null)
+    }
+
+    private fun launchQuickApp(app: AppInfo, pin: String?) {
+        val client = activity().makeClient()
+        if (client == null) {
+            activity().showToast(getString(R.string.not_connected))
+            return
+        }
+        Thread {
+            try {
+                when (client.launchDetailed(app.packageName, pin)) {
+                    LaunchResult.OK -> { /* Launched on the TV. */ }
+                    LaunchResult.PIN_REQUIRED ->
+                        activity().showToast(getString(R.string.lock_pin_required))
+                    LaunchResult.WRONG_PIN ->
+                        activity().showToast(getString(R.string.wrong_pin))
+                    LaunchResult.FAILED ->
+                        activity().showToast(getString(R.string.launch_failed))
+                }
+            } catch (e: Exception) {
+                activity().handleApiError(e)
+                activity().showToast(getString(R.string.launch_failed))
+            }
+        }.start()
+    }
+
+    /** PIN prompt for a locked quick-launch app (same PIN as Kids Mode). */
+    private fun promptPinAndLaunch(app: AppInfo) {
+        val input = EditText(requireContext()).apply {
+            hint = getString(R.string.pin_hint)
+            inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_PASSWORD
+        }
+        AlertDialog.Builder(requireContext())
+            .setTitle(getString(R.string.locked_app_title, app.label))
+            .setMessage(R.string.locked_app_message)
+            .setView(input)
+            .setPositiveButton(R.string.launch) { _, _ ->
+                val pin = input.text.toString().trim()
+                if (pin.length != 4) {
+                    activity().showToast(getString(R.string.pin_invalid))
+                    return@setPositiveButton
+                }
+                launchQuickApp(app, pin)
+            }
+            .setNegativeButton(R.string.cancel, null)
+            .show()
+    }
+
+    // ------------------------------------------------------------ power + IR wake
+
+    /**
+     * POWER, both ways:
+     *  - TV reachable -> POST /api/power/off (Device Admin lockNow());
+     *    ok = nothing further (the TV screen goes off).
+     *  - TV unreachable -> IR wake (Sharp power codes from the phone's
+     *    blaster); the admin_inactive guidance is shown ONCE per session.
+     */
+    private fun onPowerButton() {
+        val client = activity().makeClient()
+        if (client == null) {
+            activity().showToast(getString(R.string.not_connected))
+            return
+        }
+        Thread {
+            val reachable = try {
+                client.ping()
+                true
+            } catch (e: Exception) {
+                false
+            }
+            if (!reachable) {
+                activity().runOnUiThread { if (isAdded) startIrWake() }
+                return@Thread
+            }
+            val result = try {
+                client.powerOff()
+            } catch (e: Exception) {
+                activity().handleApiError(e)
+                PowerOffResult.FAILED
+            }
+            when (result) {
+                PowerOffResult.OK -> {
+                    // The TV screen goes off; nothing further to do.
+                }
+                PowerOffResult.ADMIN_INACTIVE -> activity().runOnUiThread {
+                    if (isAdded) showPowerAdminGuidance()
+                }
+                PowerOffResult.FAILED ->
+                    activity().showToast(getString(R.string.power_failed))
+            }
+        }.start()
+    }
+
+    /** Admin-inactive guidance, once per session — never a nag loop. */
+    private fun showPowerAdminGuidance() {
+        if (powerAdminGuidanceShown) return
+        powerAdminGuidanceShown = true
+        AlertDialog.Builder(requireContext())
+            .setTitle(R.string.power_admin_title)
+            .setMessage(R.string.power_admin_message)
+            .setPositiveButton(R.string.dialog_ok, null)
+            .show()
+    }
+
+    /**
+     * IR wake: the TV is asleep (API unreachable), so transmit a Sharp
+     * power code from the phone's IR blaster. Starts with the variant
+     * that worked last time; if the TV still does not answer, the user
+     * is offered the next variant, until all are tried.
+     */
+    private fun startIrWake() {
+        if (irWakeInProgress) return // A wake cycle is already running.
+        if (!IrPower.hasIrEmitter(requireContext())) {
+            // Plainly, no dead button: this phone cannot wake the TV.
+            AlertDialog.Builder(requireContext())
+                .setTitle(R.string.ir_no_emitter_title)
+                .setMessage(R.string.ir_no_emitter_message)
+                .setPositiveButton(R.string.dialog_ok, null)
+                .show()
+            return
+        }
+        irWakeInProgress = true
+        irWakeAttemptsLeft = SharpIrCodes.WAKE_CODES.size
+        irWakeIndex = IrPower.savedVariantIndex(requireContext())
+        activity().showToast(getString(R.string.ir_aim_hint))
+        attemptIrWake()
+    }
+
+    private fun attemptIrWake() {
+        val appContext = requireContext().applicationContext
+        val client = activity().makeClient()
+        val code = SharpIrCodes.WAKE_CODES[irWakeIndex]
+        Thread {
+            IrPower.transmit(appContext, code)
+            // The TV needs a moment to wake and rejoin Wi-Fi.
+            try {
+                Thread.sleep(IR_WAKE_WAIT_MS)
+            } catch (e: InterruptedException) {
+                return@Thread
+            }
+            val awake = client != null && try {
+                client.ping()
+                true
+            } catch (e: Exception) {
+                false
+            }
+            activity().runOnUiThread {
+                if (!isAdded) return@runOnUiThread
+                if (awake) {
+                    irWakeInProgress = false
+                    IrPower.saveVariantIndex(requireContext(), irWakeIndex)
+                    activity().showToast(getString(R.string.ir_tv_awake))
+                } else {
+                    irWakeAttemptsLeft--
+                    if (irWakeAttemptsLeft > 0) {
+                        AlertDialog.Builder(requireContext())
+                            .setTitle(R.string.ir_wake_failed_title)
+                            .setMessage(R.string.ir_wake_failed_message)
+                            .setPositiveButton(R.string.ir_try_next) { _, _ ->
+                                irWakeIndex =
+                                    (irWakeIndex + 1) % SharpIrCodes.WAKE_CODES.size
+                                activity().showToast(getString(R.string.ir_aim_hint))
+                                attemptIrWake()
+                            }
+                            .setNegativeButton(R.string.cancel) { _, _ ->
+                                irWakeInProgress = false
+                            }
+                            .setOnCancelListener { irWakeInProgress = false }
+                            .show()
+                    } else {
+                        irWakeInProgress = false
+                        AlertDialog.Builder(requireContext())
+                            .setTitle(R.string.ir_wake_exhausted_title)
+                            .setMessage(R.string.ir_wake_exhausted_message)
+                            .setPositiveButton(R.string.dialog_ok, null)
+                            .show()
+                    }
+                }
+            }
+        }.start()
+    }
+
+    // ------------------------------------------------------------ source picker
+
+    /**
+     * SOURCE: fetch GET /api/inputs and show a small picker; tapping
+     * an input sends POST /api/inputs/switch. {"ok":false} (or a TV
+     * without the endpoint) is a toast, never a crash — and it must
+     * not flip the connection status, so no handleApiError() here.
+     */
+    private fun onSourceButton() {
+        val client = activity().makeClient()
+        if (client == null) {
+            activity().showToast(getString(R.string.not_connected))
+            return
+        }
+        Thread {
+            try {
+                val inputs = client.getInputs()
+                activity().runOnUiThread {
+                    if (!isAdded) return@runOnUiThread
+                    if (inputs.isEmpty()) {
+                        activity().showToast(getString(R.string.source_empty))
+                    } else {
+                        showInputPicker(client, inputs)
+                    }
+                }
+            } catch (e: Exception) {
+                activity().showToast(getString(R.string.source_unsupported))
+            }
+        }.start()
+    }
+
+    private fun showInputPicker(client: TvClient, inputs: List<TvInput>) {
+        val labels = inputs.map { it.label }.toTypedArray()
+        AlertDialog.Builder(requireContext())
+            .setTitle(R.string.source_title)
+            .setItems(labels) { _, which ->
+                val input = inputs[which]
+                Thread {
+                    try {
+                        if (!client.switchInput(input.id)) {
+                            activity().showToast(getString(R.string.source_failed))
+                        }
+                    } catch (e: Exception) {
+                        activity().showToast(getString(R.string.source_failed))
+                    }
+                }.start()
+            }
+            .setNegativeButton(R.string.cancel, null)
+            .show()
+    }
+
+    // ------------------------------------------------------------ quick adapter
+
+    private inner class QuickAdapter : RecyclerView.Adapter<QuickViewHolder>() {
+
+        override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): QuickViewHolder {
+            val view = LayoutInflater.from(parent.context)
+                .inflate(R.layout.item_quick, parent, false)
+            return QuickViewHolder(view)
+        }
+
+        override fun onBindViewHolder(holder: QuickViewHolder, position: Int) {
+            holder.bind(quickApps[position])
+        }
+
+        override fun getItemCount(): Int = quickApps.size
+    }
+
+    private inner class QuickViewHolder(view: View) : RecyclerView.ViewHolder(view) {
+        private val iconView: ImageView = view.findViewById(R.id.quick_icon)
+        private val labelText: TextView = view.findViewById(R.id.quick_label)
+
+        fun bind(app: AppInfo) {
+            labelText.text = app.label
+            val client = activity().makeClient()
+            if (client != null) {
+                AppIconCache.load(requireContext(), client, app.packageName, iconView)
+            }
+            itemView.setOnClickListener { onQuickAppTapped(app) }
         }
     }
 }

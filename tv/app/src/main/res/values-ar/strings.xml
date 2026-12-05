@@ -14,6 +14,20 @@
     <string name="close_all">إغلاق الكل</string>
     <string name="closed_apps_count">تم إغلاق %1$d تطبيقات</string>
     <string name="quick_control">التحكم السريع</string>
+    <string name="prayer_times">مواقيت الصلاة</string>
+    <string name="prayer_fajr">الفجر</string>
+    <string name="prayer_sunrise">الشروق</string>
+    <string name="prayer_dhuhr">الظهر</string>
+    <string name="prayer_asr">العصر</string>
+    <string name="prayer_maghrib">المغرب</string>
+    <string name="prayer_isha">العشاء</string>
+    <string name="prayer_midnight">منتصف الليل</string>
+    <string name="prayer_next">الصلاة القادمة</string>
+    <string name="prayer_next_tomorrow">الصلاة القادمة (غدًا)</string>
+    <string name="prayer_loading">جارٍ تحميل مواقيت الصلاة…</string>
+    <string name="prayer_unavailable">مواقيت الصلاة غير متاحة حاليًا — تحقق من اتصالك بالإنترنت وحاول مجددًا.</string>
+    <string name="prayer_last_saved">يتم عرض آخر مواقيت محفوظة</string>
+    <string name="prayer_retry">حاول مجددًا</string>
     <string name="recent">الأخيرة</string>
     <string name="iptv">IPTV</string>
     <string name="apps">التطبيقات</string>
@@ -168,6 +182,7 @@
     <string name="settings_kids_mode">وضع الأطفال</string>
     <string name="settings_performance_mode">وضع الأداء</string>
     <string name="settings_device_info">معلومات الجهاز</string>
+    <string name="settings_power">الطاقة</string>
     <string name="settings_about">حول</string>
     <string name="settings_switch_launcher">تبديل اللانشر</string>
     <string name="backup_title">النسخ الاحتياطي والاستعادة</string>
@@ -270,7 +285,7 @@
     <string name="pairing_new_code">↻  رمز جديد</string>
 
     <!-- Settings: weather city. -->
-    <string name="city_note">الإصدار الأول يعرض 24° ثابتة للمدينة المختارة — بدون أي طلب لخدمة طقس.</string>
+    <string name="city_note">يعرض درجة حرارة القاهرة الحية، وتُحدَّث كل ساعتين؛ وتُحفَظ آخر قيمة معروفة عند انقطاع الإنترنت. اسم المدينة مجرد عنوان — درجة الحرارة دائمًا للقاهرة.</string>
 
     <!-- Settings: Kids Mode. -->
     <string name="kids_note">عند التشغيل، تعرض الرئيسية التطبيقات التي تسمح بها أدناه فقط. الإعدادات ومعلومات الجهاز والتخصيص والاقتران وإدارة التطبيقات كلها مخفية. الخروج يتطلب رمز PIN (الافتراضي 0000).</string>
@@ -287,6 +302,16 @@
     <!-- Settings: Device Info entry. -->
     <string name="device_info_entry_note">قيم حية تُقرأ من أندرويد — التخزين والذاكرة والإنترنت وإصدار أندرويد والجهاز. لا تُقدَّر أبدًا.</string>
     <string name="device_info_open">📱  فتح مركز معلومات الجهاز</string>
+
+    <!-- Settings: Power (device admin, v1.3.8). -->
+    <string name="power_note">للسماح للهاتف بإطفاء شاشة التلفاز (زر إيقاف التشغيل). يتطلب ذلك صلاحية مسؤول الجهاز — وهي تُستخدم لقفل الشاشة فقط، ولا شيء آخر.</string>
+    <string name="power_status_row">مسؤول الجهاز: %1$s</string>
+    <string name="power_enable_admin">✓  تفعيل مسؤول الجهاز (إطفاء الشاشة من الهاتف)</string>
+    <string name="power_disable_admin">✕  إلغاء تفعيل مسؤول الجهاز</string>
+    <string name="power_admin_disabled">تم إلغاء تفعيل مسؤول الجهاز</string>
+    <string name="power_admin_failed">تعذّر فتح شاشة التفعيل</string>
+    <string name="power_admin_explanation">يستخدم SC Launcher صلاحية مسؤول الجهاز فقط لإطفاء شاشة التلفاز عند الضغط على زر إيقاف التشغيل من الهاتف. ولا يمكنه مسح الجهاز أو تغيير كلمات المرور.</string>
+    <string name="power_uninstall_note">ملاحظة: لن يسمح أندرويد بإلغاء تثبيت SC Launcher أثناء تفعيل مسؤول الجهاز — ألغِ تفعيله من هنا أولًا.</string>
 
     <!-- Settings: switch launcher. -->
     <string name="switch_launcher_note">لا يضبط SC Launcher نفسه كافتراضي بصمت أبدًا. استخدم هذا للعودة إلى لانشرك السابق في أي وقت.</string>

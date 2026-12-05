@@ -9,7 +9,7 @@
     <string name="app_name">SC Launcher Remote</string>
     <string name="app_version">1.2.2</string>
     <!-- Premium Edition branding shown under the app name in the header. -->
-    <string name="premium_edition">الإصدار المميز • مجاني</string>
+    <string name="premium_edition">ريموت • مميز</string>
     <string name="about_title">حول SC Launcher Remote</string>
     <string name="about_button">حول</string>
     <string name="about_message">SC Launcher Remote – الإصدار المميز\n\nالإصدار %1$s\n\nالمطوّر: Mostafa Mahmoud\n\nالتواصل: SC.downloder@gmail.com</string>
@@ -74,12 +74,65 @@
     <string name="ok">OK</string>
     <string name="back">رجوع</string>
     <string name="home">الرئيسية</string>
+    <string name="menu">القائمة</string>
+    <string name="power">الطاقة</string>
+    <string name="source">المصدر</string>
+    <string name="guide">الدليل</string>
+    <string name="info">معلومات</string>
+    <string name="exit">خروج</string>
+    <string name="up">أعلى</string>
+    <string name="down">أسفل</string>
+    <string name="left">يسار</string>
+    <string name="right">يمين</string>
     <string name="vol_down">صوت −</string>
     <string name="vol_up">صوت +</string>
     <string name="mute">كتم</string>
+    <string name="play_pause">تشغيل / إيقاف مؤقت</string>
+    <string name="rewind">إرجاع</string>
+    <string name="fast_forward">تقديم</string>
+    <string name="stop">إيقاف</string>
+    <string name="channel_up">قناة +</string>
+    <string name="channel_down">قناة −</string>
+    <string name="volume_label">الصوت</string>
+    <string name="volume_level">الصوت %1$d%%</string>
+    <string name="remote_hint">اضغط على لوحة الاتجاهات للتنقل • اضغط مطولًا على OK للخيارات</string>
+    <string name="section_remote">الريموت</string>
+    <string name="section_quick_launch">فتح سريع</string>
+    <string name="section_number_pad">لوحة الأرقام</string>
+    <string name="section_colors">الأزرار الملونة</string>
+    <string name="color_red">أحمر</string>
+    <string name="color_green">أخضر</string>
+    <string name="color_yellow">أصفر</string>
+    <string name="color_blue">أزرق</string>
+
+    <!-- Power (Device Admin) + IR wake (v1.3.8). -->
+    <string name="power_admin_title">إطفاء التلفاز</string>
+    <string name="power_admin_message">لكي يتمكن SC Launcher من إطفاء شاشة التلفاز، فعّل «مسؤول الجهاز» لـ SC Launcher على التلفاز:\n\nإعدادات التلفاز ← تطبيقات مسؤول الجهاز ← فعّل SC Launcher.</string>
+    <string name="power_failed">تعذّر إطفاء التلفاز — هل يمكن الوصول إليه؟</string>
+    <string name="ir_aim_hint">وجّه الهاتف نحو التلفاز — جارٍ إرسال إشارة التشغيل…</string>
+    <string name="ir_no_emitter_title">لا يوجد مستشعر IR في هذا الهاتف</string>
+    <string name="ir_no_emitter_message">هذا الهاتف لا يحتوي على باعث أشعة تحت حمراء، لذا لا يمكنه تشغيل التلفاز. استخدم ريموت التلفاز نفسه لتشغيله. إطفاء التلفاز ما زال يعمل عبر الواي فاي.</string>
+    <string name="ir_tv_awake">التلفاز يعمل الآن</string>
+    <string name="ir_wake_failed_title">التلفاز لم يستجب</string>
+    <string name="ir_wake_failed_message">التلفاز لم يعمل بعد. جرّب رمز IR التالي؟</string>
+    <string name="ir_try_next">جرّب الرمز التالي</string>
+    <string name="ir_wake_exhausted_title">لم يعمل أي رمز IR</string>
+    <string name="ir_wake_exhausted_message">لم يُشغّل أي رمز من رموز طاقة Sharp هذا التلفاز. استخدم ريموت التلفاز نفسه لتشغيله، وتأكد من توجيه الهاتف نحو التلفاز دون أي عائق.</string>
+
+    <!-- HDMI / source picker (v1.3.8). -->
+    <string name="source_title">اختر المصدر</string>
+    <string name="source_empty">هذا التلفاز لا يعرض أي مصادر قابلة للتبديل</string>
+    <string name="source_unsupported">إصدار التلفاز هذا لا يدعم تبديل المصادر بعد</string>
+    <string name="source_failed">تعذّر تبديل المصدر</string>
 
     <!-- Apps -->
     <string name="apps_title">تطبيقات التلفاز</string>
+    <string name="apps_counts">%1$d تطبيقًا • %2$d مخفي • %3$d مفضل</string>
+    <string name="app_icon_desc">أيقونة التطبيق</string>
+    <string name="favorite">مفضل</string>
+    <string name="lock">قفل</string>
+    <string name="tag_favorite">مفضل</string>
+    <string name="tag_locked">مقفل</string>
     <string name="apps_empty">لا توجد تطبيقات على التلفاز</string>
     <string name="apps_hint">اضغط على أي تطبيق لفتحه على التلفاز فورًا. اضغط مطولًا على أي صف للتعديل. اسحب الصفوف لإعادة ترتيبها.</string>
     <string name="edit">تعديل</string>

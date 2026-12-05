@@ -23,6 +23,7 @@ import androidx.recyclerview.widget.RecyclerView
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import kotlin.math.roundToInt
 
 /**
  * Home screen (v1.3 redesign) — full-screen photo wallpaper, nothing
@@ -30,7 +31,8 @@ import java.util.Locale
  *
  * - Top bar: compact "Setting" pill (top-left, opens SettingsActivity) ·
  *   live clock (digital or analog per Personalization) + date + weather
- *   (static 24°, city from prefs — v1 has no weather API), top-right.
+ *   (live Cairo temperature + condition icon from Open-Meteo, v1.3.8),
+ *   top-right.
  * - ONE wide bottom dock row of small tiles = ALL visible apps on a
  *   translucent dark-navy strip, in the user's custom order
  *   (v1.3.4 — favorites are ★-marked but no longer jump to the front;
@@ -79,13 +81,19 @@ class MainActivity : AppCompatActivity(), RemoteBus.Listener, LauncherServer.Lis
     private lateinit var moveHint: TextView
     private lateinit var weatherTemp: TextView
     private lateinit var weatherCity: TextView
+    private lateinit var weatherIcon: TextView
     private lateinit var topWeatherTemp: TextView
     private lateinit var topWeatherCity: TextView
+    private lateinit var topWeatherIcon: TextView
 
     private val clockHandler = Handler(Looper.getMainLooper())
     private val twinkleHandler = Handler(Looper.getMainLooper())
     private val idleHandler = Handler(Looper.getMainLooper())
     private val updateCheckHandler = Handler(Looper.getMainLooper())
+    private val weatherHandler = Handler(Looper.getMainLooper())
+
+    /** True while a weather fetch is in flight (guards double fetches). */
+    private var weatherFetchInFlight = false
 
     /** Latest available update, if a check found one (drives the badge). */
     private var pendingUpdate: UpdateChecker.UpdateInfo? = null
@@ -281,7 +289,7 @@ class MainActivity : AppCompatActivity(), RemoteBus.Listener, LauncherServer.Lis
     private val sidebarIds = setOf(
         R.id.navHome, R.id.navIptv, R.id.navApps,
         R.id.navFavorites, R.id.navQuick, R.id.navSettings,
-        R.id.navCloseAll
+        R.id.navCloseAll, R.id.navPrayer
     )
 
     private val packageReceiver = object : BroadcastReceiver() {
@@ -327,8 +335,10 @@ class MainActivity : AppCompatActivity(), RemoteBus.Listener, LauncherServer.Lis
         moveHint = findViewById(R.id.moveModeHint)
         weatherTemp = findViewById(R.id.weatherTemp)
         weatherCity = findViewById(R.id.weatherCity)
+        weatherIcon = findViewById(R.id.weatherIcon)
         topWeatherTemp = findViewById(R.id.topWeatherTemp)
         topWeatherCity = findViewById(R.id.topWeatherCity)
+        topWeatherIcon = findViewById(R.id.topWeatherIcon)
 
         analogClock = AnalogClockView(this).apply {
             layoutParams = LinearLayout.LayoutParams(110, 110)
@@ -364,6 +374,8 @@ class MainActivity : AppCompatActivity(), RemoteBus.Listener, LauncherServer.Lis
         findViewById<View>(R.id.navApps).setOnClickListener { openApps() }
         findViewById<View>(R.id.navFavorites).setOnClickListener { focusFavorites() }
         findViewById<View>(R.id.navQuick).setOnClickListener { openQuickControl() }
+        // v1.3.8 PRAYER TIMES: opens the Cairo prayer-times panel.
+        findViewById<View>(R.id.navPrayer).setOnClickListener { openPrayerTimes() }
         findViewById<View>(R.id.navSettings).setOnClickListener { openSettings() }
         // v1.3.3 CLOSE ALL: one press closes every open app (see
         // closeAllApps) — the sidebar stays open, the kills run on a
@@ -556,6 +568,10 @@ class MainActivity : AppCompatActivity(), RemoteBus.Listener, LauncherServer.Lis
         // v1.3.6: periodic update re-check while home is visible
         // (badge-only, first run 30 min after resume).
         if (prefs.autoUpdateCheck && !prefs.kidsMode) schedulePeriodicUpdateCheck()
+        // v1.3.8 REAL WEATHER: refresh on resume when the cached value
+        // is older than 2 h, and re-check every 2 h while home is visible.
+        refreshWeatherIfStale()
+        scheduleWeatherRefresh()
     }
 
     override fun onPause() {
@@ -570,6 +586,7 @@ class MainActivity : AppCompatActivity(), RemoteBus.Listener, LauncherServer.Lis
         window.decorView.findFocus()?.let { recordFocus(it) }
         idleHandler.removeCallbacks(idleRunnable)
         updateCheckHandler.removeCallbacks(periodicUpdateCheck)
+        weatherHandler.removeCallbacks(weatherRefreshRunnable)
         if (RemoteBus.listener == this) RemoteBus.listener = null
     }
 
@@ -580,6 +597,7 @@ class MainActivity : AppCompatActivity(), RemoteBus.Listener, LauncherServer.Lis
         twinkleHandler.removeCallbacks(twinkleTick)
         idleHandler.removeCallbacks(idleRunnable)
         updateCheckHandler.removeCallbacks(periodicUpdateCheck)
+        weatherHandler.removeCallbacks(weatherRefreshRunnable)
     }
 
     override fun onNewIntent(intent: Intent?) {
@@ -612,6 +630,26 @@ class MainActivity : AppCompatActivity(), RemoteBus.Listener, LauncherServer.Lis
             "right" -> dispatchSyntheticKey(KeyEvent.KEYCODE_DPAD_RIGHT)
             "ok" -> if (moveTarget != null) confirmMoveMode() else window.decorView.findFocus()?.performClick()
             "back" -> onBackPressedDispatcher.onBackPressed()
+            // v1.3.8: the extended phone keys (digits, colours,
+            // channels, media, menu/guide/info/exit) go through the
+            // SAME synthetic-key path as the arrows — one mapping for
+            // the physical remote and the phone (RemoteBus.keyCodeFor).
+            // Inside the launcher most of them are no-ops (nothing
+            // handles them — MENU opens the tile menu via onKeyDown,
+            // the rest do nothing on this screen); media keys are
+            // already tried against the system media session first
+            // (see LauncherServer.handleKey), so by the time they
+            // arrive here the session path has failed. Digits only
+            // matter on the PIN screen, which registers its own
+            // listener while it is foreground.
+            "0", "1", "2", "3", "4", "5", "6", "7", "8", "9",
+            "play_pause", "rewind", "fast_forward", "stop",
+            "channel_up", "channel_down",
+            "red", "green", "yellow", "blue",
+            "menu", "guide", "info", "exit" -> {
+                val code = RemoteBus.keyCodeFor(key)
+                if (code != KeyEvent.KEYCODE_UNKNOWN) dispatchSyntheticKey(code)
+            }
         }
     }
 
@@ -756,12 +794,12 @@ class MainActivity : AppCompatActivity(), RemoteBus.Listener, LauncherServer.Lis
         // no dim at all, 0% = fully black behind the panel.
         val dimAlpha = ((100 - prefs.menuTransparency) * 255 / 100).coerceIn(0, 255)
         overlayDim.background?.mutate()?.alpha = dimAlpha
-        // City (static 24° in v1 — no weather API). The stored value stays
-        // the English name; only the DISPLAY name is localized.
+        // City label (v1.3.8: the temperature + icon are REAL now — see
+        // applyWeather(); the stored value stays the English name and
+        // only the DISPLAY name is localized).
         weatherCity.text = cityDisplayName(prefs.city)
         topWeatherCity.text = cityDisplayName(prefs.city)
-        weatherTemp.text = "24°"
-        topWeatherTemp.text = "24°"
+        applyWeather()
         updateClock()
         // NOTE (v1.1): prefs.sectionOrder is kept for the phone protocol
         // and backup, but the home screen is a single dock now, so the
@@ -788,6 +826,79 @@ class MainActivity : AppCompatActivity(), RemoteBus.Listener, LauncherServer.Lis
         }
     )
 
+    // ---------------- Real weather (v1.3.8) ----------------
+    //
+    // The sidebar card + top bar used to show a hardcoded "24°" with a
+    // fixed sun. They now show the live Cairo temperature + condition
+    // from Open-Meteo (see WeatherFetcher). NOTE on the city setting:
+    // Settings offers other cities, but the LABEL is the only thing that
+    // follows prefs.city — the fetched temperature is always Cairo's
+    // (fixed coordinates, per the v1.3.8 spec: the card already says
+    // Cairo). Wiring per-city coordinates is a follow-up, not done here.
+    // The fetch is NOT suppressed in Kids Mode: it is a silent display
+    // read with no dialog and no interaction.
+
+    /**
+     * Paints BOTH temperature readouts (sidebar card + top bar) from the
+     * cached fetch. Offline, the last-known REAL value stays on screen;
+     * with no cache yet the card shows "—" and hides the icon rather
+     * than inventing a temperature.
+     */
+    private fun applyWeather() {
+        if (!prefs.hasWeatherCache()) {
+            weatherTemp.text = "—"
+            topWeatherTemp.text = "—"
+            weatherIcon.visibility = View.INVISIBLE
+            topWeatherIcon.visibility = View.INVISIBLE
+            return
+        }
+        val tempText = "${prefs.weatherTempC.roundToInt()}°"
+        weatherTemp.text = tempText
+        topWeatherTemp.text = tempText
+        val icon = WeatherFetcher.iconForCode(prefs.weatherCode)
+        for (view in listOf(weatherIcon, topWeatherIcon)) {
+            view.text = icon.glyph
+            view.setTextColor(icon.color)
+            view.visibility = View.VISIBLE
+        }
+    }
+
+    /**
+     * Fetches live weather when the cache is stale (older than 2 h or
+     * absent). Never blocks: the fetch runs on a background thread and
+     * a failure silently keeps whatever the card already shows.
+     * Guarded against overlapping fetches (resume + timer firing
+     * together, or a slow network).
+     */
+    private fun refreshWeatherIfStale() {
+        if (!WeatherFetcher.isStale(prefs.weatherFetchedAt)) return
+        if (weatherFetchInFlight) return
+        weatherFetchInFlight = true
+        WeatherFetcher.fetch { result ->
+            weatherFetchInFlight = false
+            if (isFinishing) return@fetch
+            if (result != null) {
+                prefs.weatherTempC = result.tempC.toFloat()
+                prefs.weatherCode = result.code
+                prefs.weatherFetchedAt = System.currentTimeMillis()
+                applyWeather()
+            }
+            // Failed fetch: keep the cached value (or "—" with no cache).
+        }
+    }
+
+    /** Re-check every 2 h while home is visible; started in onResume,
+     * stopped in onPause — no background service. */
+    private val weatherRefreshRunnable = Runnable {
+        refreshWeatherIfStale()
+        scheduleWeatherRefresh()
+    }
+
+    private fun scheduleWeatherRefresh() {
+        weatherHandler.removeCallbacks(weatherRefreshRunnable)
+        weatherHandler.postDelayed(weatherRefreshRunnable, WeatherFetcher.REFRESH_INTERVAL_MS)
+    }
+
     // ---------------- Kids Mode UI ----------------
 
     private fun applyKidsModeUi() {
@@ -798,6 +909,7 @@ class MainActivity : AppCompatActivity(), RemoteBus.Listener, LauncherServer.Lis
         findViewById<View>(R.id.navApps).visibility = View.GONE
         findViewById<View>(R.id.navFavorites).visibility = View.GONE
         findViewById<View>(R.id.navQuick).visibility = View.GONE
+        findViewById<View>(R.id.navPrayer).visibility = View.GONE
         findViewById<View>(R.id.navSettings).visibility = View.GONE
         findViewById<View>(R.id.navCloseAll).visibility = View.GONE
         settingPill.visibility = View.GONE
@@ -839,6 +951,7 @@ class MainActivity : AppCompatActivity(), RemoteBus.Listener, LauncherServer.Lis
         findViewById<View>(R.id.navApps).visibility = View.VISIBLE
         findViewById<View>(R.id.navFavorites).visibility = View.VISIBLE
         findViewById<View>(R.id.navQuick).visibility = View.VISIBLE
+        findViewById<View>(R.id.navPrayer).visibility = View.VISIBLE
         findViewById<View>(R.id.navSettings).visibility = View.VISIBLE
         findViewById<View>(R.id.navCloseAll).visibility = View.VISIBLE
         settingPill.visibility = View.VISIBLE
@@ -1023,6 +1136,7 @@ class MainActivity : AppCompatActivity(), RemoteBus.Listener, LauncherServer.Lis
     private fun openApps() = startActivity(Intent(this, AppsActivity::class.java))
     private fun openSettings() = startActivity(Intent(this, SettingsActivity::class.java))
     private fun openQuickControl() = startActivity(Intent(this, QuickControlActivity::class.java))
+    private fun openPrayerTimes() = startActivity(Intent(this, PrayerTimesActivity::class.java))
 
     /** Favorites fast access: focus the dock's first tile. */
     private fun focusFavorites() {

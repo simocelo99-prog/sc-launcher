@@ -91,7 +91,9 @@ class LauncherServer(
                 val parts = requestLine.split(" ")
                 if (parts.size < 2) return
                 val method = parts[0]
-                val path = parts[1].substringBefore("?")
+                val rawTarget = parts[1]
+                val path = rawTarget.substringBefore("?")
+                val query = rawTarget.substringAfter("?", "")
                 val headers = mutableMapOf<String, String>()
                 var line: String?
                 var contentLength = 0
@@ -112,13 +114,22 @@ class LauncherServer(
                     read += n
                 }
                 val body = String(bodyChars, 0, read)
-                val (status, json) = route(method, path, headers, body)
-                val payload = json.toString().toByteArray(Charsets.UTF_8)
+                val (status, payload) = route(method, path, query, headers, body)
                 val out = s.getOutputStream()
-                val head = "HTTP/1.1 $status\r\nContent-Type: application/json\r\n" +
-                    "Content-Length: ${payload.size}\r\nConnection: close\r\n\r\n"
-                out.write(head.toByteArray(Charsets.UTF_8))
-                out.write(payload)
+                if (payload is ByteArray) {
+                    // Binary response (currently only /api/apps/icon):
+                    // raw PNG bytes, Content-Type image/png.
+                    val head = "HTTP/1.1 $status\r\nContent-Type: image/png\r\n" +
+                        "Content-Length: ${payload.size}\r\nConnection: close\r\n\r\n"
+                    out.write(head.toByteArray(Charsets.UTF_8))
+                    out.write(payload)
+                } else {
+                    val bytes = payload.toString().toByteArray(Charsets.UTF_8)
+                    val head = "HTTP/1.1 $status\r\nContent-Type: application/json\r\n" +
+                        "Content-Length: ${bytes.size}\r\nConnection: close\r\n\r\n"
+                    out.write(head.toByteArray(Charsets.UTF_8))
+                    out.write(bytes)
+                }
                 out.flush()
             }
         } catch (e: Exception) {
@@ -127,7 +138,7 @@ class LauncherServer(
     }
 
     private fun route(
-        method: String, path: String,
+        method: String, path: String, query: String,
         headers: Map<String, String>, body: String
     ): Pair<String, Any> {
         val needsAuth = path != "/api/pair" && path != "/api/ping"
@@ -142,7 +153,7 @@ class LauncherServer(
             when {
                 method == "GET" && path == "/api/ping" ->
                     "200 OK" to JSONObject()
-                        .put("ok", true).put("name", "SC Launcher").put("version", "1.3.7.1")
+                        .put("ok", true).put("name", "SC Launcher").put("version", "1.3.8")
 
                 method == "GET" && path == "/api/themes" -> "200 OK" to Themes.toJsonArray()
                 method == "POST" && path == "/api/themes/apply" -> {
@@ -169,6 +180,15 @@ class LauncherServer(
                 }
 
                 method == "GET" && path == "/api/apps" -> "200 OK" to appsJson()
+
+                method == "GET" && path == "/api/apps/icon" -> iconResponse(query)
+
+                method == "GET" && path == "/api/inputs" -> "200 OK" to inputsJson()
+                method == "POST" && path == "/api/inputs/switch" -> switchInput(body)
+
+                method == "GET" && path == "/api/power/admin" ->
+                    "200 OK" to JSONObject().put("active", PowerAdmin.isActive(context))
+                method == "POST" && path == "/api/power/off" -> powerOff()
 
                 method == "POST" && path == "/api/launch" -> launchApp(body)
 
@@ -332,6 +352,113 @@ class LauncherServer(
             )
         }
         return arr
+    }
+
+    /** First value of [name] in a raw URL query string ("a=1&b=2"), or null. */
+    private fun queryParam(query: String, name: String): String? {
+        if (query.isBlank()) return null
+        for (pair in query.split("&")) {
+            val idx = pair.indexOf('=')
+            if (idx > 0 && pair.substring(0, idx) == name) {
+                val raw = pair.substring(idx + 1)
+                return try {
+                    java.net.URLDecoder.decode(raw, "UTF-8")
+                } catch (e: Exception) {
+                    raw
+                }
+            }
+        }
+        return null
+    }
+
+    /**
+     * GET /api/apps/icon?package=<pkg> — the app's launcher icon as
+     * PNG bytes (Content-Type image/png, see handle()). Icons are
+     * deliberately NOT in the /api/apps list payload — that stays
+     * light and the phone fetches icons per app, cached in
+     * AppRepository. 404 when the package is unknown or has no icon.
+     */
+    private fun iconResponse(query: String): Pair<String, Any> {
+        val pkg = queryParam(query, "package") ?: ""
+        val png = if (pkg.isBlank()) null else repo.appIconPng(pkg)
+        return if (png == null) {
+            "404 Not Found" to JSONObject().put("ok", false).put("error", "not_found")
+        } else {
+            "200 OK" to png
+        }
+    }
+
+    /**
+     * GET /api/inputs — TV inputs switchable via a passthrough URI
+     * (HDMI inputs on most TVs), from TvInputManager.getTvInputList()
+     * filtered to passthrough inputs, label from TvInputInfo.loadLabel.
+     * Best-effort: some TVs expose no inputs to third-party apps, in
+     * which case this is an empty array — the field test on the Sharp
+     * 4T decides whether its inputs switch this way. Never throws.
+     */
+    private fun inputsJson(): JSONArray {
+        val arr = JSONArray()
+        try {
+            val tim = context.getSystemService(Context.TV_INPUT_SERVICE)
+                as android.media.tv.TvInputManager
+            for (info in tim.tvInputList) {
+                if (!info.isPassthroughInput) continue
+                val label = try {
+                    // TvInputInfo.loadLabel takes a Context (not a
+                    // PackageManager — that is ResolveInfo.loadLabel).
+                    info.loadLabel(context)?.toString()
+                } catch (e: Exception) {
+                    null
+                } ?: info.id
+                arr.put(JSONObject().put("id", info.id).put("label", label))
+            }
+        } catch (e: Exception) {
+            Log.e(TAG, "inputs list failed", e)
+        }
+        return arr
+    }
+
+    /**
+     * POST /api/inputs/switch {"inputId": "..."} — fires ACTION_VIEW
+     * with TvContract.buildChannelUriForPassthroughInput(inputId) and
+     * lets the system TV app do the switch. try/catch everything:
+     * an unknown id or a TV with no handler answers {"ok": false}
+     * instead of crashing or hanging the server thread.
+     */
+    private fun switchInput(body: String): Pair<String, Any> {
+        val inputId = try {
+            JSONObject(body).optString("inputId", "")
+        } catch (e: Exception) {
+            ""
+        }
+        if (inputId.isBlank()) {
+            return "200 OK" to JSONObject().put("ok", false).put("error", "missing_input_id")
+        }
+        return try {
+            val uri = android.media.tv.TvContract.buildChannelUriForPassthroughInput(inputId)
+            val intent = android.content.Intent(android.content.Intent.ACTION_VIEW, uri)
+                .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+            context.startActivity(intent)
+            "200 OK" to JSONObject().put("ok", true)
+        } catch (e: Exception) {
+            Log.e(TAG, "input switch failed", e)
+            "200 OK" to JSONObject().put("ok", false).put("error", e.message ?: e.javaClass.simpleName)
+        }
+    }
+
+    /**
+     * POST /api/power/off — lock the TV screen via the device admin.
+     * {"ok": true} when lockNow() ran; {"ok": false, "error":
+     * "admin_inactive"} when the admin was never enabled in Settings
+     * > Power; any other failure carries the exception message.
+     */
+    private fun powerOff(): Pair<String, Any> {
+        val error = PowerAdmin.tryLock(context)
+        return if (error == null) {
+            "200 OK" to JSONObject().put("ok", true)
+        } else {
+            "200 OK" to JSONObject().put("ok", false).put("error", error)
+        }
     }
 
     private fun defaultsJson(): JSONObject = JSONObject()
@@ -523,9 +650,34 @@ class LauncherServer(
 
     private fun handleKey(key: String) {
         when (key) {
-            "vol_up", "vol_down", "mute" -> RemoteBus.adjustVolume(context, key)
+            "vol_up", "vol_down" -> RemoteBus.adjustVolume(context, key)
+            // Media keys (v1.3.8): try the system media session FIRST —
+            // that is the only path that reaches the app actually
+            // playing while the launcher sits in the background (the
+            // synthetic-key path only reaches the launcher's own
+            // window). Fall back to the normal key path when the
+            // dispatch throws. Mute keeps its old volume toggle as
+            // the fallback AND as the primary when nothing is playing:
+            // dispatchMediaKeyEvent silently no-ops with no active
+            // session, and mute on the home screen must keep working.
+            "mute" -> {
+                if (RemoteBus.isMusicActive(context)) {
+                    if (!RemoteBus.dispatchMediaKey(context, key)) {
+                        RemoteBus.adjustVolume(context, key)
+                    }
+                } else {
+                    RemoteBus.adjustVolume(context, key)
+                }
+            }
+            "play_pause", "rewind", "fast_forward", "stop" -> {
+                if (!RemoteBus.dispatchMediaKey(context, key)) RemoteBus.dispatch(key)
+            }
             "home" -> RemoteBus.dispatchHome()
-            "up", "down", "left", "right", "ok", "back" -> RemoteBus.dispatch(key)
+            "up", "down", "left", "right", "ok", "back",
+            "0", "1", "2", "3", "4", "5", "6", "7", "8", "9",
+            "channel_up", "channel_down",
+            "red", "green", "yellow", "blue",
+            "menu", "guide", "info", "exit" -> RemoteBus.dispatch(key)
             else -> { /* unknown key: ignore */ }
         }
     }

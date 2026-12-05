@@ -1,13 +1,26 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Tab bar: gold active indicator — a centered gold pill across the
+     top of the selected tab (mock) — over a dark fill; unselected tabs
+     are plain. Item gravity/width/height need API 23+ (minSdk is 23). -->
 <selector xmlns:android="http://schemas.android.com/apk/res/android">
     <item android:state_selected="true">
-        <shape android:shape="rectangle">
-            <solid android:color="@color/surface2" />
-            <stroke
-                android:width="1.5dp"
-                android:color="@color/gold" />
-            <corners android:radius="10dp" />
-        </shape>
+        <layer-list>
+            <item>
+                <shape android:shape="rectangle">
+                    <solid android:color="@color/surface2" />
+                    <corners android:radius="10dp" />
+                </shape>
+            </item>
+            <item
+                android:width="48dp"
+                android:height="4dp"
+                android:gravity="top|center_horizontal">
+                <shape android:shape="rectangle">
+                    <solid android:color="@color/gold" />
+                    <corners android:radius="2dp" />
+                </shape>
+            </item>
+        </layer-list>
     </item>
     <item>
         <shape android:shape="rectangle">

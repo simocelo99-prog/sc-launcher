@@ -6,6 +6,7 @@ import org.json.JSONObject
 import java.io.BufferedReader
 import java.net.HttpURLConnection
 import java.net.URL
+import java.net.URLEncoder
 
 /**
  * Data model for one TV, as found by UDP discovery or entered manually.
@@ -26,7 +27,13 @@ data class AppInfo(
     var locked: Boolean
 )
 
-/** Result of POST /api/launch — a locked app needs the parent PIN. */
+/** One switchable TV input, as returned by GET /api/inputs. */
+data class TvInput(val id: String, val label: String)
+
+/** Result of POST /api/power/off. */
+enum class PowerOffResult {
+    OK, ADMIN_INACTIVE, FAILED
+}
 enum class LaunchResult {
     OK, PIN_REQUIRED, WRONG_PIN, FAILED
 }
@@ -466,5 +473,113 @@ class TvClient(private val device: TvDevice, private val token: String?) {
     fun restoreBackup(backupJson: String): Boolean {
         return request("/api/backup/restore", "POST", rawBody = backupJson)
             .optBoolean("ok", true)
+    }
+
+    // ------------------------------------------------------------ Power
+    // v1.3.8: the TV locks its screen via the device admin
+    // (DevicePolicyManager.lockNow()). POST /api/power/off answers
+    // {"ok":true} when the screen locked, or {"ok":false,"error":
+    // "admin_inactive"} when the admin was never enabled on the TV
+    // (TV Settings -> Device admin apps). Any other failure is FAILED.
+
+    /** POST /api/power/off — lock the TV screen (Device Admin). */
+    fun powerOff(): PowerOffResult {
+        val text = try {
+            requestRaw("/api/power/off", "POST", JSONObject())
+        } catch (e: TvApiException) {
+            // Error responses still carry the JSON error body in the message.
+            val msg = e.message ?: ""
+            return if (msg.contains("admin_inactive")) PowerOffResult.ADMIN_INACTIVE
+            else PowerOffResult.FAILED
+        }
+        if (text.isBlank()) return PowerOffResult.FAILED
+        return try {
+            val o = JSONObject(text)
+            when {
+                o.optBoolean("ok", false) -> PowerOffResult.OK
+                o.optString("error", "") == "admin_inactive" -> PowerOffResult.ADMIN_INACTIVE
+                else -> PowerOffResult.FAILED
+            }
+        } catch (e: JSONException) {
+            PowerOffResult.FAILED
+        }
+    }
+
+    /**
+     * GET /api/power/admin -> {"active":bool} — whether the Device
+     * Admin is enabled on the TV. Throws TvApiException (e.g. HTTP
+     * 404) when the TV build does not support this endpoint yet.
+     */
+    fun isPowerAdminActive(): Boolean {
+        return request("/api/power/admin").optBoolean("active", false)
+    }
+
+    // ------------------------------------------------------------ Inputs
+    // v1.3.8: HDMI/source switching. GET /api/inputs lists the TV's
+    // passthrough inputs; POST /api/inputs/switch fires ACTION_VIEW
+    // on the passthrough URI. A TV that exposes no inputs answers an
+    // empty array; a switch the TV cannot do answers {"ok":false}.
+
+    /** GET /api/inputs -> [{"id","label"}, ...] (possibly empty). */
+    fun getInputs(): List<TvInput> {
+        val text = requestRaw("/api/inputs")
+        if (text.isBlank()) return emptyList()
+        val arr = JSONArray(text)
+        val out = ArrayList<TvInput>(arr.length())
+        for (i in 0 until arr.length()) {
+            // One malformed entry must not drop the whole input list.
+            try {
+                val o = arr.getJSONObject(i)
+                val id = o.optString("id", "")
+                if (id.isBlank()) continue
+                out.add(TvInput(id = id, label = o.optString("label", id)))
+            } catch (e: JSONException) {
+                continue
+            }
+        }
+        return out
+    }
+
+    /** POST /api/inputs/switch {"inputId":"..."} */
+    fun switchInput(inputId: String): Boolean {
+        val body = JSONObject().put("inputId", inputId)
+        return request("/api/inputs/switch", "POST", body).optBoolean("ok", true)
+    }
+
+    // ------------------------------------------------------------ App icons
+    // v1.3.8: GET /api/apps/icon?package=<pkg> returns the app's
+    // launcher icon as raw PNG bytes (Content-Type image/png), the
+    // same icon the TV dock shows. 404 when the package is unknown
+    // or has no icon — that is null here, never an exception. Must
+    // run off the UI thread; callers cache (see AppIconCache).
+
+    /** Raw PNG bytes for one app icon, or null (404 / no icon). */
+    fun getAppIcon(packageName: String): ByteArray? {
+        val encoded = URLEncoder.encode(packageName, Charsets.UTF_8.name())
+        return getBytes("/api/apps/icon?package=$encoded")
+    }
+
+    /**
+     * Binary GET (icons): reads raw bytes instead of text, so a PNG
+     * is never mangled by a charset decode. Non-2xx is null.
+     */
+    private fun getBytes(path: String): ByteArray? {
+        val url = URL(device.baseUrl + path)
+        val conn = url.openConnection() as HttpURLConnection
+        try {
+            conn.requestMethod = "GET"
+            conn.connectTimeout = TIMEOUT_MS
+            conn.readTimeout = TIMEOUT_MS
+            conn.setRequestProperty("Accept", "image/png")
+            if (token != null) {
+                conn.setRequestProperty("X-SC-Token", token)
+            }
+            if (conn.responseCode !in 200..299) return null
+            return conn.inputStream.use { it.readBytes() }
+        } catch (e: Exception) {
+            return null
+        } finally {
+            conn.disconnect()
+        }
     }
 }

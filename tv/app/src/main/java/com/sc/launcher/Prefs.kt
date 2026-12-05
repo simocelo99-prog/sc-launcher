@@ -167,6 +167,24 @@ class Prefs(context: Context) {
         get() = sp.getString(KEY_CITY, "Cairo") ?: "Cairo"
         set(v) = sp.edit().putString(KEY_CITY, v).apply()
 
+    // ---- Real weather cache (v1.3.8) ----
+    /** Last fetched Cairo temperature in °C (Float.NaN = never fetched). */
+    var weatherTempC: Float
+        get() = sp.getFloat(KEY_WEATHER_TEMP, Float.NaN)
+        set(v) = sp.edit().putFloat(KEY_WEATHER_TEMP, v).apply()
+    /** Last fetched WMO weather code (-1 = never fetched). */
+    var weatherCode: Int
+        get() = sp.getInt(KEY_WEATHER_CODE, -1)
+        set(v) = sp.edit().putInt(KEY_WEATHER_CODE, v).apply()
+    /** Epoch ms of the last successful weather fetch (0 = never). */
+    var weatherFetchedAt: Long
+        get() = sp.getLong(KEY_WEATHER_FETCHED_AT, 0L)
+        set(v) = sp.edit().putLong(KEY_WEATHER_FETCHED_AT, v).apply()
+
+    /** True once a real temperature has been fetched at least once. */
+    fun hasWeatherCache(): Boolean =
+        !weatherTempC.isNaN() && weatherCode >= 0 && weatherFetchedAt > 0L
+
     // ---- Personalization ----
     /** "small" | "medium" | "large" */
     var iconSize: String
@@ -309,6 +327,9 @@ class Prefs(context: Context) {
         const val KEY_WALLPAPER = "wallpaper_level"
         const val KEY_ACCENT = "accent_color"
         const val KEY_CITY = "city"
+        const val KEY_WEATHER_TEMP = "weather_temp_c"
+        const val KEY_WEATHER_CODE = "weather_code"
+        const val KEY_WEATHER_FETCHED_AT = "weather_fetched_at"
         const val KEY_ICON_SIZE = "icon_size"
         const val KEY_ICON_SHAPE = "icon_shape"
         const val KEY_ICON_STYLE = "icon_style"

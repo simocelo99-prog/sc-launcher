@@ -6,6 +6,9 @@ import android.content.Intent
 import android.os.Build
 import android.os.Bundle
 import android.text.InputType
+import android.text.SpannableString
+import android.text.Spanned
+import android.text.style.ForegroundColorSpan
 import android.view.View
 import android.widget.Button
 import android.widget.EditText
@@ -121,6 +124,17 @@ class MainActivity : AppCompatActivity() {
 
         connectButton.setOnClickListener { showTvPicker() }
         retryButton.setOnClickListener { retryConnection() }
+
+        // Luxury header (v1.3.8, mock): "SC Launcher" with "Launcher"
+        // in gold, over the luxury logo.
+        val headerTitle = findViewById<TextView>(R.id.header_title)
+        val headerText = "SC Launcher"
+        val headerSpannable = SpannableString(headerText)
+        headerSpannable.setSpan(
+            ForegroundColorSpan(getColor(R.color.gold)),
+            3, headerText.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
+        )
+        headerTitle.text = headerSpannable
         findViewById<Button>(R.id.about_button).setOnClickListener { showAboutDialog() }
         findViewById<Button>(R.id.language_button).setOnClickListener { showLanguageDialog() }
         findViewById<Button>(R.id.updates_button).setOnClickListener { showUpdateSettingsDialog() }
@@ -220,6 +234,16 @@ class MainActivity : AppCompatActivity() {
         tabStyle.isSelected = tab == TAB_STYLE
         tabModes.isSelected = tab == TAB_MODES
         tabBackup.isSelected = tab == TAB_BACKUP
+        // Active tab label in gold (mock), the rest muted.
+        val gold = getColor(R.color.gold_light)
+        val muted = getColor(R.color.muted)
+        tabRemote.setTextColor(if (tab == TAB_REMOTE) gold else muted)
+        tabApps.setTextColor(if (tab == TAB_APPS) gold else muted)
+        tabWallpaper.setTextColor(if (tab == TAB_WALLPAPER) gold else muted)
+        tabDevice.setTextColor(if (tab == TAB_DEVICE) gold else muted)
+        tabStyle.setTextColor(if (tab == TAB_STYLE) gold else muted)
+        tabModes.setTextColor(if (tab == TAB_MODES) gold else muted)
+        tabBackup.setTextColor(if (tab == TAB_BACKUP) gold else muted)
         val fragment: Fragment = when (tab) {
             TAB_APPS -> AppsFragment()
             TAB_WALLPAPER -> WallpaperFragment()
@@ -442,16 +466,19 @@ class MainActivity : AppCompatActivity() {
     }
 
     /** Short About (v1.2.2, same as the TV since v1.3.2): title +
-     *  version + developer + contact only. */
+     *  version + developer + contact only. Luxury styling (v1.3.8):
+     *  luxury logo, gold title, same short format — the wording is
+     *  unchanged (Developer: Mostafa Mahmoud, Contact:
+     *  SC.downloder@gmail.com, exact spelling). */
     private fun showAboutDialog() {
-        AlertDialog.Builder(this)
-            .setTitle(R.string.about_title)
-            .setMessage(
-                getString(
-                    R.string.about_message,
-                    getString(R.string.app_version)
-                )
+        val view = layoutInflater.inflate(R.layout.dialog_about, null)
+        view.findViewById<TextView>(R.id.about_message).text =
+            getString(
+                R.string.about_message,
+                getString(R.string.app_version)
             )
+        AlertDialog.Builder(this)
+            .setView(view)
             .setPositiveButton(R.string.dialog_ok, null)
             .show()
     }

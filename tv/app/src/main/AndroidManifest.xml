@@ -110,6 +110,12 @@
             android:theme="@style/Theme.SCLauncher" />
 
         <activity
+            android:name=".PrayerTimesActivity"
+            android:exported="false"
+            android:screenOrientation="landscape"
+            android:theme="@style/Theme.SCLauncher" />
+
+        <activity
             android:name=".ScreensaverActivity"
             android:exported="false"
             android:screenOrientation="landscape"
@@ -133,6 +139,23 @@
                 android:name="android.support.FILE_PROVIDER_PATHS"
                 android:resource="@xml/file_paths" />
         </provider>
+
+        <!-- Device admin (v1.3.8): enables the phone companion's Power
+             Off (DevicePolicyManager.lockNow()). Force-lock policy only
+             — see res/xml/device_admin.xml. The user enables it in
+             Settings > Power and disables it from the same place
+             (Android blocks uninstall while an admin is active). -->
+        <receiver
+            android:name=".ScDeviceAdminReceiver"
+            android:exported="false"
+            android:permission="android.permission.BIND_DEVICE_ADMIN">
+            <meta-data
+                android:name="android.app.device_admin"
+                android:resource="@xml/device_admin" />
+            <intent-filter>
+                <action android:name="android.app.action.DEVICE_ADMIN_ENABLED" />
+            </intent-filter>
+        </receiver>
 
         <!-- Start the phone-control service right after boot (best effort:
              Android 12+ may defer a foreground-service start from a boot
