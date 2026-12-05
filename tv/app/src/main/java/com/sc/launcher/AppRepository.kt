@@ -290,7 +290,7 @@ class AppRepository(private val context: Context, private val prefs: Prefs) {
         val mainHandler = android.os.Handler(android.os.Looper.getMainLooper())
         val state = UninstallState()
         var receiver: BroadcastReceiver? = null
-        lateinit var timeoutRunnable: Runnable
+        var timeoutRunnable: Runnable? = null
 
         // Unregister exactly once, from any path — never throws
         // (already-unregistered is swallowed).
@@ -307,9 +307,7 @@ class AppRepository(private val context: Context, private val prefs: Prefs) {
         fun settle() {
             if (state.settled) return
             state.settled = true
-            if (::timeoutRunnable.isInitialized) {
-                mainHandler.removeCallbacks(timeoutRunnable)
-            }
+            timeoutRunnable?.let { mainHandler.removeCallbacks(it) }
             unregisterQuietly()
         }
 
@@ -352,7 +350,7 @@ class AppRepository(private val context: Context, private val prefs: Prefs) {
                             // point, and it may take a moment to appear.
                             // NOT terminal: keep the receiver registered
                             // for the final success / aborted result.
-                            mainHandler.removeCallbacks(timeoutRunnable)
+                            timeoutRunnable?.let { mainHandler.removeCallbacks(it) }
                             @Suppress("DEPRECATION")
                             val confirm =
                                 intent.getParcelableExtra<Intent>(Intent.EXTRA_INTENT)
@@ -410,7 +408,7 @@ class AppRepository(private val context: Context, private val prefs: Prefs) {
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             ).intentSender
 
-            mainHandler.postDelayed(timeoutRunnable, UNINSTALL_TIMEOUT_MS)
+            timeoutRunnable?.let { mainHandler.postDelayed(it, UNINSTALL_TIMEOUT_MS) }
             context.packageManager.packageInstaller.uninstall(pkg, statusReceiver)
         } catch (e: Exception) {
             // Registration failed, uninstall() threw, or anything else
@@ -418,9 +416,7 @@ class AppRepository(private val context: Context, private val prefs: Prefs) {
             // drop the receiver, report the failure. uninstall() is the
             // last statement in the try, so a throw here can never
             // cancel a flow that already started.
-            if (::timeoutRunnable.isInitialized) {
-                mainHandler.removeCallbacks(timeoutRunnable)
-            }
+            timeoutRunnable?.let { mainHandler.removeCallbacks(it) }
             unregisterQuietly()
             toastOnMain(R.string.toast_uninstall_failed)
         }
