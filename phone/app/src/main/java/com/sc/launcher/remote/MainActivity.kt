@@ -6,8 +6,11 @@ import android.text.InputType
 import android.view.View
 import android.widget.Button
 import android.widget.EditText
+import android.widget.LinearLayout
+import android.widget.ProgressBar
 import android.widget.TextView
 import android.widget.Toast
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.app.AppCompatDelegate
@@ -45,6 +48,28 @@ class MainActivity : AppCompatActivity() {
 
     private val discovered = linkedMapOf<String, TvDevice>()
     private var currentTab = TAB_REMOTE
+
+    // In-app self-update (v1.2.0): the release waiting for the one-time
+    // "Install unknown apps" grant, and the download-cancel flag (set on
+    // the UI thread, read on the download thread).
+    private var pendingUpdate: ReleaseInfo? = null
+    @Volatile
+    private var downloadCancelled = false
+
+    /**
+     * Returns from the system "Install unknown apps" screen: re-check the
+     * one-time permission and continue the waiting update when granted.
+     */
+    private val unknownSourcesLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) {
+        val pending = pendingUpdate ?: return@registerForActivityResult
+        if (UpdateInstaller.canInstallUnknownApps(this)) {
+            startUpdateDownload(pending)
+        } else {
+            showToast(getString(R.string.update_unknown_sources_denied))
+        }
+    }
 
     companion object {
         const val TAB_REMOTE = 0
@@ -84,6 +109,7 @@ class MainActivity : AppCompatActivity() {
         retryButton.setOnClickListener { retryConnection() }
         findViewById<Button>(R.id.about_button).setOnClickListener { showAboutDialog() }
         findViewById<Button>(R.id.language_button).setOnClickListener { showLanguageDialog() }
+        findViewById<Button>(R.id.updates_button).setOnClickListener { showUpdateSettingsDialog() }
         tabRemote.setOnClickListener { showTab(TAB_REMOTE) }
         tabApps.setOnClickListener { showTab(TAB_APPS) }
         tabWallpaper.setOnClickListener { showTab(TAB_WALLPAPER) }
@@ -121,6 +147,14 @@ class MainActivity : AppCompatActivity() {
                     connectTo(device, auto = true)
                 }
             }
+        }
+
+        // In-app self-update (v1.2.0): automatic check on launch, on a
+        // background thread, only when the toggle is on (default ON).
+        // It never delays the UI — the check runs after everything above
+        // is already up, and a newer version only shows a dialog.
+        if (UpdateChecker.isAutoCheckEnabled(this)) {
+            Thread { checkForUpdates(auto = true) }.start()
         }
     }
 
@@ -374,6 +408,189 @@ class MainActivity : AppCompatActivity() {
             )
             .setPositiveButton(R.string.dialog_ok, null)
             .show()
+    }
+
+    // ------------------------------------------------------- in-app updates
+    // v1.2.0: the phone app checks the latest GitHub release itself,
+    // downloads SC-Launcher-Remote.apk with visible progress and hands
+    // it to the system installer. HONEST LIMIT: stock Android never
+    // installs silently — the system installer always asks the user to
+    // confirm Install once, and "Install unknown apps" must be granted
+    // once. That is stated in the update dialog, never hidden.
+
+    /** Updates dialog: current version, auto-check toggle, check now. */
+    private fun showUpdateSettingsDialog() {
+        AlertDialog.Builder(this)
+            .setTitle(R.string.update_title)
+            .setMessage(
+                getString(
+                    R.string.update_current_version,
+                    UpdateChecker.currentVersionName(this)
+                )
+            )
+            .setMultiChoiceItems(
+                arrayOf(getString(R.string.update_auto_check)),
+                booleanArrayOf(UpdateChecker.isAutoCheckEnabled(this))
+            ) { _, _, isChecked ->
+                UpdateChecker.setAutoCheckEnabled(this, isChecked)
+            }
+            .setNeutralButton(R.string.update_check_now) { _, _ ->
+                Thread { checkForUpdates(auto = false) }.start()
+            }
+            .setPositiveButton(R.string.dialog_ok, null)
+            .show()
+    }
+
+    /**
+     * One update check (background thread). A manual check ([auto] =
+     * false) always reports the outcome with a toast; an automatic
+     * launch check stays silent unless a newer version exists.
+     */
+    private fun checkForUpdates(auto: Boolean) {
+        val info = UpdateChecker.fetchLatest()
+        runOnUiThread {
+            // Never show a dialog on a finishing/destroyed activity.
+            if (isFinishing || isDestroyed) return@runOnUiThread
+            if (info == null) {
+                if (!auto) showToast(getString(R.string.update_check_failed))
+                return@runOnUiThread
+            }
+            val currentCode = UpdateChecker.currentVersionCode(this)
+            val currentName = UpdateChecker.currentVersionName(this)
+            if (!UpdateChecker.isNewer(info, currentCode, currentName)) {
+                if (!auto) {
+                    showToast(getString(R.string.update_up_to_date, currentName))
+                }
+                return@runOnUiThread
+            }
+            if (info.downloadUrl == null) {
+                // Newer release exists but carries no Remote APK to install.
+                if (!auto) showToast(getString(R.string.update_check_failed))
+                return@runOnUiThread
+            }
+            showUpdateAvailableDialog(info)
+        }
+    }
+
+    /** Newer version found: version + release notes + the honest limit. */
+    private fun showUpdateAvailableDialog(info: ReleaseInfo) {
+        val notes = info.notes.ifBlank { getString(R.string.update_no_notes) }
+        val message = getString(
+            R.string.update_available_message,
+            info.versionName,
+            notes,
+            getString(R.string.update_honest_limit)
+        )
+        AlertDialog.Builder(this)
+            .setTitle(getString(R.string.update_available_title, info.versionName))
+            .setMessage(message)
+            .setPositiveButton(R.string.update_now) { _, _ -> startUpdate(info) }
+            .setNegativeButton(R.string.update_later, null)
+            .show()
+    }
+
+    /** Start the update: unknown-sources gate first, then the download. */
+    private fun startUpdate(info: ReleaseInfo) {
+        pendingUpdate = info
+        if (!UpdateInstaller.canInstallUnknownApps(this)) {
+            showUnknownSourcesDialog()
+            return
+        }
+        startUpdateDownload(info)
+    }
+
+    /**
+     * The one-time "Install unknown apps" step: explain it, open the
+     * system screen, and continue the waiting update when the user
+     * comes back with the switch on (see [unknownSourcesLauncher]).
+     */
+    private fun showUnknownSourcesDialog() {
+        AlertDialog.Builder(this)
+            .setTitle(R.string.update_unknown_sources_title)
+            .setMessage(R.string.update_unknown_sources_message)
+            .setPositiveButton(R.string.update_open_settings) { _, _ ->
+                try {
+                    unknownSourcesLauncher.launch(
+                        UpdateInstaller.unknownSourcesSettingsIntent(this)
+                    )
+                } catch (e: Exception) {
+                    showToast(getString(R.string.update_check_failed))
+                }
+            }
+            .setNegativeButton(R.string.cancel, null)
+            .show()
+    }
+
+    /** Download the Remote APK with a visible progress bar, then install. */
+    private fun startUpdateDownload(info: ReleaseInfo) {
+        val url = info.downloadUrl ?: return
+        downloadCancelled = false
+        val density = resources.displayMetrics.density
+        val progressBar = ProgressBar(
+            this, null, android.R.attr.progressBarStyleHorizontal
+        ).apply {
+            max = 100
+            progress = 0
+            isIndeterminate = false
+        }
+        val percentText = TextView(this).apply {
+            text = getString(R.string.update_downloading, 0)
+            setPadding(0, (12 * density).toInt(), 0, 0)
+        }
+        val layout = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(
+                (24 * density).toInt(),
+                (16 * density).toInt(),
+                (24 * density).toInt(),
+                (8 * density).toInt()
+            )
+            addView(
+                progressBar,
+                LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                )
+            )
+            addView(percentText)
+        }
+        val dialog = AlertDialog.Builder(this)
+            .setTitle(getString(R.string.update_available_title, info.versionName))
+            .setView(layout)
+            .setNegativeButton(R.string.cancel) { _, _ -> downloadCancelled = true }
+            .setCancelable(false)
+            .show()
+        Thread {
+            val file = UpdateInstaller.downloadApk(
+                this,
+                url,
+                { percent ->
+                    runOnUiThread {
+                        progressBar.progress = percent
+                        percentText.text = getString(R.string.update_downloading, percent)
+                    }
+                },
+                { downloadCancelled }
+            )
+            runOnUiThread {
+                dialog.dismiss()
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                when {
+                    downloadCancelled ->
+                        showToast(getString(R.string.update_download_cancelled))
+                    file == null ->
+                        showToast(getString(R.string.update_download_failed))
+                    else -> {
+                        showToast(getString(R.string.update_install_started))
+                        try {
+                            UpdateInstaller.installApk(this, file)
+                        } catch (e: Exception) {
+                            showToast(getString(R.string.update_download_failed))
+                        }
+                    }
+                }
+            }
+        }.start()
     }
 
     // -------------------------------------------------------------- pairing

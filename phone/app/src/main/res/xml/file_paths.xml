@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- FileProvider paths for in-app updates (v1.2.0): the downloaded
+     SC-Launcher-Remote.apk lives in the app cache dir (cacheDir or
+     externalCacheDir) and is served to the system installer only. -->
+<paths xmlns:android="http://schemas.android.com/apk/res/android">
+    <cache-path name="cache" path="." />
+    <external-cache-path name="external_cache" path="." />
+</paths>

@@ -270,6 +270,17 @@ class MainActivity : AppCompatActivity(), RemoteBus.Listener, LauncherServer.Lis
         resetIdleTimer()
         clockHandler.postDelayed(clockTick, 1000)
         twinkleHandler.postDelayed(twinkleTick, 400)
+
+        // v1.2: in-app self-update — automatic check, a few seconds after
+        // the home UI is up so it NEVER delays the home screen or app
+        // launching. Runs once per launch; silent when there is nothing
+        // to install (or when the check fails). Toggle in Settings >
+        // App updates (default ON).
+        if (prefs.autoUpdateCheck) {
+            Handler(Looper.getMainLooper()).postDelayed({
+                if (!isFinishing) UpdateChecker.checkAndPrompt(this, manual = false)
+            }, 3000)
+        }
     }
 
     override fun onResume() {
@@ -320,6 +331,14 @@ class MainActivity : AppCompatActivity(), RemoteBus.Listener, LauncherServer.Lis
         super.onNewIntent(intent)
         // Home key (as default launcher) lands here: return to home state.
         goHome()
+    }
+
+    @Suppress("DEPRECATION")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        // v1.2: return from the "Install unknown apps" system settings —
+        // UpdateDialog re-checks the permission and starts the install.
+        if (UpdateDialog.onActivityResult(this, requestCode)) return
+        super.onActivityResult(requestCode, resultCode, data)
     }
 
     // ---------------- RemoteBus (phone remote) ----------------

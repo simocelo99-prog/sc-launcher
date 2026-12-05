@@ -7,7 +7,7 @@
      here. Adding another language later is just a new values-xx folder. -->
 <resources>
     <string name="app_name">SC Launcher Remote</string>
-    <string name="app_version">1.0.0</string>
+    <string name="app_version">1.2.0</string>
     <!-- Premium Edition branding shown under the app name in the header. -->
     <string name="premium_edition">الإصدار المميز • مجاني</string>
     <string name="about_title">حول SC Launcher Remote</string>
@@ -225,4 +225,30 @@
     <string name="backup_restored">تمت استعادة النسخة الاحتياطية على التلفاز</string>
     <string name="backup_restore_failed">تعذّر استعادة النسخة الاحتياطية — تحقق من الاتصال وحاول مجددًا</string>
     <string name="backup_invalid_file">هذا الملف ليس نسخة احتياطية صالحة من SC Launcher</string>
+
+    <!-- In-app self-update (v1.2.0): checks the latest GitHub release,
+         downloads SC-Launcher-Remote.apk and hands it to the system
+         installer. The honest limit (no silent install on stock
+         Android) is shown in the update dialog, never hidden. -->
+    <string name="updates_button">التحديثات</string>
+    <string name="update_title">تحديثات التطبيق</string>
+    <string name="update_current_version">الإصدار الحالي: %1$s</string>
+    <string name="update_auto_check">التحقق من التحديثات تلقائيًا عند فتح التطبيق</string>
+    <string name="update_check_now">التحقق من التحديثات الآن</string>
+    <string name="update_available_title">يوجد تحديث جديد: %1$s</string>
+    <string name="update_available_message">الإصدار %1$s متوفر.\n\n%2$s\n\n%3$s</string>
+    <string name="update_no_notes">لا توجد ملاحظات إصدار لهذا التحديث.</string>
+    <string name="update_honest_limit">ملاحظة: على أندرويد العادي لا يمكن للتطبيق التثبيت بصمت — سيطلب منك مثبّت النظام تأكيد «تثبيت» مرة واحدة، ويجب السماح بـ«تثبيت التطبيقات غير المعروفة» مرة واحدة.</string>
+    <string name="update_now">تحديث</string>
+    <string name="update_later">لاحقًا</string>
+    <string name="update_up_to_date">لديك بالفعل أحدث إصدار (%1$s)</string>
+    <string name="update_check_failed">تعذّر التحقق من التحديثات — تحقق من اتصالك بالإنترنت وحاول مجددًا</string>
+    <string name="update_downloading">جارٍ تنزيل التحديث… %1$d%%</string>
+    <string name="update_download_failed">فشل التنزيل — تحقق من اتصالك بالإنترنت وحاول مجددًا</string>
+    <string name="update_download_cancelled">تم إلغاء التنزيل</string>
+    <string name="update_unknown_sources_title">السماح بتثبيت هذا التطبيق</string>
+    <string name="update_unknown_sources_message">يحتاج أندرويد إلى إذن لمرة واحدة لتثبيت تحديثات التطبيق من SC Launcher Remote. اضغط «فتح الإعدادات»، وفعّل «السماح من هذا المصدر»، ثم عُد إلى هنا — وسيستمر التحديث.</string>
+    <string name="update_open_settings">فتح الإعدادات</string>
+    <string name="update_install_started">جارٍ فتح مثبّت النظام — أكّد «تثبيت» لإتمام التحديث</string>
+    <string name="update_unknown_sources_denied">ما زال خيار «تثبيت التطبيقات غير المعروفة» متوقفًا — لن يتم التثبيت حتى تسمح به</string>
 </resources>

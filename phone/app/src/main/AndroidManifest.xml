@@ -10,6 +10,10 @@
          system picker (ActivityResultContracts.GetContent), which grants
          access to the picked image itself — no storage permission needed. -->
     <uses-permission android:name="android.permission.VIBRATE" />
+    <!-- In-app self-update (v1.2.0): installing the downloaded APK needs
+         this permission on Android 8+ (the per-app "Install unknown apps"
+         switch must still be granted once by the user). -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
     <application
         android:allowBackup="true"
@@ -29,6 +33,20 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!-- In-app self-update (v1.2.0): serves the downloaded
+             SC-Launcher-Remote.apk from the app cache dir to the system
+             installer. Authority must match UpdateInstaller
+             (packageName + ".fileprovider"). -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths" />
+        </provider>
 
     </application>
 

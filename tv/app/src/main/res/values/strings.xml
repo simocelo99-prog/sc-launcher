@@ -209,9 +209,31 @@
     <string name="backup_file_missing">not exported yet</string>
     <string name="backup_import_row">⬆  Import backup from that file</string>
 
+    <!-- Settings: app updates (in-app self-update, v1.2). -->
+    <string name="settings_updates">App updates</string>
+    <string name="updates_note">Checks GitHub for a newer SC Launcher release and installs it from inside the app — no sideloading, no re-pairing.</string>
+    <string name="updates_current_version">Current version: %1$s (code %2$d)</string>
+    <string name="updates_check_now">↻  Check for updates now</string>
+    <string name="updates_auto_row">Automatic check on launch: %1$s</string>
+    <string name="updates_available_title">Update available</string>
+    <string name="updates_available_version">Version %1$s is available</string>
+    <string name="updates_release_notes">What\'s new:</string>
+    <string name="updates_honest_limit">Please note: Android always asks you to confirm Install once in the system installer, and “Install unknown apps” must be allowed once. SC Launcher cannot install silently.</string>
+    <string name="updates_update_button">Update</string>
+    <string name="updates_later_button">Later</string>
+    <string name="updates_downloading">Downloading update… %1$d%%</string>
+    <string name="updates_download_failed">Download failed — check your internet connection and try again</string>
+    <string name="updates_check_failed">Could not check for updates — check your internet connection</string>
+    <string name="updates_up_to_date">You already have the latest version</string>
+    <string name="updates_unknown_sources_title">Allow installs from SC Launcher</string>
+    <string name="updates_unknown_sources_note">Android needs a one-time permission before SC Launcher can install its own update. Open settings, turn on “Allow from this source”, then come back here — the install starts automatically.</string>
+    <string name="updates_open_settings">Open settings</string>
+    <string name="updates_install_failed">Could not start the installer</string>
+    <string name="updates_unknown_sources_denied">Install permission was not granted — the update was not installed</string>
+
     <!-- Settings: about. -->
     <string name="about_identity">Completely free. SC branding throughout — a launcher with its own identity, not a copy of Google TV.</string>
-    <string name="about_version">Version 1.1.0 — runs on Android TV and TV boxes (Android 5.0 / API 21 and newer), Leanback and non-Leanback, 720p / 1080p / 4K.</string>
+    <string name="about_version">Version 1.2.0 — runs on Android TV and TV boxes (Android 5.0 / API 21 and newer), Leanback and non-Leanback, 720p / 1080p / 4K.</string>
     <string name="about_fast">Fast, stable, extensible: no ads, no heavy assets, works offline on your home Wi-Fi.</string>
 
     <!-- Settings: default apps. -->

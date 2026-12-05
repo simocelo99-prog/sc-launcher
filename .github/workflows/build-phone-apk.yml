@@ -2,6 +2,7 @@ name: Build SC Launcher Phone APK
 
 on:
   push:
+    branches: [main]
     paths:
       - 'phone/**'
       - '.github/workflows/build-phone-apk.yml'

@@ -218,6 +218,12 @@ class Prefs(context: Context) {
         get() = sp.getBoolean(KEY_PERF_MODE, false)
         set(v) = sp.edit().putBoolean(KEY_PERF_MODE, v).apply()
 
+    // ---- In-app self-update (v1.2) ----
+    /** Automatic check for a newer release on launch. Default ON. */
+    var autoUpdateCheck: Boolean
+        get() = sp.getBoolean(KEY_AUTO_UPDATE_CHECK, true)
+        set(v) = sp.edit().putBoolean(KEY_AUTO_UPDATE_CHECK, v).apply()
+
     // ---- Phone pairing ----
     var pairingCode: String
         get() = sp.getString(KEY_PAIR_CODE, null) ?: generatePairCode()
@@ -260,6 +266,7 @@ class Prefs(context: Context) {
         const val KEY_KIDS_ALLOWED = "kids_allowed"
         const val KEY_KIDS_PIN = "kids_pin"
         const val KEY_PERF_MODE = "performance_mode"
+        const val KEY_AUTO_UPDATE_CHECK = "auto_update_check"
         const val KEY_PAIR_CODE = "pairing_code"
         const val KEY_TOKEN = "phone_token"
 

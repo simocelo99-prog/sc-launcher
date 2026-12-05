@@ -73,6 +73,18 @@
             android:background="@drawable/btn_neon"
             android:text="@string/about_button"
             android:textColor="@color/neon_blue" />
+
+        <!-- In-app self-update (v1.2.0): opens the Updates dialog
+             (current version, check now, auto-check toggle). The title
+             block shrinks (weight 1) so the header still fits 320dp. -->
+        <Button
+            android:id="@+id/updates_button"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="8dp"
+            android:background="@drawable/btn_neon"
+            android:text="@string/updates_button"
+            android:textColor="@color/neon_blue" />
     </LinearLayout>
 
     <!-- Connection status -->

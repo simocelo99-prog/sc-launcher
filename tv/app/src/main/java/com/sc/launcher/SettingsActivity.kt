@@ -74,6 +74,7 @@ class SettingsActivity : AppCompatActivity() {
             "kids" to getString(R.string.settings_kids_mode),
             "performance" to getString(R.string.settings_performance_mode),
             "backup" to getString(R.string.backup_title),
+            "updates" to getString(R.string.settings_updates),
             "deviceinfo" to getString(R.string.settings_device_info),
             "about" to getString(R.string.settings_about),
             "switch" to getString(R.string.settings_switch_launcher)
@@ -100,6 +101,14 @@ class SettingsActivity : AppCompatActivity() {
         showSection(currentSection)
     }
 
+    @Suppress("DEPRECATION")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        // v1.2: return from the "Install unknown apps" system settings —
+        // UpdateDialog re-checks the permission and starts the install.
+        if (UpdateDialog.onActivityResult(this, requestCode)) return
+        super.onActivityResult(requestCode, resultCode, data)
+    }
+
     // ---------------- Panel builders ----------------
 
     private fun showSection(key: String) {
@@ -118,6 +127,7 @@ class SettingsActivity : AppCompatActivity() {
             "kids" -> showKids()
             "performance" -> showPerformance()
             "deviceinfo" -> showDeviceInfoEntry()
+            "updates" -> showUpdates()
             "backup" -> showBackup()
             "about" -> showAbout()
             "switch" -> showSwitchLauncher()
@@ -517,6 +527,23 @@ class SettingsActivity : AppCompatActivity() {
                 Toast.makeText(this, getString(R.string.toast_backup_corrupt), Toast.LENGTH_LONG).show()
             }
             showSection("backup")
+        }
+    }
+
+    // ---------------- App updates (v1.2 — in-app self-update) ----------------
+
+    private fun showUpdates() {
+        title(getString(R.string.settings_updates))
+        note(getString(R.string.updates_note))
+        val (code, name) = UpdateChecker.installedVersion(this)
+        note(getString(R.string.updates_current_version, name, code))
+        optionRow(getString(R.string.updates_check_now), false) {
+            UpdateChecker.checkAndPrompt(this, manual = true)
+        }
+        val state = if (prefs.autoUpdateCheck) getString(R.string.on) else getString(R.string.off)
+        optionRow(getString(R.string.updates_auto_row, state), prefs.autoUpdateCheck) {
+            prefs.autoUpdateCheck = !prefs.autoUpdateCheck
+            showSection("updates")
         }
     }
 

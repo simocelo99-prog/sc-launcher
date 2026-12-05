@@ -424,3 +424,53 @@ See `tv/README.md`. CI (`.github/workflows/build-apk.yml` for the TV app,
 JDK 21 (same proven setup as SC Fast View), signed with the fixed
 SC Launcher release key (alias `sclauncher`, stored as GitHub secrets;
 backup under `~/workspace/sc-launcher-keystore/`).
+
+## Releases
+
+In-app updates come through the app itself, from GitHub Releases —
+never from a side-loaded file. The scheme is fixed; both apps code
+against it, so do not change it without changing the apps too.
+
+- **Repo:** https://github.com/simocelo99-prog/sc-launcher
+- **Tag format:** `v<versionName>` — e.g. `v1.1.0`, `v1.2.0`. The tag
+  points at the commit that built that version.
+- **Stable asset names (never change):**
+  - `SC-Launcher-TV.apk` — TV launcher
+  - `SC-Launcher-Remote.apk` — phone companion / remote
+  The file name never carries a version number, so the apps can always
+  fetch the same URL for the latest release.
+- **Release body — machine-readable line:** every release body
+  contains a line `versionCode: <code>` (the `versionCode` of that
+  release's apps, from `tv/app/build.gradle`), plus human release
+  notes. The `versionCode` is what the apps compare — the tag /
+  `versionName` is display-only.
+- **How the apps check for updates:** the launcher asks the GitHub
+  Releases API for the latest release
+  (`GET https://api.github.com/repos/simocelo99-prog/sc-launcher/releases/latest`),
+  reads the `versionCode:` line from the release body, and compares it
+  with its own installed `versionCode`. If the release code is higher,
+  it downloads the matching stable asset and hands it to the system
+  installer. Stock Android always asks the user to confirm Install
+  once in the system installer, and "Install unknown apps" must be
+  granted once — there is no silent install.
+- **Release workflow:** `.github/workflows/release.yml` runs on a tag
+  push matching `v*` (or manually via `workflow_dispatch` with the tag
+  as input; the tag must already exist). It rebuilds BOTH signed
+  release APKs from the tagged commit with the same setup and secrets
+  as the normal build workflows (JDK 21, `SC_KEYSTORE_B64` /
+  `SC_KEYSTORE_PASSWORD` / `SC_KEY_ALIAS` / `SC_KEY_PASSWORD`, same
+  signer-fingerprint check), verifies the tag matches the
+  `versionName` in `tv/app/build.gradle`, then creates (or updates)
+  the GitHub Release for the tag with the two assets under the stable
+  names and a body containing the `versionCode:` line. Creating a
+  release pushes no commit or tag, and the normal build workflows
+  trigger on pushes to `main` only, so a release never triggers
+  another build in a loop.
+- **Releasing a new version:** bump `versionCode` (+1) and
+  `versionName` in `tv/app/build.gradle` (and the phone's
+  `phone/app/build.gradle` when the companion changes), push to
+  `main`, wait for CI to go green, then create and push the tag
+  `v<versionName>` pointing at that commit — the release workflow
+  does the rest. Current release:
+  [v1.1.0](https://github.com/simocelo99-prog/sc-launcher/releases/tag/v1.1.0)
+  (`versionCode: 2`, home redesign).

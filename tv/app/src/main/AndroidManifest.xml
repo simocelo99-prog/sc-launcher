@@ -23,6 +23,10 @@
     <uses-permission android:name="android.permission.WRITE_SETTINGS" />
     <!-- Boot receiver: start the phone-control service right after boot. -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <!-- In-app self-update (v1.2): install the downloaded APK through the
+         system installer. On API 26+ the user must also grant
+         "Install unknown apps" once (canRequestPackageInstalls). -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <!-- Optional: lets the Device Info Center show the Wi-Fi network name.
          Without it (or on Android 10+ without location), the SSID is shown
          as "—" rather than a fake name. -->
@@ -92,6 +96,20 @@
             android:name=".LauncherServerService"
             android:exported="false"
             android:foregroundServiceType="dataSync" />
+
+        <!-- In-app self-update (v1.2): share the downloaded APK in the
+             cache dir with the system installer. Authority must match
+             UpdateDialog ("<package>.fileprovider"); paths in
+             res/xml/file_paths.xml. -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths" />
+        </provider>
 
         <!-- Start the phone-control service right after boot (best effort:
              Android 12+ may defer a foreground-service start from a boot

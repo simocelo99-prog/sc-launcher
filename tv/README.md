@@ -1,6 +1,6 @@
 # SC Launcher – Premium Edition — TV app build
 
-Native Kotlin, package `com.sc.launcher`, version 1.1.0 (code 2),
+Native Kotlin, package `com.sc.launcher`, version 1.2.0 (code 3),
 minSdk 21 (Android 5.0) — runs on Google TV (Leanback) and on
 non-Leanback TV boxes, 720p / 1080p / 4K. Completely free, SC branding.
 
@@ -36,7 +36,14 @@ launcher has a "Switch launcher" action to go back at any time.
   - `SettingsActivity.kt` — wallpaper, personalization, Theme Store,
     Quick Control, screensaver, manage apps, defaults, pairing, city,
     Kids Mode, Performance Mode, backup & restore, Device Info, About,
-    switch launcher
+    switch launcher, **App updates (v1.2: in-app self-update — manual
+    check + automatic-check toggle)**
+  - `UpdateChecker.kt` (v1.2) — GitHub releases/latest check
+    (HttpURLConnection + org.json, no new dependencies), versionCode /
+    semver newer-version rule, APK download with progress
+  - `UpdateDialog.kt` (v1.2) — Neon update prompt (version + release
+    notes + honest no-silent-install limit), visible download progress,
+    FileProvider install, one-time "Install unknown apps" flow
   - `QuickControlActivity.kt` — Wi-Fi / volume / brightness / screen
     settings (real controls only; the rest is status + system shortcuts)
   - `ScreensaverActivity.kt` — big clock + date over the wallpaper,

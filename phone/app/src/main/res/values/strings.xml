@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">SC Launcher Remote</string>
-    <string name="app_version">1.0.0</string>
+    <string name="app_version">1.2.0</string>
     <!-- Premium Edition branding shown under the app name in the header. -->
     <string name="premium_edition">Premium Edition • Free</string>
     <string name="about_title">About SC Launcher Remote</string>
@@ -219,4 +219,30 @@
     <string name="backup_restored">Backup restored on the TV</string>
     <string name="backup_restore_failed">Could not restore the backup — check the connection and retry</string>
     <string name="backup_invalid_file">That file is not a valid SC Launcher backup</string>
+
+    <!-- In-app self-update (v1.2.0): checks the latest GitHub release,
+         downloads SC-Launcher-Remote.apk and hands it to the system
+         installer. The honest limit (no silent install on stock
+         Android) is shown in the update dialog, never hidden. -->
+    <string name="updates_button">Updates</string>
+    <string name="update_title">App updates</string>
+    <string name="update_current_version">Current version: %1$s</string>
+    <string name="update_auto_check">Check for updates automatically on launch</string>
+    <string name="update_check_now">Check for updates</string>
+    <string name="update_available_title">Update available: %1$s</string>
+    <string name="update_available_message">Version %1$s is available.\n\n%2$s\n\n%3$s</string>
+    <string name="update_no_notes">No release notes for this version.</string>
+    <string name="update_honest_limit">Note: on stock Android this app cannot install silently — the system installer will ask you to confirm Install once, and “Install unknown apps” must be allowed once.</string>
+    <string name="update_now">Update</string>
+    <string name="update_later">Later</string>
+    <string name="update_up_to_date">You already have the latest version (%1$s)</string>
+    <string name="update_check_failed">Could not check for updates — check your internet connection and try again</string>
+    <string name="update_downloading">Downloading update… %1$d%%</string>
+    <string name="update_download_failed">Download failed — check your internet connection and try again</string>
+    <string name="update_download_cancelled">Download cancelled</string>
+    <string name="update_unknown_sources_title">Allow installing this app</string>
+    <string name="update_unknown_sources_message">Android needs a one-time permission to install app updates from SC Launcher Remote. Tap “Open settings”, turn on “Allow from this source”, then come back here — the update will continue.</string>
+    <string name="update_open_settings">Open settings</string>
+    <string name="update_install_started">Opening the system installer — confirm Install to finish the update</string>
+    <string name="update_unknown_sources_denied">“Install unknown apps” is still off — the update cannot install until it is allowed</string>
 </resources>
