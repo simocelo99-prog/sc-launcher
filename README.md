@@ -1,4 +1,4 @@
-# SC Launcher – Premium Edition (v1.3.2)
+# SC Launcher – Premium Edition (v1.3.4)
 
 Custom Android TV launcher for the Sharp 4T 65" Google TV — and for
 Android TV / TV boxes in general (API 21+, Leanback and non-Leanback).
@@ -8,7 +8,7 @@ fast and light for low-end Android TV. Completely free, SC branding
 throughout.
 
 - `tv/` — the native Kotlin TV app (package `com.sc.launcher`, minSdk 21,
-  targetSdk 34, version 1.3.2 code 7). See `tv/README.md` for the build.
+  targetSdk 34, version 1.3.4 code 9). See `tv/README.md` for the build.
 - The phone companion app implements the client side of the protocol
   below; both apps must implement it exactly as written here.
 
@@ -20,14 +20,17 @@ the bottom ~25% so tile labels stay readable on any wallpaper, light or
 dark. Minimal top bar: a compact "Setting" pill top-left (opens
 the sidebar overlay; Settings is an item inside it) and live clock + date + weather (24° Cairo) top-right. ONE
 wide bottom dock row of small tiles = ALL visible apps on a
-translucent dark-navy strip: favorites first (in their custom order,
-★-marked), then the rest alphabetically by label. The dock scrolls
+translucent dark-navy strip, in the user's custom order (favorites
+are ★-marked but no longer jump to the front; first run is favorites
+first, then the rest alphabetically). The dock scrolls
 horizontally; the wallpaper stays fully visible above the strip. No
 hero banner, no persistent sidebar, no persistent bottom hints bar, no
 other rows.
 
 The sidebar is an OVERLAY now: OK on the Setting pill opens it; Right returns to the dock (last
-content focus); Back closes it. The overlay panel is opaque dark navy
+content focus); Back closes it. The sidebar column scrolls (v1.3.4), so
+every item — including Close All, Quick Control and the weather card —
+is reachable on a 1080p screen. The overlay panel is opaque dark navy
 — the wallpaper never bleeds through it. It holds the same items as
 before: SC logo header, Home / IPTV / Apps / Favorites / Quick Control
 / Settings, weather widget. In Kids Mode it shows only Home + "Exit
@@ -106,23 +109,28 @@ reach it immediately.
 
 ## App management (v1)
 
-- **Favorites:** the dock shows ALL visible apps, favorites first
-  (★-marked, in their custom order), then the rest alphabetically.
+- **Favorites:** the dock shows ALL visible apps, in the user's custom
+  order (favorites are ★-marked but no longer jump to the front).
   Defaults (if installed): IPTV, YouTube, Netflix, Prime Video. Any
   app can be added to / removed from favorites; persists in
   SharedPreferences.
 - **Hide:** any app can be hidden. Hidden apps disappear from home rows
   and the app grid; they stay visible in Settings > Manage Apps with an
   unhide option.
-- **Reorder by remote:** long-press OK on a favorite tile (or the MENU
+- **Reorder by remote:** long-press OK on ANY tile (or the MENU
   key) opens the Neon context menu; "Move" enters move mode — D-pad
-  left/right moves the tile within the favorites block at the front of
-  the dock, OK confirms, Back cancels. Order persists. (Move is
-  favorites-only: non-favorites stay alphabetical after the favorites;
-  add an app to favorites first, then move it.)
+  left/right moves the tile anywhere in the full dock order, OK confirms,
+  Back cancels. "Move left" / "Move right" shift it one step at once,
+  no move mode. The same two one-step moves are in the Apps grid menu.
+  Order persists in the stored full app order. (v1.3.4: move used to be
+  favorites-only — the user asked for it on every app. Moving never
+  stars the app; favorites stay a separate ★ badge.)
 - **Uninstall:** context menu "Uninstall" fires the standard
-  `ACTION_DELETE` intent (`package:` URI). The Android system shows the
-  confirmation dialog on the TV; the launcher refreshes afterwards
+  `ACTION_DELETE` intent (`package:` URI). If the TV's installer does
+  not present the confirmation (seen on the Sharp Google TV, where the
+  tap silently did nothing), the launcher falls back to the app's
+  system Settings page, where Uninstall / Disable always works, and
+  toasts what happened. The launcher refreshes afterwards
   (PACKAGE_REMOVED receiver + refresh on resume).
 - **Default apps:** per-action defaults in SharedPreferences — "default
   IPTV player" and "default video app". The IPTV tile uses the stored
@@ -352,7 +360,7 @@ volume keys adjust `AudioManager` `STREAM_MUSIC`. Responds `{"ok":true}`.
 
 ### Ping & device info
 
-`GET /api/ping` → `{"ok":true,"name":"SC Launcher","version":"1.3.2"}`.
+`GET /api/ping` → `{"ok":true,"name":"SC Launcher","version":"1.3.4"}`.
 
 `GET /api/device-info` →
 `{"model","androidVersion","ipAddress","storageTotalBytes","storageFreeBytes","ramTotalBytes","ramAvailableBytes","internetConnected"}`
@@ -468,7 +476,7 @@ D-pad PIN entry screen first; a correct PIN launches it.
 
 See `tv/README.md`. CI (`.github/workflows/build-apk.yml` for the TV app,
 `.github/workflows/build-phone-apk.yml` for the phone app) builds signed
-**release** APKs (v1.3.2 code 7) with AGP 8.13.0 / Gradle 8.14.3 /
+**release** APKs (v1.3.4 code 9) with AGP 8.13.0 / Gradle 8.14.3 /
 JDK 21 (same proven setup as SC Fast View), signed with the fixed
 SC Launcher release key (alias `sclauncher`, stored as GitHub secrets;
 backup under `~/workspace/sc-launcher-keystore/`).
@@ -520,5 +528,6 @@ against it, so do not change it without changing the apps too.
   `main`, wait for CI to go green, then create and push the tag
   `v<versionName>` pointing at that commit — the release workflow
   does the rest. Current release:
-  [v1.3.2](https://github.com/simocelo99-prog/sc-launcher/releases/tag/v1.3.2)
-  (`versionCode: 7`, auto-close + performance + dialog/sidebar polish).
+  [v1.3.4](https://github.com/simocelo99-prog/sc-launcher/releases/tag/v1.3.4)
+  (`versionCode: 9`, sidebar scrolls, Move works for every app,
+  Uninstall falls back to the app settings page).

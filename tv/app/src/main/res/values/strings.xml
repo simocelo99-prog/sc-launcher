@@ -136,6 +136,8 @@
     <string name="toast_brightness_unavailable">Brightness control is not available on this Android version — use Display settings</string>
     <string name="toast_brightness_failed">Could not set brightness on this TV</string>
     <string name="toast_open_settings_failed">Could not open system settings</string>
+    <string name="toast_uninstall_open_settings">Opening app settings — use Uninstall there</string>
+    <string name="toast_uninstall_failed">Could not open uninstall — try system Settings &gt; Apps</string>
 
     <!-- Home screen. -->
     <string name="exit_kids_mode">Exit Kids Mode</string>

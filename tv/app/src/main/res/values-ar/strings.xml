@@ -144,6 +144,8 @@
     <string name="toast_brightness_unavailable">التحكم في السطوع غير متوفر في إصدار أندرويد هذا — استخدم إعدادات العرض</string>
     <string name="toast_brightness_failed">تعذّر ضبط السطوع على هذا التلفاز</string>
     <string name="toast_open_settings_failed">تعذّر فتح إعدادات النظام</string>
+    <string name="toast_uninstall_open_settings">يتم فتح إعدادات التطبيق — استخدم إلغاء التثبيت من هناك</string>
+    <string name="toast_uninstall_failed">تعذّر فتح إلغاء التثبيت — جرّب من إعدادات النظام &gt; التطبيقات</string>
 
     <!-- Home screen. -->
     <string name="exit_kids_mode">الخروج من وضع الأطفال</string>

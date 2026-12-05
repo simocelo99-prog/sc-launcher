@@ -229,11 +229,53 @@ class AppRepository(private val context: Context, private val prefs: Prefs) {
         return false
     }
 
-    /** Fire the system uninstall flow; Android itself asks for confirmation. */
+    /**
+     * Fire the system uninstall flow; Android itself asks for confirmation.
+     *
+     * v1.3.4: the old fire-and-forget ACTION_DELETE silently did nothing
+     * on this Sharp Google TV — its Leanback PackageInstaller apparently
+     * never presents the confirmation, so tapping Uninstall looked dead.
+     * Now: resolve-check first, then ACTION_DELETE as the first attempt,
+     * and on failure — or when nothing resolves the intent — fall back
+     * to the app's system Settings page (ACTION_APPLICATION_DETAILS_SETTINGS),
+     * where Uninstall / Disable always works on Google TV. Toasts explain
+     * what happened (EN/AR strings); they are posted to the main looper
+     * because this is also called from the phone-server thread.
+     */
     fun requestUninstall(pkg: String) {
-        val intent = Intent(Intent.ACTION_DELETE, Uri.parse("package:$pkg"))
-        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        context.startActivity(intent)
+        val pm = context.packageManager
+        val deleteIntent = Intent(Intent.ACTION_DELETE, Uri.parse("package:$pkg"))
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        @Suppress("DEPRECATION")
+        if (deleteIntent.resolveActivity(pm) != null) {
+            try {
+                context.startActivity(deleteIntent)
+                return
+            } catch (e: Exception) {
+                // Fall through to the Settings fallback below.
+            }
+        }
+        try {
+            val settingsIntent = Intent(
+                android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                Uri.parse("package:$pkg")
+            ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            context.startActivity(settingsIntent)
+            toastOnMain(R.string.toast_uninstall_open_settings)
+        } catch (e: Exception) {
+            toastOnMain(R.string.toast_uninstall_failed)
+        }
+    }
+
+    /** Toast from any thread (requestUninstall is also called from the
+     * phone-server thread, where a direct Toast would crash). */
+    private fun toastOnMain(resId: Int) {
+        android.os.Handler(android.os.Looper.getMainLooper()).post {
+            try {
+                Toast.makeText(context, context.getString(resId), Toast.LENGTH_LONG).show()
+            } catch (e: Exception) {
+            }
+        }
     }
 
     fun toastNotInstalled() =
