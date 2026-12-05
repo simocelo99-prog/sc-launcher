@@ -1,6 +1,6 @@
 # SC Launcher – Premium Edition — TV app build
 
-Native Kotlin, package `com.sc.launcher`, version 1.3.0 (code 5),
+Native Kotlin, package `com.sc.launcher`, version 1.3.1 (code 6),
 minSdk 21 (Android 5.0) — runs on Google TV (Leanback) and on
 non-Leanback TV boxes, 720p / 1080p / 4K. Completely free, SC branding.
 

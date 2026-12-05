@@ -1,4 +1,4 @@
-# SC Launcher – Premium Edition (v1.3.0)
+# SC Launcher – Premium Edition (v1.3.1)
 
 Custom Android TV launcher for the Sharp 4T 65" Google TV — and for
 Android TV / TV boxes in general (API 21+, Leanback and non-Leanback).
@@ -8,7 +8,7 @@ fast and light for low-end Android TV. Completely free, SC branding
 throughout.
 
 - `tv/` — the native Kotlin TV app (package `com.sc.launcher`, minSdk 21,
-  targetSdk 34, version 1.3.0 code 5). See `tv/README.md` for the build.
+  targetSdk 34, version 1.3.1 code 6). See `tv/README.md` for the build.
 - The phone companion app implements the client side of the protocol
   below; both apps must implement it exactly as written here.
 
@@ -350,7 +350,7 @@ volume keys adjust `AudioManager` `STREAM_MUSIC`. Responds `{"ok":true}`.
 
 ### Ping & device info
 
-`GET /api/ping` → `{"ok":true,"name":"SC Launcher","version":"1.3.0"}`.
+`GET /api/ping` → `{"ok":true,"name":"SC Launcher","version":"1.3.1"}`.
 
 `GET /api/device-info` →
 `{"model","androidVersion","ipAddress","storageTotalBytes","storageFreeBytes","ramTotalBytes","ramAvailableBytes","internetConnected"}`
@@ -466,7 +466,7 @@ D-pad PIN entry screen first; a correct PIN launches it.
 
 See `tv/README.md`. CI (`.github/workflows/build-apk.yml` for the TV app,
 `.github/workflows/build-phone-apk.yml` for the phone app) builds signed
-**release** APKs (v1.3.0 code 5) with AGP 8.13.0 / Gradle 8.14.3 /
+**release** APKs (v1.3.1 code 6) with AGP 8.13.0 / Gradle 8.14.3 /
 JDK 21 (same proven setup as SC Fast View), signed with the fixed
 SC Launcher release key (alias `sclauncher`, stored as GitHub secrets;
 backup under `~/workspace/sc-launcher-keystore/`).

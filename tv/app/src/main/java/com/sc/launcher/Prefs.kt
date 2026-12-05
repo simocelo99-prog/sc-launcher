@@ -63,6 +63,18 @@ class Prefs(context: Context) {
         favoriteApps = if (fav) favoriteApps + pkg else favoriteApps - pkg
     }
 
+    /**
+     * True once the default favorites have been seeded (or the user
+     * already has favorites). Distinguishes "user never set favorites"
+     * (first run — seed the defaults) from "user explicitly emptied
+     * favorites" (respect the empty set, NEVER re-seed). Without this,
+     * removing the last favorite made loadFavorites() treat the empty
+     * set as a first run and resurrect every default (v1.3.0 bug).
+     */
+    var favoritesSeeded: Boolean
+        get() = sp.getBoolean(KEY_FAVORITES_SEEDED, false)
+        set(v) = sp.edit().putBoolean(KEY_FAVORITES_SEEDED, v).apply()
+
     // ---- Per-app PIN lock (Kids & Parental Mode extension) ----
     var lockedApps: Set<String>
         get() = sp.getStringSet(KEY_LOCKED, emptySet()) ?: emptySet()
@@ -245,6 +257,7 @@ class Prefs(context: Context) {
         const val KEY_ORDER = "app_order"
         const val KEY_HIDDEN = "hidden_apps"
         const val KEY_FAVORITES = "favorite_apps"
+        const val KEY_FAVORITES_SEEDED = "favorites_seeded"
         const val KEY_LOCKED = "locked_apps"
         const val KEY_RECENT = "recent_apps"
         const val KEY_DEFAULT_IPTV = "default_iptv"

@@ -101,7 +101,13 @@ object BackupManager {
             if (j.has("city")) prefs.city = j.optString("city", prefs.city)
             if (j.has("appOrder")) prefs.appOrder = jsonStringList(j.optJSONArray("appOrder"))
             if (j.has("hiddenApps")) prefs.hiddenApps = jsonStringList(j.optJSONArray("hiddenApps")).toSet()
-            if (j.has("favoriteApps")) prefs.favoriteApps = jsonStringList(j.optJSONArray("favoriteApps")).toSet()
+            if (j.has("favoriteApps")) {
+                prefs.favoriteApps = jsonStringList(j.optJSONArray("favoriteApps")).toSet()
+                // Restoring favorites (even an empty set) is an explicit
+                // user choice — mark seeded so loadFavorites() never
+                // re-seeds the defaults over it (v1.3.1 fix).
+                prefs.favoritesSeeded = true
+            }
             if (j.has("lockedApps")) prefs.lockedApps = jsonStringList(j.optJSONArray("lockedApps")).toSet()
             if (j.has("recentApps")) {
                 // Re-record in order (oldest first) so the stored order is kept.

@@ -70,17 +70,29 @@ class AppRepository(private val context: Context, private val prefs: Prefs) {
     fun loadFavorites(): List<AppInfo> {
         val all = loadVisible()
         val favs = all.filter { it.favorite }
-        if (favs.isNotEmpty()) return favs
-        // First run: default favorites = IPTV + YouTube + Netflix + Prime
+        if (favs.isNotEmpty()) {
+            // Existing user (already seeded, or chose favorites): the
+            // seeded flag may still be false from before v1.3.1 — stamp
+            // it now so an emptied list is never re-seeded later.
+            prefs.favoritesSeeded = true
+            return favs
+        }
+        // Empty stored favorites AND seeded: the user explicitly emptied
+        // them (or restored an empty set) — respect it, NEVER re-seed.
+        if (prefs.favoritesSeeded) return emptyList()
+        // True first run: default favorites = IPTV + YouTube + Netflix + Prime
         // (only the ones actually installed). Persist so the user can edit.
         val defaults = all.filter { app ->
             app.packageName in Prefs.DEFAULT_FAVORITE_PACKAGES || isIptvApp(app.packageName)
         }
         if (defaults.isNotEmpty()) {
             prefs.favoriteApps = defaults.map { it.packageName }.toSet()
-            return defaults
         }
-        return emptyList()
+        // Stamp the flag even when no defaults matched (e.g. none of the
+        // default apps installed): seeding was attempted once, and a later
+        // install must NOT auto-favorite itself.
+        prefs.favoritesSeeded = true
+        return defaults
     }
 
     /** Recently used apps, most recent first, max 8, visible only. */
