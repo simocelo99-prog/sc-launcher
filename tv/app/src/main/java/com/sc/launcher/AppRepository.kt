@@ -8,6 +8,7 @@ import android.content.pm.ResolveInfo
 import android.graphics.drawable.Drawable
 import android.net.Uri
 import android.widget.Toast
+import java.util.Locale
 
 /** One launchable app on the TV. */
 data class AppInfo(
@@ -97,8 +98,27 @@ class AppRepository(private val context: Context, private val prefs: Prefs) {
         }
         // Persist the discovered order the first time so later reorders are
         // stable even for apps discovered later.
+        // v1.3.4: the first-run order is TODAY's dock order — default
+        // favorites first, then the rest alphabetically — written in the
+        // stored full-order form, because the stored order is now the
+        // ONLY ordering rule (orderedDockApps no longer puts favorites
+        // first by itself). The default favorites are seeded here too
+        // (same set loadFavorites() seeds), so the ★ badges show from
+        // the first launch; on a later fresh load the seeded flag stops
+        // any re-seed, exactly as before.
         if (savedOrder.isEmpty() && infos.isNotEmpty()) {
-            prefs.appOrder = infos.sortedBy { it.label }.map { it.packageName }
+            val defaults = infos.filter { app ->
+                app.packageName in Prefs.DEFAULT_FAVORITE_PACKAGES || isIptvApp(app.packageName)
+            }
+            if (defaults.isNotEmpty()) {
+                prefs.favoriteApps = defaults.map { it.packageName }.toSet()
+            }
+            prefs.favoritesSeeded = true
+            val favSet = defaults.map { it.packageName }.toSet()
+            val ordered = (defaults + infos.filter { it.packageName !in favSet }
+                .sortedBy { it.label.lowercase(Locale.getDefault()) })
+                .map { it.packageName }
+            prefs.appOrder = ordered
             return loadAll()
         }
         return infos.sortedWith(compareBy({ it.order }, { it.label }))
@@ -140,6 +160,28 @@ class AppRepository(private val context: Context, private val prefs: Prefs) {
     fun loadRecent(): List<AppInfo> {
         val byPkg = loadVisible().associateBy { it.packageName }
         return prefs.recentPackages().take(8).mapNotNull { byPkg[it] }
+    }
+
+    /**
+     * One-step reorder (v1.3.4, shared by the home dock, the Apps grid
+     * and Settings > Manage Apps): shift ANY visible app one position
+     * left/up (delta -1) or right/down (delta +1) in the full stored
+     * app order, persisted immediately via [Prefs.appOrder] — no move
+     * mode, no confirm step. This is the same swap SettingsActivity
+     * used to do on loadAll(); the list here is the visible dock/grid
+     * list, so a move reorders dock and grid consistently. At the edges
+     * (first app moving left, last moving right) it is a no-op and
+     * returns false. Favorites are NOT touched: starring is a separate
+     * ★ badge, never a side effect of moving.
+     */
+    fun moveAppInOrder(pkg: String, delta: Int): Boolean {
+        val order = loadVisible().map { it.packageName }.toMutableList()
+        val idx = order.indexOf(pkg)
+        val target = idx + delta
+        if (idx < 0 || target < 0 || target >= order.size) return false
+        order.add(target, order.removeAt(idx))
+        prefs.appOrder = order
+        return true
     }
 
     fun isInstalled(pkg: String): Boolean = try {

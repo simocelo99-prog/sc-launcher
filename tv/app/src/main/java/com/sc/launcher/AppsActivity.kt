@@ -224,6 +224,16 @@ class AppsActivity : AppCompatActivity() {
         entries += NeonMenu.Entry(getString(R.string.menu_hide_app)) {
             prefs.setHidden(app.packageName, true); refresh()
         }
+        // Move left/right (v1.3.4): same shared helper as the dock —
+        // the grid follows the same stored app order, so a grid move
+        // reorders dock and grid consistently. The interactive "Move"
+        // mode stays dock-only (the grid has no move-mode UI).
+        entries += NeonMenu.Entry(getString(R.string.menu_move_left)) {
+            repo.moveAppInOrder(app.packageName, -1); refresh()
+        }
+        entries += NeonMenu.Entry(getString(R.string.menu_move_right)) {
+            repo.moveAppInOrder(app.packageName, +1); refresh()
+        }
         if (prefs.isLocked(app.packageName)) {
             entries += NeonMenu.Entry(getString(R.string.menu_unlock_app)) {
                 prefs.setLocked(app.packageName, false); refresh()

@@ -32,8 +32,9 @@ import java.util.Locale
  *   live clock (digital or analog per Personalization) + date + weather
  *   (static 24°, city from prefs — v1 has no weather API), top-right.
  * - ONE wide bottom dock row of small tiles = ALL visible apps on a
- *   translucent dark-navy strip: favorites first (in their custom
- *   order, ★-marked), then the rest alphabetically by label. The dock
+ *   translucent dark-navy strip, in the user's custom order
+ *   (v1.3.4 — favorites are ★-marked but no longer jump to the front;
+ *   first run is favorites first, then the rest alphabetically). The dock
  *   scrolls horizontally; same tile component as v1 (icon + label,
  *   Neon focus frame).
  * - NO hero banner, NO persistent sidebar, NO persistent bottom hints
@@ -747,25 +748,31 @@ class MainActivity : AppCompatActivity(), RemoteBus.Listener, LauncherServer.Lis
     }
 
     /**
-     * Dock order (v1.3): the given favorites first, in their existing
-     * order, then every other visible app alphabetically by label.
-     * Used for the live dock and, during move mode, for the working
-     * favorites list — reordering only ever moves favorites among
-     * themselves at the front; non-favorites stay alphabetical after.
+     * Dock order (v1.3.4): the stored FULL app order, for ALL visible
+     * apps — the user's custom order is the only ordering rule now.
+     * Favorites keep their ★ badge (and the first-run default order,
+     * seeded favorites-first by AppRepository), but they no longer jump
+     * to the front: after the first run the dock is purely the order
+     * the user arranged, favorites and non-favorites alike. Newly
+     * installed apps not yet in the stored order append alphabetically
+     * at the end. loadFavorites() no longer drives dock order.
      */
-    private fun orderedDockApps(favorites: List<AppInfo>): List<AppInfo> {
-        val visible = repo.loadVisible()
-        val favPkgs = favorites.map { it.packageName }.toSet()
-        val rest = visible.filter { it.packageName !in favPkgs }
-            .sortedBy { it.label.lowercase(Locale.getDefault()) }
-        return favorites + rest
+    private fun orderedDockApps(apps: List<AppInfo>): List<AppInfo> {
+        val orderIndex = prefs.appOrder.withIndex()
+            .associate { it.value to it.index }
+        return apps.sortedWith(
+            compareBy(
+                { orderIndex[it.packageName] ?: Int.MAX_VALUE },
+                { it.label.lowercase(Locale.getDefault()) }
+            )
+        )
     }
 
-    /** The full dock list: all visible apps, favorites first. */
+    /** The full dock list: all visible apps, in the stored custom order. */
     private fun dockApps(): List<AppInfo> =
-        orderedDockApps(repo.loadFavorites())
+        orderedDockApps(repo.loadVisible())
 
-    /** The dock list: all visible apps, favorites first (or Kids-allowed). */
+    /** The dock list: all visible apps, in the stored custom order (or Kids-allowed). */
     private fun computeDockList(): List<AppInfo> {
         return if (prefs.kidsMode) {
             // Kids Mode: allowed apps only (unchanged — no favorites
@@ -1095,15 +1102,15 @@ class MainActivity : AppCompatActivity(), RemoteBus.Listener, LauncherServer.Lis
         entries += NeonMenu.Entry(getString(R.string.menu_hide_app)) {
             prefs.setHidden(app.packageName, true); refreshRows()
         }
-        // Move is a favorites-only action: the dock order is the
-        // favorites order at the front (non-favorites stay alphabetical
-        // after). A non-favorite can be added to favorites first, then
-        // moved. Offering Move on a non-favorite would be a dead end —
-        // move mode has no non-favorite slot to move it to.
-        if (prefs.isFavorite(app.packageName)) {
-            entries += NeonMenu.Entry(getString(R.string.menu_move)) { startMoveMode(app) }
-            entries += NeonMenu.Entry(getString(R.string.menu_move_left)) { moveFavorite(app.packageName, -1) }
-            entries += NeonMenu.Entry(getString(R.string.menu_move_right)) { moveFavorite(app.packageName, +1) }
+        // Move works for EVERY app (v1.3.4): the dock is one full custom
+        // order, so any tile can move left/right or enter move mode.
+        // Moving never stars the app — favorites stay a separate ★.
+        entries += NeonMenu.Entry(getString(R.string.menu_move)) { startMoveMode(app) }
+        entries += NeonMenu.Entry(getString(R.string.menu_move_left)) {
+            repo.moveAppInOrder(app.packageName, -1); refreshRows()
+        }
+        entries += NeonMenu.Entry(getString(R.string.menu_move_right)) {
+            repo.moveAppInOrder(app.packageName, +1); refreshRows()
         }
         if (prefs.isLocked(app.packageName)) {
             entries += NeonMenu.Entry(getString(R.string.menu_unlock_app)) {
@@ -1133,15 +1140,13 @@ class MainActivity : AppCompatActivity(), RemoteBus.Listener, LauncherServer.Lis
     }
 
     private fun startMoveMode(app: AppInfo) {
-        if (!prefs.isFavorite(app.packageName)) return // Move is favorites-only (see openTileMenu).
         moveTarget = app
-        // Move mode reorders the FAVORITES at the front of the dock.
-        // The working list is the favorites in dock order; confirm
-        // splices it back into the full app order so non-favorite apps
-        // keep their positions (they stay alphabetical after the
-        // favorites). During move mode the dock still shows ALL apps —
-        // only the favorites block moves.
-        moveList = repo.loadFavorites().toMutableList()
+        // Move mode reorders the FULL dock: the working list is every
+        // visible app in dock order (v1.3.4 — no longer favorites-only).
+        // Confirm writes the whole list back as the stored app order,
+        // so non-favorites move exactly like favorites. During move mode
+        // the dock still shows ALL apps.
+        moveList = dockApps().toMutableList()
         moveHint.visibility = View.VISIBLE
         Toast.makeText(this, getString(R.string.toast_move_mode), Toast.LENGTH_LONG).show()
     }
@@ -1152,50 +1157,10 @@ class MainActivity : AppCompatActivity(), RemoteBus.Listener, LauncherServer.Lis
     }
 
     private fun confirmMoveMode() {
-        moveTarget?.let { persistFavoriteOrder(moveList.map { it.packageName }) }
+        // The working list IS the full dock order — persist it as-is.
+        moveTarget?.let { prefs.appOrder = moveList.map { it.packageName } }
         cancelMoveMode()
         refreshRows()
-    }
-
-    /**
-     * One-step reorder (v1.3.2): shift a favorite one position left
-     * (delta -1) or right (delta +1) in the dock's favorites block,
-     * persisted immediately via [persistFavoriteOrder] — no move mode,
-     * no confirm step. Favorites-only: the dock order is the favorites
-     * (custom order) first, then the rest alphabetically, so a
-     * non-favorite has no custom slot to move to and the option is not
-     * offered on non-favorite tiles at all (see openTileMenu). At the
-     * edges (first favorite moving left, last moving right) it is a
-     * no-op: the order is left unchanged and nothing breaks.
-     */
-    private fun moveFavorite(pkg: String, delta: Int) {
-        if (!prefs.isFavorite(pkg)) return
-        val favs = repo.loadFavorites().map { it.packageName }.toMutableList()
-        val idx = favs.indexOf(pkg)
-        val target = idx + delta
-        if (idx < 0 || target < 0 || target >= favs.size) return
-        favs.add(target, favs.removeAt(idx))
-        persistFavoriteOrder(favs)
-        refreshRows()
-    }
-
-    /**
-     * Write a favorites order back into the full stored app order: the
-     * favorites keep their new relative order at the front of the dock,
-     * non-favorites keep their positions (they stay alphabetical after
-     * the favorites). Same splice confirmMoveMode() has always used.
-     * The write goes through Prefs.appOrder, which stores it as one
-     * ordered comma-joined string (v1.3.2), so the moved position
-     * survives restarts — the old StringSet form could silently lose
-     * it. The Prefs change listener invalidates the AppRepository
-     * cache, so the following refreshRows() reads the new order.
-     */
-    private fun persistFavoriteOrder(favoritesInOrder: List<String>) {
-        val full = repo.loadVisible().map { it.packageName }.toMutableList()
-        val favSet = favoritesInOrder.toSet()
-        val favPositions = full.indices.filter { full[it] in favSet }
-        favPositions.forEachIndexed { i, pos -> full[pos] = favoritesInOrder[i] }
-        prefs.appOrder = full
     }
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
@@ -1205,7 +1170,11 @@ class MainActivity : AppCompatActivity(), RemoteBus.Listener, LauncherServer.Lis
                 KeyEvent.KEYCODE_DPAD_LEFT -> {
                     if (idx > 0) {
                         moveList.add(idx - 1, moveList.removeAt(idx))
-                        applyDock(orderedDockApps(moveList), dockIconPx(), prefs.fontScale())
+                        // moveList IS the dock order in progress — do NOT
+                        // re-sort it through orderedDockApps (that would
+                        // undo the move, the stored order is not updated
+                        // until confirm).
+                        applyDock(moveList, dockIconPx(), prefs.fontScale())
                         dockRow.scrollToPosition(idx - 1)
                     }
                     return true
@@ -1213,7 +1182,7 @@ class MainActivity : AppCompatActivity(), RemoteBus.Listener, LauncherServer.Lis
                 KeyEvent.KEYCODE_DPAD_RIGHT -> {
                     if (idx in 0 until moveList.size - 1) {
                         moveList.add(idx + 1, moveList.removeAt(idx))
-                        applyDock(orderedDockApps(moveList), dockIconPx(), prefs.fontScale())
+                        applyDock(moveList, dockIconPx(), prefs.fontScale())
                         dockRow.scrollToPosition(idx + 1)
                     }
                     return true
