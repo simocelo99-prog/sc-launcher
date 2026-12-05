@@ -128,13 +128,11 @@ object UpdateChecker {
             val versionName = tag.removePrefix("v")
             if (versionName.isEmpty()) return CheckResult.Failed
             val releaseBody = json.optString("body", "")
-            // Machine-readable versionCode line (stripped from the notes
-            // shown to the user — it is not human release notes).
+            // Machine-readable versionCode line (parsed below; never
+            // shown — cleanReleaseNotes() strips it from the notes).
             val code = Regex("""versionCode:\s*(\d+)""").find(releaseBody)
                 ?.groupValues?.getOrNull(1)?.toIntOrNull()
-            val notes = releaseBody.lines()
-                .filter { !it.trim().startsWith("versionCode:") }
-                .joinToString("\n").trim()
+            val notes = cleanReleaseNotes(releaseBody)
             val assets = json.optJSONArray("assets") ?: return CheckResult.Failed
             var downloadUrl: String? = null
             for (i in 0 until assets.length()) {
@@ -159,6 +157,49 @@ object UpdateChecker {
         } finally {
             conn.disconnect()
         }
+    }
+
+    /**
+     * Safety net (v1.3.2): the "What's new" text shown in the update
+     * dialog must be SHORT, clean, plain language — never raw release
+     * markdown. The release workflow already writes clean notes, but
+     * an old or hand-edited release body could still carry markdown,
+     * so the notes are scrubbed here too before display:
+     * - heading lines ("## ...", "### Changes") are dropped;
+     * - backticks and bold markers are stripped;
+     * - asset-list lines (anything mentioning ".apk") are dropped;
+     * - commit-hash tokens (7–40 hex chars — the "86ee489" git-log
+     *   hashes the old workflow wrote) are removed;
+     * - the machine-readable "versionCode:" line is dropped (parsed
+     *   separately, never shown), as is a "What's new:" line (the
+     *   dialog already labels the notes that way);
+     * - blank lines are dropped, and the result is capped at 10 lines
+     *   so the dialog stays compact.
+     */
+    fun cleanReleaseNotes(raw: String): String {
+        val hashToken = Regex("""\b[0-9a-f]{7,40}\b""")
+        val extraSpace = Regex("""[ \t]{2,}""")
+        return raw.lines()
+            .map { it.trim() }
+            .filter { line ->
+                line.isNotEmpty() &&
+                    !line.startsWith("#") &&
+                    !line.startsWith("versionCode:") &&
+                    !line.equals("what's new", ignoreCase = true) &&
+                    !line.equals("what's new:", ignoreCase = true) &&
+                    !line.contains(".apk", ignoreCase = true)
+            }
+            .map { line ->
+                var s = line.replace("`", "")
+                    .replace("**", "")
+                    .replace("__", "")
+                s = hashToken.replace(s, "")
+                s = extraSpace.replace(s, " ").trim()
+                s
+            }
+            .filter { it.isNotEmpty() && it != "-" }
+            .take(10)
+            .joinToString("\n")
     }
 
     /** Numeric dotted-version compare ("1.10.0" > "1.9.0"); non-numeric parts ignored. */

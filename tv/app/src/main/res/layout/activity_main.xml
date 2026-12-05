@@ -5,12 +5,11 @@
      bottom dock row of small tiles showing ALL visible apps (favorites
      first, ★-marked, then the rest alphabetically) on a translucent
      dark-navy strip. The sidebar is no longer persistent: it is an
-     opaque overlay opened with Left from the dock's first tile
+     opaque overlay opened with OK on the Setting pill
      (see sidebarOverlay below). -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
-    android:layout_height="match_parent"
-    android:background="@color/navy_bg">
+    android:layout_height="match_parent">
 
     <!-- Programmatic wallpaper (neon / cinematic / black / custom image). -->
     <com.sc.launcher.WallpaperView
@@ -173,11 +172,11 @@
     </LinearLayout>
 
     <!-- ============ SIDEBAR OVERLAY ============
-         Hidden by default. Opened with Left from the dock's first tile
-         (or Left from the Setting pill); Right returns to the dock;
-         Back closes it. The panel itself is OPAQUE dark navy (#071233,
-         solid — the wallpaper never bleeds through it); the rest of the
-         screen is dimmed so the overlay reads as a layer above home. -->
+         Hidden by default. Opened with OK on the Setting pill;
+         Right returns to the dock; Back closes it. The panel itself
+         is OPAQUE dark navy (#071233, solid — the wallpaper never
+         bleeds through it); the rest of the screen is dimmed so the
+         overlay reads as a layer above home. -->
     <FrameLayout
         android:id="@+id/sidebarOverlay"
         android:layout_width="match_parent"

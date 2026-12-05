@@ -23,6 +23,12 @@
     <uses-permission android:name="android.permission.WRITE_SETTINGS" />
     <!-- Boot receiver: start the phone-control service right after boot. -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <!-- Auto-close on exit (v1.3.2): killBackgroundProcesses() needs this
+         permission. It only kills BACKGROUND processes — never a
+         force-stop — and a foreground app's process is left alone by
+         the system. Normal permission: granted automatically at install,
+         no runtime request. -->
+    <uses-permission android:name="android.permission.KILL_BACKGROUND_PROCESSES" />
     <!-- In-app self-update (v1.2): install the downloaded APK through the
          system installer. On API 26+ the user must also grant
          "Install unknown apps" once (canRequestPackageInstalls). -->

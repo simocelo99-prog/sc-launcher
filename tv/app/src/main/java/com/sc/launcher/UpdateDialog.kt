@@ -55,21 +55,25 @@ object UpdateDialog {
         downloadCancelled = false
         val density = activity.resources.displayMetrics.density
 
+        // COMPACT (v1.3.2): tight, even spacing and a notes area sized
+        // to its content — the old fixed 320dp notes box left a big
+        // empty area under short notes. Nothing here has a fixed height
+        // except the notes cap (see below).
         val container = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(32, 24, 32, 24)
+            setPadding(24, 16, 24, 16)
         }
         container.addView(TextView(activity).apply {
             text = activity.getString(R.string.updates_available_title)
             setTextColor(Color.WHITE)
-            textSize = 26f
-            setPadding(8, 0, 8, 8)
+            textSize = 24f
+            setPadding(8, 0, 8, 4)
         })
         container.addView(TextView(activity).apply {
             text = activity.getString(R.string.updates_available_version, info.versionName)
             setTextColor(Color.parseColor("#D4AF37"))
-            textSize = 22f
-            setPadding(8, 0, 8, 16)
+            textSize = 20f
+            setPadding(8, 0, 8, 12)
         })
         // Release notes (scrollable when long).
         if (info.notes.isNotBlank()) {
@@ -77,32 +81,45 @@ object UpdateDialog {
                 text = activity.getString(R.string.updates_release_notes)
                 setTextColor(Color.parseColor("#B8C4E0"))
                 textSize = 16f
-                setPadding(8, 0, 8, 4)
+                setPadding(8, 0, 8, 2)
             })
             val notesText = TextView(activity).apply {
                 text = info.notes
                 setTextColor(Color.WHITE)
-                textSize = 18f
-                setPadding(8, 0, 8, 12)
+                textSize = 17f
+                setPadding(8, 0, 8, 8)
             }
             val scroll = ScrollView(activity).apply {
                 layoutParams = LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT,
-                    (320 * density).toInt()
+                    ViewGroup.LayoutParams.WRAP_CONTENT
                 )
                 isFocusable = true
                 isFocusableInTouchMode = true
                 addView(notesText)
             }
+            // Size to the content instead of a fixed tall box: cap at
+            // 320dp only when the notes are actually that long, so
+            // long notes still scroll instead of pushing the dialog
+            // off-screen. Runs after layout, when the text height is
+            // known (before the first drawn frame in practice).
+            val maxNotesHeight = (320 * density).toInt()
+            scroll.post {
+                if (notesText.height > maxNotesHeight) {
+                    scroll.layoutParams = LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, maxNotesHeight
+                    )
+                }
+            }
             FocusHelper.attach(scroll, 12f)
             container.addView(scroll)
         }
-        // Honest limit — always visible, never hidden.
+        // Honest limit — always visible, never hidden (kept short).
         container.addView(TextView(activity).apply {
             text = activity.getString(R.string.updates_honest_limit)
             setTextColor(Color.parseColor("#B8C4E0"))
             textSize = 16f
-            setPadding(8, 8, 8, 16)
+            setPadding(8, 4, 8, 8)
         })
 
         // Progress view (hidden until Update is pressed).
@@ -141,7 +158,7 @@ object UpdateDialog {
             text = activity.getString(R.string.updates_later_button)
             setTextColor(Color.WHITE)
             textSize = 20f
-            setPadding(32, 18, 32, 18)
+            setPadding(24, 14, 24, 14)
             isFocusable = true
             isFocusableInTouchMode = true
         }
@@ -150,13 +167,13 @@ object UpdateDialog {
             text = activity.getString(R.string.updates_update_button)
             setTextColor(Color.parseColor("#D4AF37"))
             textSize = 20f
-            setPadding(32, 18, 32, 18)
+            setPadding(24, 14, 24, 14)
             isFocusable = true
             isFocusableInTouchMode = true
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { marginStart = (16 * density).toInt() }
+            ).apply { marginStart = (12 * density).toInt() }
         }
         FocusHelper.attach(updateButton, 12f)
         buttonRow.addView(laterButton)

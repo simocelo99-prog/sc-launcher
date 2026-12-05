@@ -19,6 +19,15 @@ import android.view.View
  * - The scale animation is cosmetic only and never gates a click/launch:
  *   launch intents fire immediately from the click handler, independent
  *   of any animation.
+ *
+ * PERFORMANCE (v1.3.2): the focused/unfocused backgrounds are built ONCE
+ * per view in [attach] (not on every focus change — the old code
+ * allocated a new GradientDrawable per focus move) and the listener only
+ * swaps between the two prebuilt drawables. The scale animation is
+ * shortened to 60 ms. [attach] must run again when the appearance inputs
+ * change (icon shape / style / accent) — adapters do that by recreating
+ * their holders, and MainActivity re-attaches the Setting pill in
+ * applyPersonalization().
  */
 object FocusHelper {
     var performanceMode: Boolean = false
@@ -36,25 +45,31 @@ object FocusHelper {
             "circle" -> 100f * density // pill/circle corners on the tile
             else -> baseRadiusDp * density
         }
+        // Flat style: focused background stays the base colour.
+        val flat = iconStyle == "flat"
+        // One pair per view, built once here: the focus listener only
+        // swaps between them, allocating nothing per focus change. (A
+        // Drawable must not be shared across views — each view owns its
+        // pair, so bounds/callbacks stay per-view.)
+        val focusedBg = GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = radius
+            setColor(if (flat) 0xFF101F4A.toInt() else 0xFF1A2E6B.toInt())
+            setStroke(((if (flat) 2 else 4) * density).toInt(), accent)
+        }
+        val unfocusedBg = GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = radius
+            setColor(0xFF101F4A.toInt())
+            setStroke((1 * density).toInt(), 0xFF1E2F5E.toInt())
+        }
         view.onFocusChangeListener = View.OnFocusChangeListener { v, focused ->
-            val flat = iconStyle == "flat"
-            val bg = GradientDrawable().apply {
-                shape = GradientDrawable.RECTANGLE
-                cornerRadius = radius
-                // Flat style: focused background stays the base colour.
-                setColor(if (focused && !flat) 0xFF1A2E6B.toInt() else 0xFF101F4A.toInt())
-                setStroke(
-                    // Flat style: 2dp solid accent stroke on focus (neon: 4dp).
-                    if (focused) ((if (flat) 2 else 4) * density).toInt() else (1 * density).toInt(),
-                    if (focused) accent else 0xFF1E2F5E.toInt()
-                )
-            }
-            v.background = bg
+            v.background = if (focused) focusedBg else unfocusedBg
             // Flat style: no scale-up at all (same as Performance Mode).
             if (!performanceMode && !flat) {
                 v.animate().scaleX(if (focused) 1.06f else 1f)
                     .scaleY(if (focused) 1.06f else 1f)
-                    .setDuration(120).start()
+                    .setDuration(60).start()
             } else {
                 v.scaleX = 1f; v.scaleY = 1f
             }

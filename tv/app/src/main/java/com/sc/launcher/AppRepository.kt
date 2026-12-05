@@ -2,6 +2,7 @@ package com.sc.launcher
 
 import android.content.Context
 import android.content.Intent
+import android.content.SharedPreferences
 import android.content.pm.PackageManager
 import android.content.pm.ResolveInfo
 import android.graphics.drawable.Drawable
@@ -22,10 +23,50 @@ data class AppInfo(
 /**
  * Reads the real installed launchable apps and applies the user's
  * order / hidden / favorite state from [Prefs].
+ *
+ * PERFORMANCE (v1.3.2): [loadAll] is expensive — it queries
+ * PackageManager twice and decodes EVERY app icon — and it used to run
+ * on the main thread on every resume / focus restore. The result (list
+ * + decoded icons) is now cached process-wide in [cachedAll] and reused
+ * by [loadVisible]/[loadFavorites]/[loadRecent], which only re-sort /
+ * re-filter the cached list. The cache is invalidated ONLY when the
+ * installed set can have changed (package install/remove/replace —
+ * see [invalidateCache], called from the activities' package broadcast
+ * receivers) or when a Prefs key that feeds [loadAll]'s output changes
+ * (order / hidden / favorites / locked — watched via a single
+ * SharedPreferences listener registered once per process). Recent-app
+ * timestamps do NOT invalidate: [loadRecent] reads them fresh from
+ * Prefs on top of the cached list, so launching an app never forces a
+ * re-query on the way back home.
  */
 class AppRepository(private val context: Context, private val prefs: Prefs) {
 
+    init {
+        // One process-wide listener: every AppRepository instance shares
+        // the same underlying SharedPreferences file, so one registration
+        // covers MainActivity, AppsActivity, SettingsActivity and the
+        // phone server — whichever of them changes an app-state key.
+        synchronized(cacheLock) {
+            if (!prefsListenerRegistered) {
+                prefsListenerRegistered = true
+                context.applicationContext
+                    .getSharedPreferences("sc_launcher", Context.MODE_PRIVATE)
+                    .registerOnSharedPreferenceChangeListener(prefsListener)
+            }
+        }
+    }
+
     fun loadAll(): List<AppInfo> {
+        cachedAll?.let { return it }
+        synchronized(cacheLock) {
+            cachedAll?.let { return it }
+            val result = computeLoadAll()
+            cachedAll = result
+            return result
+        }
+    }
+
+    private fun computeLoadAll(): List<AppInfo> {
         val pm = context.packageManager
         val seen = LinkedHashMap<String, ResolveInfo>()
         // Leanback apps first, then regular launcher apps; dedupe by package.
@@ -113,6 +154,10 @@ class AppRepository(private val context: Context, private val prefs: Prefs) {
      * press — no animation, no delay, nothing on the UI thread may gate it.
      * Every successful launch (TV remote AND phone /api/launch, which both
      * funnel through here) records the launch time for the Recent row.
+     * It also records the package as [lastLaunchedPackage] so
+     * MainActivity can auto-close it when the user exits back to the
+     * launcher (v1.3.2). PIN-unlock launches (KidsPinActivity) and the
+     * Apps grid funnel through here too, so they are covered as well.
      */
     fun launch(pkg: String): Boolean {
         val intent = context.packageManager.getLaunchIntentForPackage(pkg)
@@ -121,6 +166,7 @@ class AppRepository(private val context: Context, private val prefs: Prefs) {
         return try {
             context.startActivity(intent)
             prefs.recordRecent(pkg)
+            lastLaunchedPackage = pkg
             true
         } catch (e: Exception) {
             false
@@ -151,6 +197,57 @@ class AppRepository(private val context: Context, private val prefs: Prefs) {
         Toast.makeText(context, context.getString(R.string.app_not_installed), Toast.LENGTH_SHORT).show()
 
     companion object {
+        // ---- loadAll() cache (v1.3.2, see the class doc) ----
+        /** Process-wide cached loadAll() result (list + decoded icons). */
+        @Volatile
+        private var cachedAll: List<AppInfo>? = null
+        private val cacheLock = Any()
+        /** Prefs keys whose change alters loadAll()'s output. NOTE: the
+         * recent-apps key is deliberately NOT here — loadRecent() reads
+         * it fresh from Prefs on top of the cached list, so a launch
+         * never forces a re-query. */
+        private val APP_STATE_KEYS = setOf(
+            Prefs.KEY_ORDER, Prefs.KEY_HIDDEN, Prefs.KEY_FAVORITES, Prefs.KEY_LOCKED
+        )
+        private var prefsListenerRegistered = false
+        private val prefsListener =
+            SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+                if (key in APP_STATE_KEYS) invalidateCache()
+            }
+
+        /**
+         * Drop the cached app list. Call when the installed set may have
+         * changed (package install/remove/replace broadcast) — app-state
+         * changes (hide/favorite/order/lock) invalidate automatically
+         * via the Prefs listener above.
+         */
+        fun invalidateCache() {
+            synchronized(cacheLock) { cachedAll = null }
+        }
+
+        /**
+         * AUTO-CLOSE (v1.3.2): package of the last app successfully
+         * launched through [launch] (any path: dock, Apps grid, phone
+         * /api/launch, PIN-unlock, IPTV). MainActivity reads and clears
+         * it on resume (see [consumeLastLaunchedPackage]) and kills
+         * that app's background processes once the user is back on the
+         * launcher. Volatile: launch() runs on the main thread and on
+         * the phone-server thread; the read happens on the main thread.
+         */
+        @Volatile
+        var lastLaunchedPackage: String? = null
+            private set
+
+        /** Read the last launched package and clear it, so it is only
+         * auto-closed once — a later resume (e.g. back from Settings)
+         * must not re-kill it. Returns null when no app was launched
+         * (first launch, return from Settings, ...). */
+        fun consumeLastLaunchedPackage(): String? {
+            val pkg = lastLaunchedPackage
+            lastLaunchedPackage = null
+            return pkg
+        }
+
         val KNOWN_IPTV_PACKAGES = listOf(
             "ar.tvplayer.tv", "com.nst.iptv", "com.tivimate", "com.tivimate.tv",
             "com.iptv.smarters", "com.smarters.iptv", "com.xtream.iptv",

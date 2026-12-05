@@ -41,10 +41,39 @@ class Prefs(context: Context) {
     }
 
     // ---- App order / visibility / favorites ----
-    /** Ordered list of package names, as last saved by the user or phone. */
+    /**
+     * Ordered list of package names, as last saved by the user or phone.
+     *
+     * STORAGE (v1.3.2): ONE comma-joined string, in order
+     * ("pkg1,pkg2,pkg3"). The previous form — a StringSet — is an
+     * UNORDERED HashSet, so the stored order was not reliably preserved
+     * (a moved favorite could come back in a different place after a
+     * restart). The getter migrates a pre-v1.3.2 StringSet once, on
+     * first read: the set is sorted (a set carries no order, so a
+     * deterministic order is the best that can be recovered) and
+     * persisted in the new form. The API is unchanged (List<String>),
+     * so the phone protocol (/api/apps/order), backup/restore and
+     * Settings all keep working untouched.
+     */
     var appOrder: List<String>
-        get() = sp.getStringSet(KEY_ORDER, emptySet())?.toList() ?: emptyList()
-        set(v) = sp.edit().putStringSet(KEY_ORDER, v.toSet()).apply()
+        get() {
+            try {
+                val raw = sp.getString(KEY_ORDER, null) ?: return emptyList()
+                return raw.split(",").filter { it.isNotBlank() }
+            } catch (e: ClassCastException) {
+                // Pre-v1.3.2 value: a StringSet under the same key.
+                val old = try {
+                    sp.getStringSet(KEY_ORDER, emptySet())
+                } catch (e2: Exception) {
+                    emptySet()
+                } ?: emptySet()
+                val migrated = old.sorted()
+                sp.edit().remove(KEY_ORDER)
+                    .putString(KEY_ORDER, migrated.joinToString(",")).apply()
+                return migrated
+            }
+        }
+        set(v) = sp.edit().putString(KEY_ORDER, v.joinToString(",")).apply()
 
     var hiddenApps: Set<String>
         get() = sp.getStringSet(KEY_HIDDEN, emptySet()) ?: emptySet()

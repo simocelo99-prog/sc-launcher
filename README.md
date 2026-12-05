@@ -1,4 +1,4 @@
-# SC Launcher – Premium Edition (v1.3.1)
+# SC Launcher – Premium Edition (v1.3.2)
 
 Custom Android TV launcher for the Sharp 4T 65" Google TV — and for
 Android TV / TV boxes in general (API 21+, Leanback and non-Leanback).
@@ -8,7 +8,7 @@ fast and light for low-end Android TV. Completely free, SC branding
 throughout.
 
 - `tv/` — the native Kotlin TV app (package `com.sc.launcher`, minSdk 21,
-  targetSdk 34, version 1.3.1 code 6). See `tv/README.md` for the build.
+  targetSdk 34, version 1.3.2 code 7). See `tv/README.md` for the build.
 - The phone companion app implements the client side of the protocol
   below; both apps must implement it exactly as written here.
 
@@ -18,7 +18,7 @@ Full-screen photo wallpaper (the user's photo or the built-in level),
 nothing translucent over it except a subtle dark gradient scrim across
 the bottom ~25% so tile labels stay readable on any wallpaper, light or
 dark. Minimal top bar: a compact "Setting" pill top-left (opens
-Settings) and live clock + date + weather (24° Cairo) top-right. ONE
+the sidebar overlay; Settings is an item inside it) and live clock + date + weather (24° Cairo) top-right. ONE
 wide bottom dock row of small tiles = ALL visible apps on a
 translucent dark-navy strip: favorites first (in their custom order,
 ★-marked), then the rest alphabetically by label. The dock scrolls
@@ -26,8 +26,7 @@ horizontally; the wallpaper stays fully visible above the strip. No
 hero banner, no persistent sidebar, no persistent bottom hints bar, no
 other rows.
 
-The sidebar is an OVERLAY now: Left from the dock's first tile (or
-from the Setting pill) opens it; Right returns to the dock (last
+The sidebar is an OVERLAY now: OK on the Setting pill opens it; Right returns to the dock (last
 content focus); Back closes it. The overlay panel is opaque dark navy
 — the wallpaper never bleeds through it. It holds the same items as
 before: SC logo header, Home / IPTV / Apps / Favorites / Quick Control
@@ -53,9 +52,10 @@ menu and from Settings > Manage Apps.
 - **Long-press OK** on an app opens its options menu (favorite / hide /
   reorder / uninstall / lock / set default). The **MENU key mirrors
   long-press** exactly, for remotes without long-press.
-- **Sidebar overlay:** Left from the dock's first tile (or from the
-  Setting pill) opens it (focus goes to the last-used nav item); Right
-  from the sidebar returns to the dock (to the last content focus);
+- **Sidebar overlay:** OK on the Setting pill opens it (focus goes to the last-used nav item); Left
+  from the dock's first tile does NOT open it — it does nothing (except in Kids Mode, where the
+  Setting pill is hidden and Left from the first tile is the only way to reach "Exit Kids Mode");
+  Right from the sidebar returns to the dock (to the last content focus);
   Up/Down inside the sidebar move between its nav items. In Kids Mode
   the sidebar shows only Home + "Exit Kids Mode".
 - **Neon focus frame:** every focused element shows a clear, visible
@@ -238,8 +238,10 @@ update exists.
 - **Newer-version rule:** the `versionCode` from the release body wins
   when present, otherwise the tag semver is compared with the installed
   versionName.
-- **Prompt:** a Neon-styled dialog with the new version number and the
-  release notes, Update / Later buttons, fully D-pad navigable with
+- **Prompt:** a compact Neon-styled dialog with the new version number and short,
+  plain-language "What's new" bullets (the release workflow writes them clean;
+  the app also strips any markdown / commit hash / asset list as a safety net),
+  Update / Later buttons, fully D-pad navigable with
   "Update" focused by default. Download shows a visible progress bar
   (the APK goes to the app cache dir); Back cancels it.
 - **Install:** via FileProvider + `ACTION_VIEW`
@@ -350,7 +352,7 @@ volume keys adjust `AudioManager` `STREAM_MUSIC`. Responds `{"ok":true}`.
 
 ### Ping & device info
 
-`GET /api/ping` → `{"ok":true,"name":"SC Launcher","version":"1.3.1"}`.
+`GET /api/ping` → `{"ok":true,"name":"SC Launcher","version":"1.3.2"}`.
 
 `GET /api/device-info` →
 `{"model","androidVersion","ipAddress","storageTotalBytes","storageFreeBytes","ramTotalBytes","ramAvailableBytes","internetConnected"}`
@@ -466,7 +468,7 @@ D-pad PIN entry screen first; a correct PIN launches it.
 
 See `tv/README.md`. CI (`.github/workflows/build-apk.yml` for the TV app,
 `.github/workflows/build-phone-apk.yml` for the phone app) builds signed
-**release** APKs (v1.3.1 code 6) with AGP 8.13.0 / Gradle 8.14.3 /
+**release** APKs (v1.3.2 code 7) with AGP 8.13.0 / Gradle 8.14.3 /
 JDK 21 (same proven setup as SC Fast View), signed with the fixed
 SC Launcher release key (alias `sclauncher`, stored as GitHub secrets;
 backup under `~/workspace/sc-launcher-keystore/`).
@@ -518,5 +520,5 @@ against it, so do not change it without changing the apps too.
   `main`, wait for CI to go green, then create and push the tag
   `v<versionName>` pointing at that commit — the release workflow
   does the rest. Current release:
-  [v1.3.1](https://github.com/simocelo99-prog/sc-launcher/releases/tag/v1.3.1)
-  (`versionCode: 6`, favorites-removal fix).
+  [v1.3.2](https://github.com/simocelo99-prog/sc-launcher/releases/tag/v1.3.2)
+  (`versionCode: 7`, auto-close + performance + dialog/sidebar polish).

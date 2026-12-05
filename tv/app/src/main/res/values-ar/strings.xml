@@ -102,6 +102,8 @@
     <string name="menu_hide_app">🙈  إخفاء التطبيق</string>
     <string name="menu_unhide_app">👁  إظهار التطبيق</string>
     <string name="menu_move">⇄  نقل</string>
+    <string name="menu_move_left">←  نقل لليسار</string>
+    <string name="menu_move_right">→  نقل لليمين</string>
     <string name="menu_unlock_app">🔓  إلغاء قفل التطبيق (إزالة رمز PIN)</string>
     <string name="menu_lock_app">🔒  قفل التطبيق برمز PIN</string>
     <string name="menu_uninstall">🗑  إلغاء التثبيت</string>
@@ -219,14 +221,14 @@
 
     <!-- Settings: app updates (in-app self-update, v1.2). -->
     <string name="settings_updates">تحديثات التطبيق</string>
-    <string name="updates_note">يتحقق من GitHub عن إصدار أحدث من SC Launcher ويثبّته من داخل التطبيق — بدون تحميل جانبي وبدون إعادة اقتران.</string>
+    <string name="updates_note">يتحقق من وجود إصدار أحدث من SC Launcher ويثبّته من داخل التطبيق — بدون تحميل جانبي وبدون إعادة اقتران.</string>
     <string name="updates_current_version">الإصدار الحالي: %1$s (الكود %2$d)</string>
     <string name="updates_check_now">↻  التحقق من وجود تحديثات الآن</string>
     <string name="updates_auto_row">التحقق التلقائي عند التشغيل: %1$s</string>
     <string name="updates_available_title">يوجد تحديث جديد</string>
     <string name="updates_available_version">الإصدار %1$s متاح الآن</string>
     <string name="updates_release_notes">ما الجديد:</string>
-    <string name="updates_honest_limit">ملاحظة: سيطلب أندرويد تأكيد التثبيت مرة واحدة في مثبّت النظام، ويجب السماح بـ«تثبيت تطبيقات غير معروفة» مرة واحدة. لا يستطيع SC Launcher التثبيت بصمت.</string>
+    <string name="updates_honest_limit">ملاحظة: سيطلب أندرويد تأكيد التثبيت مرة واحدة، ويجب السماح بـ«تثبيت تطبيقات غير معروفة» مرة واحدة — بدون تثبيت صامت.</string>
     <string name="updates_update_button">تحديث</string>
     <string name="updates_later_button">لاحقًا</string>
     <string name="updates_downloading">جارٍ تنزيل التحديث… %1$d%%</string>
@@ -239,10 +241,11 @@
     <string name="updates_install_failed">تعذّر تشغيل المثبّت</string>
     <string name="updates_unknown_sources_denied">لم يتم منح إذن التثبيت — لم يتم تثبيت التحديث</string>
 
-    <!-- Settings: about. -->
-    <string name="about_identity">مجاني تمامًا. علامة SC في كل مكان — لانشر له هويته الخاصة، وليس نسخة من Google TV.</string>
-    <string name="about_version">الإصدار 1.3.1 — يعمل على Android TV وأجهزة TV Box (أندرويد 5.0 / API 21 وأحدث)، Leanback وغير Leanback، 720p / 1080p / 4K.</string>
-    <string name="about_fast">سريع ومستقر وقابل للتوسع: بدون إعلانات، بدون ملفات ثقيلة، ويعمل دون اتصال على الواي فاي المنزلي.</string>
+    <!-- Settings: about. Short version only: title (app_name) + version
+         + developer + contact. -->
+    <string name="about_version">الإصدار %1$s</string>
+    <string name="about_developer">المطوّر: Mostafa Mahmoud</string>
+    <string name="about_contact">التواصل: SC.downloder@gmail.com</string>
 
     <!-- Settings: default apps. -->
     <string name="defaults_tv_note">زر IPTV (وفتح الفيديو) يستخدم هذه الإعدادات عندما تكون مضبوطة ومثبتة.</string>

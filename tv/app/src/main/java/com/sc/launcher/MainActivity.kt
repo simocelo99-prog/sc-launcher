@@ -1,5 +1,6 @@
 package com.sc.launcher
 
+import android.app.ActivityManager
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -41,10 +42,11 @@ import java.util.Locale
  *   AppsActivity (full grid, Recent row on top); wallpapers live in
  *   Settings > Theme Store / Personalization; Quick Control lives in
  *   the sidebar overlay.
- * - Sidebar = OVERLAY (opaque dark navy panel + dim backdrop): Left
- *   from the dock's first tile (or from the Setting pill) opens it;
- *   Right returns to the dock; Back closes it. In Kids Mode it shows
- *   only Home + "Exit Kids Mode".
+ * - Sidebar = OVERLAY (opaque dark navy panel + dim backdrop): OK on
+ *   the Setting pill opens it (v1.3.2 — Left from the dock's first tile
+ *   used to open it too, but that was removed: Left now simply does
+ *   nothing there); Right returns to the dock; Back closes it. In Kids
+ *   Mode it shows only Home + "Exit Kids Mode".
  *
  * REMOTE ONLY: every control is D-pad focusable with a glowing frame.
  * Long-press OK on any tile opens the Neon context menu; the MENU key
@@ -84,6 +86,27 @@ class MainActivity : AppCompatActivity(), RemoteBus.Listener, LauncherServer.Lis
     private val idleHandler = Handler(Looper.getMainLooper())
     private var twinklePhase = 0f
 
+    /**
+     * PERFORMANCE (v1.3.2): ONE dock adapter for the life of this
+     * activity — refreshRows() updates its list in place instead of
+     * building a new adapter (and new ViewHolders) on every refresh.
+     * It is recreated only when an appearance input changes (icon size /
+     * font scale / icon shape / style / accent / Performance Mode —
+     * tracked in [dockAdapterSignature]), because holders bake those
+     * into their layout sizes and focus drawables at creation.
+     */
+    private var dockAdapter: QuickAdapter? = null
+    private var dockAdapterSignature: String? = null
+    /** True while the first (background) dock load is still in flight. */
+    private var dockLoadPending = false
+
+    /** Clock formats, cached (SimpleDateFormat allocs every second before). */
+    private var clockLocale: Locale? = null
+    private var timeFormat: SimpleDateFormat? = null
+    private var dateFormat: SimpleDateFormat? = null
+    /** Font scale the clock text sizes were last set for (-1 = never). */
+    private var lastClockFontScale: Float = -1f
+
     /** Screensaver idle timer — runs only while the launcher is foreground. */
     private val idleRunnable = Runnable {
         if (prefs.screensaverTimeoutMin > 0 && !isFinishing) {
@@ -108,25 +131,91 @@ class MainActivity : AppCompatActivity(), RemoteBus.Listener, LauncherServer.Lis
      * Remote navigation (physical remote AND phone keys, which MainActivity
      * routes through here as synthetic key events — one mapping for both).
      * Up/Down = top bar <-> dock, Left/Right = between dock tiles,
-     * Left from the dock's first tile (or the Setting pill) = sidebar
-     * overlay, Right from the sidebar = back to the dock. Move mode keeps
-     * its own Left/Right handling, so section navigation is skipped while
-     * it is active. Dialogs (NeonMenu) have their own window and never
-     * reach this method.
+     * OK on the Setting pill = sidebar overlay, Right from the sidebar
+     * = back to the dock. Move mode keeps its own Left/Right handling,
+     * so section navigation is skipped while it is active. Dialogs
+     * (NeonMenu) have their own window and never reach this method.
+     *
+     * Direction keys go through [handleDirection]: the explicit
+     * navigate* functions answer first; when they decline, a PHYSICAL
+     * key is left to the framework's default focus movement, while a
+     * SYNTHETIC phone key gets the same movement via
+     * RemoteBus.moveFocus() (v1.3.2 — synthetic events never trigger
+     * the framework's default movement, so phone Right/Down used to
+     * silently do nothing).
      */
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         if (event.action == KeyEvent.ACTION_DOWN) {
             resetIdleTimer()
             if (moveTarget == null) {
                 when (event.keyCode) {
-                    KeyEvent.KEYCODE_DPAD_UP -> if (navigateVertical(-1)) return true
-                    KeyEvent.KEYCODE_DPAD_DOWN -> if (navigateVertical(1)) return true
-                    KeyEvent.KEYCODE_DPAD_LEFT -> if (navigateLeft()) return true
-                    KeyEvent.KEYCODE_DPAD_RIGHT -> if (navigateRight()) return true
+                    KeyEvent.KEYCODE_DPAD_UP,
+                    KeyEvent.KEYCODE_DPAD_DOWN,
+                    KeyEvent.KEYCODE_DPAD_LEFT,
+                    KeyEvent.KEYCODE_DPAD_RIGHT -> if (handleDirection(event.keyCode)) return true
                 }
             }
         }
         return super.dispatchKeyEvent(event)
+    }
+
+    /**
+     * True while a phone-remote key is being re-dispatched as a synthetic
+     * key event (see [dispatchSyntheticKey]). Physical-remote keys arrive
+     * with this false. Main-thread only, set and cleared synchronously
+     * around the dispatch, so it can never leak into a physical key.
+     */
+    private var syntheticKeyDispatch = false
+
+    /** True while this activity is the resumed (foreground) activity. */
+    private var launcherResumed = false
+
+    /** Re-dispatch a phone-remote direction key as a synthetic key event. */
+    private fun dispatchSyntheticKey(keyCode: Int) {
+        syntheticKeyDispatch = true
+        try {
+            dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, keyCode))
+        } finally {
+            syntheticKeyDispatch = false
+        }
+    }
+
+    /**
+     * Direction-key handling, shared by the physical remote and the phone
+     * remote. The explicit navigate* functions answer first. When they
+     * decline ("default" focus movement), a PHYSICAL key is left to the
+     * framework — returning false lets Android move focus itself, so the
+     * fallback must NOT run or the focus would move twice. A SYNTHETIC
+     * phone key never gets the framework's default movement (the event
+     * was injected at the Activity level, not through the input
+     * pipeline), so the same movement is done explicitly via
+     * RemoteBus.moveFocus() (findFocus()?.focusSearch(direction)?
+     * .requestFocus()). That is why phone Right/Down used to do
+     * nothing: Right declined whenever the focus was not in the
+     * sidebar, Down declined everywhere except top-bar -> dock, and the
+     * declined key simply died. Down from a dock tile still correctly
+     * does nothing — focusSearch finds nothing below the dock — while
+     * Down inside the open sidebar now moves between nav items via the
+     * same fallback. Left/Up get the fallback too, for symmetry.
+     */
+    private fun handleDirection(keyCode: Int): Boolean {
+        val handled = when (keyCode) {
+            KeyEvent.KEYCODE_DPAD_UP -> navigateVertical(-1)
+            KeyEvent.KEYCODE_DPAD_DOWN -> navigateVertical(1)
+            KeyEvent.KEYCODE_DPAD_LEFT -> navigateLeft()
+            KeyEvent.KEYCODE_DPAD_RIGHT -> navigateRight()
+            else -> false
+        }
+        if (handled) return true
+        if (!syntheticKeyDispatch) return false // physical remote: framework moves focus
+        val direction = when (keyCode) {
+            KeyEvent.KEYCODE_DPAD_UP -> View.FOCUS_UP
+            KeyEvent.KEYCODE_DPAD_DOWN -> View.FOCUS_DOWN
+            KeyEvent.KEYCODE_DPAD_LEFT -> View.FOCUS_LEFT
+            KeyEvent.KEYCODE_DPAD_RIGHT -> View.FOCUS_RIGHT
+            else -> return false
+        }
+        return RemoteBus.moveFocus(window.decorView, direction)
     }
 
     /** Move mode: the app currently being moved with D-pad left/right. */
@@ -170,6 +259,7 @@ class MainActivity : AppCompatActivity(), RemoteBus.Listener, LauncherServer.Lis
                     Intent.ACTION_PACKAGE_REPLACED
                 )
             ) {
+                AppRepository.invalidateCache()
                 refreshRows()
                 // App installed/removed: the focused tile may be gone;
                 // restoreFocus falls back to the same section's first item.
@@ -219,8 +309,10 @@ class MainActivity : AppCompatActivity(), RemoteBus.Listener, LauncherServer.Lis
             )
         )
 
-        // Top bar: Setting pill opens SettingsActivity.
-        settingPill.setOnClickListener { openSettings() }
+        // Top bar: Setting pill opens the sidebar overlay (v1.3.2 —
+        // the sidebar is reached ONLY from here; Settings itself is
+        // an item inside the sidebar).
+        settingPill.setOnClickListener { openSidebarOverlay() }
         FocusHelper.attach(settingPill, 16f)
 
         // Sidebar overlay navigation.
@@ -273,7 +365,10 @@ class MainActivity : AppCompatActivity(), RemoteBus.Listener, LauncherServer.Lis
             )
         }
         applyPersonalization()
-        refreshRows()
+        // PERFORMANCE (v1.3.2): draw the shell (wallpaper + clock) FIRST,
+        // then load the apps on a background thread and populate the dock
+        // when ready — the first draw is never blocked on loadAll().
+        loadDockAsync()
         updateClock()
         resetIdleTimer()
         clockHandler.postDelayed(clockTick, 1000)
@@ -294,6 +389,7 @@ class MainActivity : AppCompatActivity(), RemoteBus.Listener, LauncherServer.Lis
 
     override fun onResume() {
         super.onResume()
+        launcherResumed = true
         // Language may have changed in Settings while this activity sat in
         // the back stack: recreate so the home screen renders in the new
         // language immediately (TvLocale.wrap only runs at creation).
@@ -309,17 +405,25 @@ class MainActivity : AppCompatActivity(), RemoteBus.Listener, LauncherServer.Lis
         FocusHelper.iconStyle = prefs.iconStyle
         FocusHelper.performanceMode = prefs.performanceMode
         applyPersonalization()
-        refreshRows()
+        // While the first background dock load is still in flight, skip
+        // the synchronous refresh — it would block on the same load.
+        // The async completion applies the dock and restores focus.
+        if (!dockLoadPending) refreshRows()
         updateClock()
         resetIdleTimer()
         if (prefs.kidsMode) applyKidsModeUi()
-        // Focus restore runs after layout: the adapter was just rebuilt, so
-        // the target view only exists once the dock has been laid out.
+        // Focus restore runs after layout: the target tile only exists
+        // once the dock has been laid out.
         dockRow.post { restoreFocus() }
+        // v1.3.2 AUTO-CLOSE: if the user just exited an app back to the
+        // launcher, free its RAM (posted after the dock is drawn, never
+        // on the resume path itself — see scheduleAutoClose).
+        scheduleAutoClose()
     }
 
     override fun onPause() {
         super.onPause()
+        launcherResumed = false
         // Leaving the launcher (e.g. an app was just launched): the focus
         // listener has already recorded the focused element; keep it so
         // onResume can restore it exactly.
@@ -360,12 +464,63 @@ class MainActivity : AppCompatActivity(), RemoteBus.Listener, LauncherServer.Lis
         // actions: OK clicks the focused view, Back goes back (and closes
         // the sidebar overlay first, via the back callback).
         when (key) {
-            "up" -> dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_UP))
-            "down" -> dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_DOWN))
-            "left" -> dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_LEFT))
-            "right" -> dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_RIGHT))
+            "up" -> dispatchSyntheticKey(KeyEvent.KEYCODE_DPAD_UP)
+            "down" -> dispatchSyntheticKey(KeyEvent.KEYCODE_DPAD_DOWN)
+            "left" -> dispatchSyntheticKey(KeyEvent.KEYCODE_DPAD_LEFT)
+            "right" -> dispatchSyntheticKey(KeyEvent.KEYCODE_DPAD_RIGHT)
             "ok" -> window.decorView.findFocus()?.performClick()
             "back" -> onBackPressedDispatcher.onBackPressed()
+        }
+    }
+
+    /**
+     * AUTO-CLOSE ON EXIT (v1.3.2): kill the background processes of the
+     * app the user just exited, freeing its RAM. This is
+     * ActivityManager.killBackgroundProcesses — a background-process
+     * kill, NOT a system force-stop: the app's data, defaults and state
+     * are untouched, and Android may restart its background components
+     * if needed. It runs only when the launcher is actually resumed on
+     * top (so an app the user re-launched in the meantime is never
+     * touched) and only once per launch — consumeLastLaunchedPackage()
+     * clears the tracker, so a later resume (e.g. back from Settings)
+     * does not re-kill. No-op when no app was launched (first launch,
+     * return from Settings, ...). The kill itself runs on a background
+     * thread ([autoCloseApp]), posted after the dock is drawn, so it
+     * never adds work to the already-heavy resume path. Excluded: the
+     * launcher itself, and core Android system packages ("android" /
+     * "com.android.*") — see [autoCloseApp]. Preinstalled user-facing
+     * apps (Netflix, YouTube, Prime Video, ...) ARE closed: on a Google
+     * TV they carry FLAG_SYSTEM, and excluding all of them would gut
+     * the feature. The kill is safe for them — killBackgroundProcesses
+     * only ever touches BACKGROUND processes: a foreground app's
+     * process is left alone by the system even if the kill is requested
+     * while the app is in front.
+     */
+    private fun scheduleAutoClose() {
+        val pkg = AppRepository.consumeLastLaunchedPackage() ?: return
+        // Post after the dock is drawn — never on the resume path itself.
+        dockRow.post {
+            if (!launcherResumed || isFinishing) return@post
+            Thread {
+                autoCloseApp(pkg)
+            }.apply { isDaemon = true; start() }
+        }
+    }
+
+    private fun autoCloseApp(pkg: String) {
+        if (pkg.isBlank() || pkg == packageName) return
+        try {
+            // Never kill core Android system packages — but DO close
+            // preinstalled user-facing apps (Netflix, YouTube, Prime
+            // Video, ...): on a Google TV they carry FLAG_SYSTEM, and
+            // excluding all of them would gut the feature. The kill is
+            // a background-process kill only, never a force-stop.
+            if (pkg == "android" || pkg.startsWith("com.android.")) return
+            val am = getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
+            am.killBackgroundProcesses(pkg)
+        } catch (e: Exception) {
+            // Best effort: the app was uninstalled since, or the kill was
+            // refused — the launcher must never crash over this.
         }
     }
 
@@ -395,6 +550,20 @@ class MainActivity : AppCompatActivity(), RemoteBus.Listener, LauncherServer.Lis
     private fun updateClock() {
         val now = Date()
         val scale = prefs.fontScale()
+        // Clock text sizes are set once per font scale, not every second.
+        if (scale != lastClockFontScale) {
+            lastClockFontScale = scale
+            clockTime.textSize = 40f * scale
+            clockDate.textSize = 18f * scale
+        }
+        // Cached formats (rebuilt only if the locale changed, e.g. after
+        // a language switch + activity recreation).
+        val locale = Locale.getDefault()
+        if (timeFormat == null || clockLocale != locale) {
+            clockLocale = locale
+            timeFormat = SimpleDateFormat("hh:mm a", locale)
+            dateFormat = SimpleDateFormat("EEEE, MMMM dd", locale)
+        }
         if (prefs.clockStyle == "analog") {
             clockTime.visibility = View.GONE
             clockDate.visibility = View.VISIBLE
@@ -405,11 +574,13 @@ class MainActivity : AppCompatActivity(), RemoteBus.Listener, LauncherServer.Lis
             analogClock.visibility = View.GONE
             clockTime.visibility = View.VISIBLE
             clockDate.visibility = View.VISIBLE
-            clockTime.textSize = 40f * scale
-            clockTime.text = SimpleDateFormat("hh:mm a", Locale.getDefault()).format(now)
+            // Only setText when the string actually changed — the old
+            // code re-set it (and re-laid out the top bar) every second.
+            val timeStr = timeFormat!!.format(now)
+            if (clockTime.text.toString() != timeStr) clockTime.text = timeStr
         }
-        clockDate.textSize = 18f * scale
-        clockDate.text = SimpleDateFormat("EEEE, MMMM dd", Locale.getDefault()).format(now)
+        val dateStr = dateFormat!!.format(now)
+        if (clockDate.text.toString() != dateStr) clockDate.text = dateStr
     }
 
     private val twinkleTick = object : Runnable {
@@ -449,6 +620,10 @@ class MainActivity : AppCompatActivity(), RemoteBus.Listener, LauncherServer.Lis
         // and backup, but the home screen is a single dock now, so the
         // stored order is ignored here — there is nothing to reorder.
         if (prefs.kidsMode) applyKidsModeUi() else applyNormalUi()
+        // PERFORMANCE (v1.3.2): FocusHelper prebuilds the pill's focus
+        // drawables at attach time, so re-attach here (once per resume,
+        // not per focus change) to pick up accent / shape / style edits.
+        FocusHelper.attach(settingPill, 16f)
     }
 
     /** Localized display name for a stored (English) city name. */
@@ -579,16 +754,64 @@ class MainActivity : AppCompatActivity(), RemoteBus.Listener, LauncherServer.Lis
     private fun dockApps(): List<AppInfo> =
         orderedDockApps(repo.loadFavorites())
 
-    private fun refreshRows() {
-        val iconPx = dockIconPx()
-        val fontScale = prefs.fontScale()
-
-        val dock = if (prefs.kidsMode) {
+    /** The dock list: all visible apps, favorites first (or Kids-allowed). */
+    private fun computeDockList(): List<AppInfo> {
+        return if (prefs.kidsMode) {
             // Kids Mode: allowed apps only (unchanged — no favorites
             // ordering, no reordering inside Kids Mode).
             repo.loadAll().filter { it.packageName in prefs.kidsAllowed && !it.hidden }
         } else dockApps()
-        dockRow.adapter = QuickAdapter(dock, iconPx, fontScale, ::launchGated, ::openTileMenu)
+    }
+
+    /**
+     * Appearance inputs the dock adapter bakes into its holders at
+     * creation (icon size, font scale, icon shape/style, accent,
+     * Performance Mode). When any of them changes, the adapter is
+     * recreated; otherwise its list is updated in place.
+     */
+    private fun dockAppearanceSignature(iconPx: Int, fontScale: Float): String =
+        "$iconPx|$fontScale|${FocusHelper.iconShape}|${FocusHelper.iconStyle}|" +
+            "${FocusHelper.accent}|${FocusHelper.performanceMode}"
+
+    /** Apply a freshly computed dock list to the ONE dock adapter. */
+    private fun applyDock(dock: List<AppInfo>, iconPx: Int, fontScale: Float) {
+        val sig = dockAppearanceSignature(iconPx, fontScale)
+        val current = dockAdapter
+        if (current == null || dockAdapterSignature != sig) {
+            dockAdapter = QuickAdapter(dock, iconPx, fontScale, ::launchGated, ::openTileMenu)
+            dockAdapterSignature = sig
+            dockRow.adapter = dockAdapter
+        } else {
+            current.updateItems(dock)
+        }
+    }
+
+    private fun refreshRows() {
+        applyDock(computeDockList(), dockIconPx(), prefs.fontScale())
+    }
+
+    /**
+     * First dock load, off the main thread: the home shell (wallpaper +
+     * clock) is already drawn by the time this returns, so startup is
+     * never blocked on PackageManager + icon decoding. Later refreshes
+     * reuse the AppRepository cache and stay synchronous.
+     */
+    private fun loadDockAsync() {
+        dockLoadPending = true
+        Thread {
+            val dock = computeDockList()
+            val iconPx = dockIconPx()
+            val fontScale = prefs.fontScale()
+            runOnUiThread {
+                dockLoadPending = false
+                if (isFinishing) return@runOnUiThread
+                applyDock(dock, iconPx, fontScale)
+                // First launch: focus the dock's first tile once the
+                // adapter is populated (onResume skipped its restore
+                // while this load was pending).
+                dockRow.post { restoreFocus() }
+            }
+        }.apply { isDaemon = true; start() }
     }
 
     /**
@@ -656,8 +879,9 @@ class MainActivity : AppCompatActivity(), RemoteBus.Listener, LauncherServer.Lis
     // ---------------- Remote navigation model ----------------
     //
     // Up / Down = top bar <-> dock. Left / Right = between dock tiles.
-    // Left from the dock's first tile (or the Setting pill) opens the
-    // sidebar overlay; Right from the sidebar returns to the dock (last
+    // OK on the Setting pill opens the sidebar overlay; Left from the
+    // dock's first tile does NOT open it any more (v1.3.2 — it simply
+    // does nothing); Right from the sidebar returns to the dock (last
     // content focus); Back closes the overlay. Up/Down inside the sidebar
     // move between its nav items (default focus search). OK opens the
     // focused app; Back goes back; Home returns here (onNewIntent).
@@ -751,15 +975,27 @@ class MainActivity : AppCompatActivity(), RemoteBus.Listener, LauncherServer.Lis
         }
     }
 
-    /** Left: previous tile, or the sidebar overlay from the first tile / Setting pill. */
+    /** Left: previous tile. v1.3.2: Left NEVER opens the sidebar any
+     * more — not from the first dock tile, not from the Setting pill.
+     * The sidebar opens ONLY with OK on the Setting pill (see onCreate).
+     * A declined Left simply does nothing in LTR: there is nothing to
+     * the left of the first tile / pill, so the framework's default
+     * movement (physical remote) and the RemoteBus.moveFocus() fallback
+     * (synthetic phone key — handleDirection() is unchanged) both find
+     * no target; in RTL declining lets the framework move within the
+     * row, as its direction handling dictates. The one exception is
+     * Kids Mode, where the Setting pill is hidden: Left from the first
+     * tile still opens the sidebar there, because it is the only way
+     * to reach "Exit Kids Mode". */
     private fun navigateLeft(): Boolean {
         val focused = window.decorView.findFocus() ?: return false
         return when (sectionOf(focused)) {
             "sidebar" -> false // already at the left edge
-            "topbar" -> { openSidebarOverlay(); true }
+            "topbar" -> false // v1.3.2: no sidebar from the pill; nothing to the left
             "dock" -> {
                 if (positionInRow(focused) > 0) false // default: previous tile
-                else { openSidebarOverlay(); true }
+                else if (prefs.kidsMode) { openSidebarOverlay(); true }
+                else false // first tile: decline — nothing to the left (see above)
             }
             else -> false
         }
@@ -855,6 +1091,8 @@ class MainActivity : AppCompatActivity(), RemoteBus.Listener, LauncherServer.Lis
         // move mode has no non-favorite slot to move it to.
         if (prefs.isFavorite(app.packageName)) {
             entries += NeonMenu.Entry(getString(R.string.menu_move)) { startMoveMode(app) }
+            entries += NeonMenu.Entry(getString(R.string.menu_move_left)) { moveFavorite(app.packageName, -1) }
+            entries += NeonMenu.Entry(getString(R.string.menu_move_right)) { moveFavorite(app.packageName, +1) }
         }
         if (prefs.isLocked(app.packageName)) {
             entries += NeonMenu.Entry(getString(R.string.menu_unlock_app)) {
@@ -903,14 +1141,50 @@ class MainActivity : AppCompatActivity(), RemoteBus.Listener, LauncherServer.Lis
     }
 
     private fun confirmMoveMode() {
-        moveTarget?.let {
-            val full = repo.loadVisible().map { a -> a.packageName }.toMutableList()
-            val favPositions = full.indices.filter { i -> full[i] in moveList.map { m -> m.packageName } }
-            favPositions.forEachIndexed { i, pos -> full[pos] = moveList[i].packageName }
-            prefs.appOrder = full
-        }
+        moveTarget?.let { persistFavoriteOrder(moveList.map { it.packageName }) }
         cancelMoveMode()
         refreshRows()
+    }
+
+    /**
+     * One-step reorder (v1.3.2): shift a favorite one position left
+     * (delta -1) or right (delta +1) in the dock's favorites block,
+     * persisted immediately via [persistFavoriteOrder] — no move mode,
+     * no confirm step. Favorites-only: the dock order is the favorites
+     * (custom order) first, then the rest alphabetically, so a
+     * non-favorite has no custom slot to move to and the option is not
+     * offered on non-favorite tiles at all (see openTileMenu). At the
+     * edges (first favorite moving left, last moving right) it is a
+     * no-op: the order is left unchanged and nothing breaks.
+     */
+    private fun moveFavorite(pkg: String, delta: Int) {
+        if (!prefs.isFavorite(pkg)) return
+        val favs = repo.loadFavorites().map { it.packageName }.toMutableList()
+        val idx = favs.indexOf(pkg)
+        val target = idx + delta
+        if (idx < 0 || target < 0 || target >= favs.size) return
+        favs.add(target, favs.removeAt(idx))
+        persistFavoriteOrder(favs)
+        refreshRows()
+    }
+
+    /**
+     * Write a favorites order back into the full stored app order: the
+     * favorites keep their new relative order at the front of the dock,
+     * non-favorites keep their positions (they stay alphabetical after
+     * the favorites). Same splice confirmMoveMode() has always used.
+     * The write goes through Prefs.appOrder, which stores it as one
+     * ordered comma-joined string (v1.3.2), so the moved position
+     * survives restarts — the old StringSet form could silently lose
+     * it. The Prefs change listener invalidates the AppRepository
+     * cache, so the following refreshRows() reads the new order.
+     */
+    private fun persistFavoriteOrder(favoritesInOrder: List<String>) {
+        val full = repo.loadVisible().map { it.packageName }.toMutableList()
+        val favSet = favoritesInOrder.toSet()
+        val favPositions = full.indices.filter { full[it] in favSet }
+        favPositions.forEachIndexed { i, pos -> full[pos] = favoritesInOrder[i] }
+        prefs.appOrder = full
     }
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
@@ -920,9 +1194,7 @@ class MainActivity : AppCompatActivity(), RemoteBus.Listener, LauncherServer.Lis
                 KeyEvent.KEYCODE_DPAD_LEFT -> {
                     if (idx > 0) {
                         moveList.add(idx - 1, moveList.removeAt(idx))
-                        dockRow.adapter = QuickAdapter(
-                            orderedDockApps(moveList), dockIconPx(), prefs.fontScale(), ::launchGated, ::openTileMenu
-                        )
+                        applyDock(orderedDockApps(moveList), dockIconPx(), prefs.fontScale())
                         dockRow.scrollToPosition(idx - 1)
                     }
                     return true
@@ -930,9 +1202,7 @@ class MainActivity : AppCompatActivity(), RemoteBus.Listener, LauncherServer.Lis
                 KeyEvent.KEYCODE_DPAD_RIGHT -> {
                     if (idx in 0 until moveList.size - 1) {
                         moveList.add(idx + 1, moveList.removeAt(idx))
-                        dockRow.adapter = QuickAdapter(
-                            orderedDockApps(moveList), dockIconPx(), prefs.fontScale(), ::launchGated, ::openTileMenu
-                        )
+                        applyDock(orderedDockApps(moveList), dockIconPx(), prefs.fontScale())
                         dockRow.scrollToPosition(idx + 1)
                     }
                     return true
@@ -972,47 +1242,61 @@ class MainActivity : AppCompatActivity(), RemoteBus.Listener, LauncherServer.Lis
     }
 
     private class QuickAdapter(
-        private val items: List<AppInfo>,
+        private var items: List<AppInfo>,
         private val iconPx: Int,
         private val fontScale: Float,
         private val onClick: (AppInfo) -> Unit,
         private val onLongPress: (AppInfo) -> Unit
     ) : RecyclerView.Adapter<QuickAdapter.VH>() {
-        class VH(val view: View) : RecyclerView.ViewHolder(view)
+        /** Cached child views — no findViewById per bind any more. */
+        class VH(val view: View) : RecyclerView.ViewHolder(view) {
+            val icon: ImageView = view.findViewById(R.id.tileIcon)
+            val textIcon: TextView = view.findViewById(R.id.tileTextIcon)
+            val label: TextView = view.findViewById(R.id.tileLabel)
+            val star: TextView = view.findViewById(R.id.favStar)
+            val lock: TextView = view.findViewById(R.id.lockBadge)
+            /** App bound to this holder (set in onBindViewHolder). */
+            var app: AppInfo? = null
+        }
+        /** Update the list in place — the adapter (and its holders) live on. */
+        fun updateItems(newItems: List<AppInfo>) {
+            items = newItems
+            notifyDataSetChanged()
+        }
         override fun onCreateViewHolder(parent: android.view.ViewGroup, viewType: Int): VH {
             val v = android.view.LayoutInflater.from(parent.context)
                 .inflate(R.layout.item_quick_tile, parent, false)
-            return VH(v)
+            val h = VH(v)
+            // Sizes set ONCE per holder (icon size / label size never
+            // change without an adapter rebuild — see applyDock).
+            h.icon.layoutParams.width = iconPx
+            h.icon.layoutParams.height = iconPx
+            h.label.textSize = 14f * fontScale
+            FocusHelper.attach(v)
+            v.setOnClickListener { h.app?.let { onClick(it) } }
+            v.setOnLongClickListener { h.app?.let { onLongPress(it) }; true }
+            return h
         }
         override fun getItemCount() = items.size
         override fun onBindViewHolder(h: VH, position: Int) {
             val app = items[position]
-            val icon = h.view.findViewById<ImageView>(R.id.tileIcon)
-            val textIcon = h.view.findViewById<TextView>(R.id.tileTextIcon)
-            val label = h.view.findViewById<TextView>(R.id.tileLabel)
-            val star = h.view.findViewById<TextView>(R.id.favStar)
-            val lock = h.view.findViewById<TextView>(R.id.lockBadge)
-            lock.visibility = if (app.locked) View.VISIBLE else View.GONE
+            h.app = app
+            h.lock.visibility = if (app.locked) View.VISIBLE else View.GONE
             if (app.icon != null) {
-                icon.setImageDrawable(app.icon); icon.visibility = View.VISIBLE
-                textIcon.visibility = View.GONE
+                h.icon.setImageDrawable(app.icon); h.icon.visibility = View.VISIBLE
+                h.textIcon.visibility = View.GONE
             } else {
-                icon.visibility = View.GONE
-                textIcon.visibility = View.VISIBLE
-                textIcon.text = app.label.take(2).uppercase(Locale.getDefault())
+                h.icon.visibility = View.GONE
+                h.textIcon.visibility = View.VISIBLE
+                h.textIcon.text = app.label.take(2).uppercase(Locale.getDefault())
             }
-            icon.layoutParams.width = iconPx; icon.layoutParams.height = iconPx
-            label.text = app.label
-            label.textSize = 14f * fontScale
+            h.label.text = app.label
             // ★ marks favorites ONLY (v1.3: the dock shows all apps, so
             // the star must not be on every tile — it used to be set
             // VISIBLE unconditionally, which was invisible while the
             // dock was favorites-only).
-            star.visibility = if (app.favorite) View.VISIBLE else View.GONE
+            h.star.visibility = if (app.favorite) View.VISIBLE else View.GONE
             h.view.tag = "app:${app.packageName}"
-            FocusHelper.attach(h.view)
-            h.view.setOnClickListener { onClick(app) }
-            h.view.setOnLongClickListener { onLongPress(app); true }
         }
     }
 }

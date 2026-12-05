@@ -1,7 +1,10 @@
 package com.sc.launcher
 
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
+import android.os.Build
 import android.os.Bundle
 import android.view.KeyEvent
 import android.view.View
@@ -26,6 +29,32 @@ class AppsActivity : AppCompatActivity() {
     private var apps: List<AppInfo> = emptyList()
     /** Package of the tile focused when leaving (restored exactly on return). */
     private var savedPkg: String? = null
+    /**
+     * PERFORMANCE (v1.3.2): ONE adapter per row for the life of this
+     * activity — refresh() updates the list in place instead of building
+     * new adapters (and holders) on every resume. Recreated only when
+     * the font scale changes (holders bake the label size at creation).
+     */
+    private var gridAdapter: GridAdapter? = null
+    private var gridFontScale: Float = -1f
+    private var recentAdapter: RecentAdapter? = null
+    private var recentFontScale: Float = -1f
+
+    /** App installed/removed while the grid is open: drop the app-list
+     * cache (shared process-wide) and refresh the grid live. */
+    private val packageReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            if (intent?.action in listOf(
+                    Intent.ACTION_PACKAGE_ADDED,
+                    Intent.ACTION_PACKAGE_REMOVED,
+                    Intent.ACTION_PACKAGE_REPLACED
+                )
+            ) {
+                AppRepository.invalidateCache()
+                refresh()
+            }
+        }
+    }
 
     override fun attachBaseContext(newBase: Context) {
         super.attachBaseContext(TvLocale.wrap(newBase))
@@ -53,7 +82,37 @@ class AppsActivity : AppCompatActivity() {
             androidx.recyclerview.widget.LinearLayoutManager(
                 this, androidx.recyclerview.widget.LinearLayoutManager.HORIZONTAL, false
             )
+        // RECEIVER_NOT_EXPORTED / the 3-arg overload need API 26+; on
+        // API 21-25 use the classic 2-arg registration (same as MainActivity).
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            registerReceiver(
+                packageReceiver,
+                IntentFilter().apply {
+                    addAction(Intent.ACTION_PACKAGE_ADDED)
+                    addAction(Intent.ACTION_PACKAGE_REMOVED)
+                    addAction(Intent.ACTION_PACKAGE_REPLACED)
+                    addDataScheme("package")
+                },
+                Context.RECEIVER_NOT_EXPORTED
+            )
+        } else {
+            @Suppress("DEPRECATION")
+            registerReceiver(
+                packageReceiver,
+                IntentFilter().apply {
+                    addAction(Intent.ACTION_PACKAGE_ADDED)
+                    addAction(Intent.ACTION_PACKAGE_REMOVED)
+                    addAction(Intent.ACTION_PACKAGE_REPLACED)
+                    addDataScheme("package")
+                }
+            )
+        }
         refresh()
+    }
+
+    override fun onDestroy() {
+        super.onDestroy()
+        try { unregisterReceiver(packageReceiver) } catch (e: Exception) { }
     }
 
     override fun onResume() {
@@ -86,10 +145,20 @@ class AppsActivity : AppCompatActivity() {
     }
 
     private fun refresh() {
+        // PERFORMANCE (v1.3.2): loadVisible() + loadRecent() used to be
+        // two full PackageManager + icon-decode passes per refresh; both
+        // now read the one cached loadAll() result in AppRepository.
         apps = if (prefs.kidsMode) {
             repo.loadAll().filter { it.packageName in prefs.kidsAllowed && !it.hidden }
         } else repo.loadVisible()
-        grid.adapter = GridAdapter(apps, ::launchNow, ::openTileMenu)
+        val fontScale = prefs.fontScale()
+        if (gridAdapter == null || gridFontScale != fontScale) {
+            gridFontScale = fontScale
+            gridAdapter = GridAdapter(apps, fontScale, ::launchNow, ::openTileMenu)
+            grid.adapter = gridAdapter
+        } else {
+            gridAdapter!!.updateItems(apps)
+        }
 
         // Recent row (v1.1: moved here from the home screen): recently
         // used apps, most recent first, max 8. In Kids Mode only allowed
@@ -103,7 +172,13 @@ class AppsActivity : AppCompatActivity() {
         } else {
             recentTitle.visibility = View.VISIBLE
             recentRow.visibility = View.VISIBLE
-            recentRow.adapter = RecentAdapter(recents, ::launchNow, ::openTileMenu)
+            if (recentAdapter == null || recentFontScale != fontScale) {
+                recentFontScale = fontScale
+                recentAdapter = RecentAdapter(recents, fontScale, ::launchNow, ::openTileMenu)
+                recentRow.adapter = recentAdapter
+            } else {
+                recentAdapter!!.updateItems(recents)
+            }
         }
     }
 
@@ -175,69 +250,91 @@ class AppsActivity : AppCompatActivity() {
     }
 
     private class GridAdapter(
-        private val items: List<AppInfo>,
+        private var items: List<AppInfo>,
+        private val fontScale: Float,
         private val onClick: (AppInfo) -> Unit,
         private val onLongPress: (AppInfo) -> Unit
     ) : RecyclerView.Adapter<GridAdapter.VH>() {
-        class VH(val view: View) : RecyclerView.ViewHolder(view)
+        /** Cached child views — no findViewById / Prefs lookup per bind. */
+        class VH(val view: View) : RecyclerView.ViewHolder(view) {
+            val icon: ImageView = view.findViewById(R.id.gridIcon)
+            val label: TextView = view.findViewById(R.id.gridLabel)
+            val fav: TextView = view.findViewById(R.id.gridFav)
+            val lock: TextView = view.findViewById(R.id.gridLock)
+            var app: AppInfo? = null
+        }
+        /** Update the list in place — the adapter (and its holders) live on. */
+        fun updateItems(newItems: List<AppInfo>) {
+            items = newItems
+            notifyDataSetChanged()
+        }
         override fun onCreateViewHolder(parent: android.view.ViewGroup, viewType: Int): VH {
             val v = android.view.LayoutInflater.from(parent.context)
                 .inflate(R.layout.item_grid_app, parent, false)
-            return VH(v)
+            val h = VH(v)
+            h.label.textSize = 18f * fontScale
+            FocusHelper.attach(v)
+            v.setOnClickListener { h.app?.let { onClick(it) } }
+            v.setOnLongClickListener { h.app?.let { onLongPress(it) }; true }
+            return h
         }
         override fun getItemCount() = items.size
         override fun onBindViewHolder(h: VH, position: Int) {
             val app = items[position]
-            val icon = h.view.findViewById<ImageView>(R.id.gridIcon)
-            val label = h.view.findViewById<TextView>(R.id.gridLabel)
-            val fav = h.view.findViewById<TextView>(R.id.gridFav)
-            val lock = h.view.findViewById<TextView>(R.id.gridLock)
-            if (app.icon != null) icon.setImageDrawable(app.icon)
-            label.text = app.label
-            label.textSize = 18f * Prefs(h.view.context).fontScale()
-            fav.visibility = if (app.favorite) View.VISIBLE else View.GONE
-            lock.visibility = if (app.locked) View.VISIBLE else View.GONE
+            h.app = app
+            if (app.icon != null) h.icon.setImageDrawable(app.icon)
+            h.label.text = app.label
+            h.fav.visibility = if (app.favorite) View.VISIBLE else View.GONE
+            h.lock.visibility = if (app.locked) View.VISIBLE else View.GONE
             h.view.tag = "app:${app.packageName}"
-            FocusHelper.attach(h.view)
-            h.view.setOnClickListener { onClick(app) }
-            h.view.setOnLongClickListener { onLongPress(app); true }
         }
     }
 
     /** Recent row: same tile as the grid rows (no "+" tile). */
     private class RecentAdapter(
-        private val items: List<AppInfo>,
+        private var items: List<AppInfo>,
+        private val fontScale: Float,
         private val onClick: (AppInfo) -> Unit,
         private val onLongPress: (AppInfo) -> Unit
     ) : RecyclerView.Adapter<RecentAdapter.VH>() {
-        class VH(val view: View) : RecyclerView.ViewHolder(view)
+        /** Cached child views — no findViewById / Prefs lookup per bind. */
+        class VH(val view: View) : RecyclerView.ViewHolder(view) {
+            val icon: ImageView = view.findViewById(R.id.appIcon)
+            val textIcon: TextView = view.findViewById(R.id.appTextIcon)
+            val label: TextView = view.findViewById(R.id.appLabel)
+            val lock: TextView = view.findViewById(R.id.lockBadge)
+            var app: AppInfo? = null
+        }
+        /** Update the list in place — the adapter (and its holders) live on. */
+        fun updateItems(newItems: List<AppInfo>) {
+            items = newItems
+            notifyDataSetChanged()
+        }
         override fun onCreateViewHolder(parent: android.view.ViewGroup, viewType: Int): VH {
             val v = android.view.LayoutInflater.from(parent.context)
                 .inflate(R.layout.item_app_tile, parent, false)
-            return VH(v)
+            val h = VH(v)
+            h.label.textSize = 15f * fontScale
+            FocusHelper.attach(v)
+            v.setOnClickListener { h.app?.let { onClick(it) } }
+            v.setOnLongClickListener { h.app?.let { onLongPress(it) }; true }
+            return h
         }
         override fun getItemCount() = items.size
         override fun onBindViewHolder(h: VH, position: Int) {
             val app = items[position]
-            val icon = h.view.findViewById<ImageView>(R.id.appIcon)
-            val textIcon = h.view.findViewById<TextView>(R.id.appTextIcon)
-            val label = h.view.findViewById<TextView>(R.id.appLabel)
-            val lock = h.view.findViewById<TextView>(R.id.lockBadge)
+            h.app = app
             if (app.icon != null) {
-                icon.setImageDrawable(app.icon); icon.visibility = View.VISIBLE
-                textIcon.visibility = View.GONE
+                h.icon.setImageDrawable(app.icon); h.icon.visibility = View.VISIBLE
+                h.textIcon.visibility = View.GONE
             } else {
-                icon.visibility = View.GONE
-                textIcon.visibility = View.VISIBLE
-                textIcon.text = app.label.take(1).uppercase(java.util.Locale.getDefault())
+                h.icon.visibility = View.GONE
+                h.textIcon.visibility = View.VISIBLE
+                h.textIcon.text = app.label.take(1).uppercase(java.util.Locale.getDefault())
             }
-            label.text = app.label
-            label.textSize = 15f * Prefs(h.view.context).fontScale()
-            lock.visibility = if (app.locked) View.VISIBLE else View.GONE
+            h.label.text = app.label
+            h.lock.visibility = if (app.locked) View.VISIBLE else View.GONE
             h.view.tag = "app:${app.packageName}"
-            FocusHelper.attach(h.view)
-            h.view.setOnClickListener { onClick(app) }
-            h.view.setOnLongClickListener { onLongPress(app); true }
         }
     }
 }

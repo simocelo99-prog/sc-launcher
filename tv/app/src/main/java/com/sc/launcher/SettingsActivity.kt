@@ -548,13 +548,16 @@ class SettingsActivity : AppCompatActivity() {
     }
 
     // ---------------- About ----------------
-
+    // Short version only (v1.3.2): title + version + developer +
+    // contact. No wordy paragraphs. The version is read live from the
+    // installed package (no hardcoded version string to go stale).
     private fun showAbout() {
         title(getString(R.string.settings_about))
         note(getString(R.string.app_name))
-        note(getString(R.string.about_identity))
-        note(getString(R.string.about_version))
-        note(getString(R.string.about_fast))
+        val (_, name) = UpdateChecker.installedVersion(this)
+        note(getString(R.string.about_version, name))
+        note(getString(R.string.about_developer))
+        note(getString(R.string.about_contact))
     }
 
     private fun showDefaults() {

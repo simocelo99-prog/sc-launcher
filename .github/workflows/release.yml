@@ -167,27 +167,35 @@ jobs:
           [ -n "$VERSION_CODE" ] || { echo "ERROR: could not read versionCode from tv/app/build.gradle"; exit 1; }
           [ "v$VERSION_NAME" = "$TAG" ] || { echo "ERROR: tag $TAG does not match versionName $VERSION_NAME in tv/app/build.gradle"; exit 1; }
 
-          # Release notes: versionCode line (machine-readable, the apps
-          # parse this) + the commits since the previous release tag.
+          # Release notes: the versionCode line (machine-readable — the
+          # apps parse this; it is never shown) + SHORT plain-language
+          # "What's new" bullets. NO markdown headings, NO commit
+          # hashes, NO asset list, NO "What's new:" line (the dialog
+          # already labels the notes that way): the old body wrote
+          # `git log --oneline` (hash + subject) plus "### Changes" /
+          # "### Assets", and the update dialog showed that raw text
+          # on the TV.
+          # Subjects only (--format=%s, no hashes), conventional-commit
+          # type prefixes ("fix: ", "feat(tv): ", ...) stripped, one
+          # plain bullet per change, capped at 12 lines. The apps also
+          # strip markdown as a safety net (see UpdateChecker), but the
+          # body must already be clean — the dialog shows it as-is.
+          # NOTE: commit subjects BECOME the user-facing bullets, so
+          # write them in plain language (e.g. "Faster home screen",
+          # not "perf: memoize icon decode in QuickAdapter").
           PREV_TAG=$(git describe --tags --abbrev=0 HEAD^ 2>/dev/null || true)
           if [ -n "$PREV_TAG" ]; then
-            CHANGES=$(git log --oneline "$PREV_TAG"..HEAD)
+            CHANGES=$(git log --format=%s --no-merges "$PREV_TAG"..HEAD | head -12)
           else
-            CHANGES=$(git log --oneline -10)
+            CHANGES=$(git log --format=%s --no-merges -12)
+          fi
+          if [ -z "$CHANGES" ]; then
+            CHANGES="Bug fixes and improvements"
           fi
           {
-            echo "## SC Launcher $TAG"
-            echo ""
             echo "versionCode: $VERSION_CODE"
             echo ""
-            echo "### Changes"
-            echo ""
-            echo "$CHANGES" | sed 's/^/- /'
-            echo ""
-            echo "### Assets"
-            echo ""
-            echo "- \`SC-Launcher-TV.apk\` — TV launcher (install on the TV)"
-            echo "- \`SC-Launcher-Remote.apk\` — phone companion / remote"
+            echo "$CHANGES" | sed -E 's/^[a-z]+(\([^)]*\))?: //; s/^/- /'
           } > body.md
           cat body.md
 

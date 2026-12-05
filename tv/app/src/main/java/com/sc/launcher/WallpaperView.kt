@@ -25,21 +25,48 @@ import kotlin.random.Random
  * Performance Mode forces the static level: no animated star twinkle.
  * The view never animates on its own; twinkle is a one-shot redraw driven
  * by a slow handler in MainActivity, disabled entirely in Performance Mode.
+ *
+ * PERFORMANCE (v1.3.2):
+ * - The static scene (gradient + arcs + moon + mountains) is pre-rendered
+ *   into a bitmap ONCE per size / level / accent and blitted in onDraw;
+ *   only the 90 twinkling stars are drawn per frame. No LinearGradient or
+ *   Path is allocated per draw any more.
+ * - A custom wallpaper is decoded ONCE (full resolution, inSampleSize=1)
+ *   on a background thread and cached for the process lifetime (shared
+ *   across all WallpaperView instances); it is re-decoded only when the
+ *   file itself changes (mtime). Setting the same level/accent twice is a
+ *   no-op — the bitmap is never dropped on a resume.
  */
 class WallpaperView @JvmOverloads constructor(
     context: Context, attrs: AttributeSet? = null
 ) : View(context, attrs) {
 
     var level: String = "neon"
-        set(v) { field = v; customBitmap = null; invalidate() }
+        set(v) {
+            if (field == v) return // resume re-sets the same level: keep the bitmaps
+            field = v
+            staticBitmap?.recycle(); staticBitmap = null
+            invalidate()
+        }
     var accent: Int = Color.parseColor("#1E90FF")
-        set(v) { field = v; invalidate() }
+        set(v) {
+            if (field == v) return
+            field = v
+            staticBitmap?.recycle(); staticBitmap = null
+            invalidate()
+        }
     /** Performance Mode: static only, no twinkle, downscaled bitmap. */
     var staticOnly: Boolean = false
-        set(v) { field = v; invalidate() }
+        set(v) {
+            if (field == v) return
+            field = v
+            staticBitmap?.recycle(); staticBitmap = null
+            invalidate()
+        }
 
     private var twinklePhase: Float = 0f
-    private var customBitmap: Bitmap? = null
+    /** Pre-rendered static scene for the current size/level/accent. */
+    private var staticBitmap: Bitmap? = null
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val stars = List(90) { Random.nextFloat() to Random.nextFloat() }
 
@@ -49,19 +76,79 @@ class WallpaperView @JvmOverloads constructor(
         invalidate()
     }
 
+    /**
+     * Synchronous full-resolution decode of the phone-sent wallpaper
+     * (kept for callers that need the bitmap right now; the view itself
+     * uses [ensureCustomImageLoaded] so the main thread never decodes).
+     */
     fun loadCustomImage(): Boolean {
         val file = File(context.filesDir, "wallpaper_custom.jpg")
         if (!file.exists()) return false
         return try {
             val opts = BitmapFactory.Options().apply {
-                inSampleSize = 2 // Performance Mode: smaller icon cache / bitmap
+                inSampleSize = 1
                 inPreferredConfig = Bitmap.Config.RGB_565
             }
-            customBitmap = BitmapFactory.decodeFile(file.absolutePath, opts)
-            customBitmap != null
+            val bmp = BitmapFactory.decodeFile(file.absolutePath, opts)
+            if (bmp != null) {
+                synchronized(customLock) {
+                    sharedCustomBitmap = bmp
+                    sharedCustomFileTime = file.lastModified()
+                }
+                true
+            } else false
         } catch (e: Exception) {
             false
         }
+    }
+
+    /**
+     * Make sure the custom wallpaper is decoded — once per file version,
+     * on a background thread. Cheap no-op when the cached bitmap is
+     * already up to date; posts an invalidate when a decode finishes.
+     */
+    fun ensureCustomImageLoaded() {
+        val file = File(context.filesDir, "wallpaper_custom.jpg")
+        if (!file.exists()) return
+        val mtime = file.lastModified()
+        if (sharedCustomBitmap != null && sharedCustomFileTime == mtime) return
+        synchronized(customLock) {
+            if (sharedCustomLoading) return
+            if (sharedCustomBitmap != null && sharedCustomFileTime == mtime) return
+            sharedCustomLoading = true
+        }
+        Thread {
+            val bmp = try {
+                val opts = BitmapFactory.Options().apply {
+                    inSampleSize = 1
+                    inPreferredConfig = Bitmap.Config.RGB_565
+                }
+                BitmapFactory.decodeFile(file.absolutePath, opts)
+            } catch (e: Exception) {
+                null
+            }
+            synchronized(customLock) {
+                if (bmp != null) {
+                    // The old bitmap is dropped, not recycled: another
+                    // WallpaperView may be mid-draw with it on the UI
+                    // thread; its pixels are GC'd normally.
+                    sharedCustomBitmap = bmp
+                    sharedCustomFileTime = mtime
+                }
+                sharedCustomLoading = false
+            }
+            postInvalidate()
+        }.apply { isDaemon = true; start() }
+    }
+
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+        super.onSizeChanged(w, h, oldw, oldh)
+        staticBitmap?.recycle(); staticBitmap = null
+    }
+
+    override fun onDetachedFromWindow() {
+        super.onDetachedFromWindow()
+        staticBitmap?.recycle(); staticBitmap = null
     }
 
     override fun onDraw(canvas: Canvas) {
@@ -70,17 +157,55 @@ class WallpaperView @JvmOverloads constructor(
         when (level) {
             "black" -> canvas.drawColor(Color.BLACK)
             "custom" -> {
-                val bmp = customBitmap ?: run { loadCustomImage(); customBitmap }
+                ensureCustomImageLoaded()
+                val bmp = sharedCustomBitmap
                 if (bmp != null) {
                     canvas.drawBitmap(bmp, null, Rect(0, 0, width, height), paint)
                 } else canvas.drawColor(Color.BLACK)
             }
-            "cinematic" -> drawCinematic(canvas, w, h)
-            else -> drawNeon(canvas, w, h)
+            "cinematic" -> {
+                val bmp = staticScene()
+                if (bmp != null) canvas.drawBitmap(bmp, 0f, 0f, null)
+                else if (width > 0 && height > 0) drawCinematicStatic(canvas, w, h)
+            }
+            else -> { // neon
+                val bmp = staticScene()
+                if (bmp != null) canvas.drawBitmap(bmp, 0f, 0f, null)
+                else if (width > 0 && height > 0) drawNeonStatic(canvas, w, h)
+                if (!staticOnly) drawStars(canvas, w, h)
+            }
         }
     }
 
-    private fun drawNeon(canvas: Canvas, w: Float, h: Float) {
+    /**
+     * The pre-rendered static scene for the current size/level/accent
+     * (gradient + arcs + moon + mountains; stars too when staticOnly,
+     * since they never change then). Null when the view has no size yet.
+     */
+    private fun staticScene(): Bitmap? {
+        staticBitmap?.let { return it }
+        if (width <= 0 || height <= 0) return null
+        if (level != "neon" && level != "cinematic") return null
+        val bmp = try {
+            Bitmap.createBitmap(width, height, Bitmap.Config.RGB_565)
+        } catch (e: Exception) {
+            return null
+        }
+        val c = Canvas(bmp)
+        val w = width.toFloat(); val h = height.toFloat()
+        when (level) {
+            "neon" -> {
+                drawNeonStatic(c, w, h)
+                if (staticOnly) drawStars(c, w, h)
+            }
+            "cinematic" -> drawCinematicStatic(c, w, h)
+        }
+        staticBitmap = bmp
+        return bmp
+    }
+
+    /** Neon gradient + arcs (no stars — those twinkle per frame). */
+    private fun drawNeonStatic(canvas: Canvas, w: Float, h: Float) {
         paint.shader = LinearGradient(
             0f, 0f, w, h,
             intArrayOf(0xFF04081A.toInt(), 0xFF0A1738.toInt(), 0xFF131B4D.toInt()),
@@ -88,13 +213,6 @@ class WallpaperView @JvmOverloads constructor(
         )
         canvas.drawRect(0f, 0f, w, h, paint)
         paint.shader = null
-        // Stars (twinkle only when animated).
-        for ((sx, sy) in stars) {
-            val a = if (staticOnly) 140
-            else (110 + 90 * sin(twinklePhase + sx * 20f)).toInt().coerceIn(40, 220)
-            paint.color = Color.argb(a, 255, 255, 255)
-            canvas.drawCircle(sx * w, sy * h, 1.6f, paint)
-        }
         // Neon arcs, top-right (echoes the mockup's glowing rings).
         paint.style = Paint.Style.STROKE
         paint.strokeWidth = 7f
@@ -108,7 +226,18 @@ class WallpaperView @JvmOverloads constructor(
         paint.alpha = 255
     }
 
-    private fun drawCinematic(canvas: Canvas, w: Float, h: Float) {
+    /** The 90 stars — the only thing drawn per frame (neon, animated). */
+    private fun drawStars(canvas: Canvas, w: Float, h: Float) {
+        for ((sx, sy) in stars) {
+            val a = if (staticOnly) 140
+            else (110 + 90 * sin(twinklePhase + sx * 20f)).toInt().coerceIn(40, 220)
+            paint.color = Color.argb(a, 255, 255, 255)
+            canvas.drawCircle(sx * w, sy * h, 1.6f, paint)
+        }
+    }
+
+    /** Cinematic gradient + moon + mountain silhouettes (fully static). */
+    private fun drawCinematicStatic(canvas: Canvas, w: Float, h: Float) {
         paint.shader = LinearGradient(
             0f, 0f, 0f, h,
             intArrayOf(0xFF1B1035.toInt(), 0xFF4A1D6B.toInt(), 0xFF0A0A1A.toInt()),
@@ -131,5 +260,17 @@ class WallpaperView @JvmOverloads constructor(
             lineTo(w, h); close()
         }
         canvas.drawPath(path, paint)
+    }
+
+    companion object {
+        /** Process-wide decoded custom wallpaper (shared by all views). */
+        @Volatile
+        private var sharedCustomBitmap: Bitmap? = null
+        /** mtime of the file [sharedCustomBitmap] was decoded from. */
+        @Volatile
+        private var sharedCustomFileTime: Long = -1L
+        @Volatile
+        private var sharedCustomLoading = false
+        private val customLock = Any()
     }
 }
