@@ -233,7 +233,7 @@
 
     <!-- Settings: about. -->
     <string name="about_identity">Completely free. SC branding throughout — a launcher with its own identity, not a copy of Google TV.</string>
-    <string name="about_version">Version 1.2.0 — runs on Android TV and TV boxes (Android 5.0 / API 21 and newer), Leanback and non-Leanback, 720p / 1080p / 4K.</string>
+    <string name="about_version">Version 1.2.1 — runs on Android TV and TV boxes (Android 5.0 / API 21 and newer), Leanback and non-Leanback, 720p / 1080p / 4K.</string>
     <string name="about_fast">Fast, stable, extensible: no ads, no heavy assets, works offline on your home Wi-Fi.</string>
 
     <!-- Settings: default apps. -->

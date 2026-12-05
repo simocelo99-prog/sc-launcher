@@ -32,6 +32,23 @@
          as "—" rather than a fake name. -->
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
 
+    <!-- Package visibility (v1.2.1): without a <queries> declaration,
+         Android 11+ (targetSdk 34) hides other installed apps from
+         queryIntentActivities(), so the dock, the Apps grid and the
+         phone companion's app list all came back empty. Declaring the
+         MAIN/LAUNCHER + LEANBACK_LAUNCHER intents restores visibility
+         without QUERY_ALL_PACKAGES (Play-restricted). -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
+        </intent>
+    </queries>
+
     <application
         android:allowBackup="true"
         android:icon="@drawable/ic_launcher"
