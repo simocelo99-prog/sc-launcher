@@ -236,6 +236,7 @@
     <string name="updates_update_button">تحديث</string>
     <string name="updates_later_button">لاحقًا</string>
     <string name="updates_downloading">جارٍ تنزيل التحديث… %1$d%%</string>
+    <string name="updates_preparing">جارٍ تجهيز التحديث…</string>
     <string name="updates_download_failed">فشل التنزيل — تحقق من الاتصال بالإنترنت وحاول مرة أخرى</string>
     <string name="updates_check_failed">تعذّر التحقق من التحديثات — تحقق من الاتصال بالإنترنت</string>
     <string name="updates_up_to_date">لديك أحدث إصدار بالفعل</string>

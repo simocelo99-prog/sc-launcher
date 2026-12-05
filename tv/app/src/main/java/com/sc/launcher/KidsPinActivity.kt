@@ -5,6 +5,7 @@ import android.content.Intent
 import android.graphics.Color
 import android.os.Bundle
 import android.view.Gravity
+import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
 import android.widget.GridLayout
@@ -114,6 +115,40 @@ class KidsPinActivity : AppCompatActivity() {
         root.addView(grid)
         setContentView(root)
         grid.post { first?.requestFocus() }
+    }
+
+    // v1.3.5: the physical remote's number keys type the PIN directly
+    // (0-9 + numpad, DEL removes the last digit). The on-screen grid
+    // stays fully working with arrows + OK — this only adds the keys
+    // nothing on screen handled before. Repeats are ignored so a held
+    // key cannot type the same digit twice. Works in every mode
+    // (exit / disable / change / unlock) — they all run through
+    // onKey() here. D-pad and OK fall through to the focused key.
+    override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
+        val digit = when (keyCode) {
+            KeyEvent.KEYCODE_0, KeyEvent.KEYCODE_NUMPAD_0 -> "0"
+            KeyEvent.KEYCODE_1, KeyEvent.KEYCODE_NUMPAD_1 -> "1"
+            KeyEvent.KEYCODE_2, KeyEvent.KEYCODE_NUMPAD_2 -> "2"
+            KeyEvent.KEYCODE_3, KeyEvent.KEYCODE_NUMPAD_3 -> "3"
+            KeyEvent.KEYCODE_4, KeyEvent.KEYCODE_NUMPAD_4 -> "4"
+            KeyEvent.KEYCODE_5, KeyEvent.KEYCODE_NUMPAD_5 -> "5"
+            KeyEvent.KEYCODE_6, KeyEvent.KEYCODE_NUMPAD_6 -> "6"
+            KeyEvent.KEYCODE_7, KeyEvent.KEYCODE_NUMPAD_7 -> "7"
+            KeyEvent.KEYCODE_8, KeyEvent.KEYCODE_NUMPAD_8 -> "8"
+            KeyEvent.KEYCODE_9, KeyEvent.KEYCODE_NUMPAD_9 -> "9"
+            else -> null
+        }
+        if (digit != null) {
+            if (event.repeatCount == 0) onKey(digit)
+            return true
+        }
+        if (keyCode == KeyEvent.KEYCODE_DEL ||
+            keyCode == KeyEvent.KEYCODE_FORWARD_DEL
+        ) {
+            if (event.repeatCount == 0) onKey("⌫")
+            return true
+        }
+        return super.onKeyDown(keyCode, event)
     }
 
     private fun onKey(key: String) {

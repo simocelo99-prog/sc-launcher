@@ -228,6 +228,7 @@
     <string name="updates_update_button">Update</string>
     <string name="updates_later_button">Later</string>
     <string name="updates_downloading">Downloading update… %1$d%%</string>
+    <string name="updates_preparing">Preparing update…</string>
     <string name="updates_download_failed">Download failed — check your internet connection and try again</string>
     <string name="updates_check_failed">Could not check for updates — check your internet connection</string>
     <string name="updates_up_to_date">You already have the latest version</string>

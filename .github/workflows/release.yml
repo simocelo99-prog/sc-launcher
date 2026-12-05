@@ -157,14 +157,20 @@ jobs:
           cp assets/phone/app-release.apk SC-Launcher-Remote.apk
           ls -la SC-Launcher-TV.apk SC-Launcher-Remote.apk
 
-          # versionCode is the single source of truth for update checks;
-          # it comes from the TV app's build.gradle at the tagged commit.
+          # versionCode is the TV app's code (from tv/app/build.gradle);
+          # remoteVersionCode is the phone app's own code (from
+          # phone/app/build.gradle, v1.3.5) — the phone updater reads
+          # ONLY that line; the TV's line must never be used as the
+          # phone's version (that looped the phone's update dialog).
           VERSION_CODE=$(grep -m1 'versionCode' tv/app/build.gradle | grep -oE '[0-9]+')
           VERSION_NAME=$(grep -m1 'versionName' tv/app/build.gradle | grep -oE '"[^"]+"' | tr -d '"')
+          REMOTE_CODE=$(grep -m1 'versionCode' phone/app/build.gradle | grep -oE '[0-9]+')
           echo "versionCode=$VERSION_CODE" >> "$GITHUB_OUTPUT"
           echo "versionName=$VERSION_NAME" >> "$GITHUB_OUTPUT"
-          echo "versionCode: $VERSION_CODE (versionName $VERSION_NAME, tag $TAG)"
+          echo "remoteVersionCode=$REMOTE_CODE" >> "$GITHUB_OUTPUT"
+          echo "versionCode: $VERSION_CODE (versionName $VERSION_NAME, tag $TAG, remoteVersionCode $REMOTE_CODE)"
           [ -n "$VERSION_CODE" ] || { echo "ERROR: could not read versionCode from tv/app/build.gradle"; exit 1; }
+          [ -n "$REMOTE_CODE" ] || { echo "ERROR: could not read versionCode from phone/app/build.gradle"; exit 1; }
           [ "v$VERSION_NAME" = "$TAG" ] || { echo "ERROR: tag $TAG does not match versionName $VERSION_NAME in tv/app/build.gradle"; exit 1; }
 
           # Release notes: the versionCode line (machine-readable — the
@@ -194,22 +200,100 @@ jobs:
           fi
           {
             echo "versionCode: $VERSION_CODE"
+            echo "remoteVersionCode: $REMOTE_CODE"
             echo ""
             echo "$CHANGES" | sed -E 's/^[a-z]+(\([^)]*\))?: //; s/^/- /'
           } > body.md
           cat body.md
+
+      - name: Setup Java (delta patch tool)
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      # Delta update (v1.3.5): a bsdiff patch from the previous
+      # release's TV APK to this one, plus its metadata file — so the
+      # TV updater can download the small patch instead of the whole
+      # ~3 MB APK. BEST-EFFORT by design: any failure here only skips
+      # the patch (has_patch=false) and the release still publishes
+      # with the full APKs — a missing patch must never fail a release.
+      - name: Generate delta patch (TV, best-effort)
+        id: patch
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set +e
+          fail() { echo "DELTA PATCH SKIPPED: $1"; echo "has_patch=false" >> "$GITHUB_OUTPUT"; exit 0; }
+          PREV_TAG=$(git describe --tags --abbrev=0 HEAD^ 2>/dev/null || true)
+          [ -n "$PREV_TAG" ] || fail "no previous tag"
+          PREV_NAME=${PREV_TAG#v}
+          NEW_NAME="${{ steps.prep.outputs.versionName }}"
+          PREV_CODE=$(git show "$PREV_TAG:tv/app/build.gradle" | grep -m1 'versionCode' | grep -oE '[0-9]+')
+          [ -n "$PREV_CODE" ] || fail "could not read previous versionCode"
+          echo "Delta: $PREV_TAG (code $PREV_CODE) -> $NEW_NAME (code ${{ steps.prep.outputs.versionCode }})"
+          mkdir -p old-apk
+          gh release download "$PREV_TAG" --pattern SC-Launcher-TV.apk --dir old-apk \
+            || fail "could not download previous TV APK"
+          [ -f old-apk/SC-Launcher-TV.apk ] || fail "previous TV APK missing after download"
+          curl -fsSL -o jbsdiff.jar "https://repo.maven.apache.org/maven2/io/sigpipe/jbsdiff/1.0/jbsdiff-1.0.jar" \
+            || fail "jbsdiff download failed"
+          curl -fsSL -o commons-compress.jar "https://repo.maven.apache.org/maven2/org/apache/commons/commons-compress/1.5/commons-compress-1.5.jar" \
+            || fail "commons-compress download failed"
+          mkdir -p patch-tool
+          javac -cp jbsdiff.jar:commons-compress.jar -d patch-tool tools/PatchTool.java \
+            || fail "PatchTool compile failed"
+          PATCH_NAME="SC-Launcher-TV-${PREV_NAME}-to-${NEW_NAME}.patch"
+          java -cp patch-tool:jbsdiff.jar:commons-compress.jar PatchTool \
+            "old-apk/SC-Launcher-TV.apk" SC-Launcher-TV.apk "$PATCH_NAME" > patch-info.txt \
+            || fail "PatchTool failed"
+          cat patch-info.txt
+          PATCH_SIZE=$(grep '^PATCH_SIZE=' patch-info.txt | cut -d= -f2)
+          PATCH_SHA256=$(grep '^PATCH_SHA256=' patch-info.txt | cut -d= -f2)
+          APK_SIZE=$(grep '^APK_SIZE=' patch-info.txt | cut -d= -f2)
+          APK_SHA256=$(grep '^APK_SHA256=' patch-info.txt | cut -d= -f2)
+          [ -n "$PATCH_SIZE" ] && [ -n "$PATCH_SHA256" ] && [ -n "$APK_SIZE" ] && [ -n "$APK_SHA256" ] \
+            || fail "patch info incomplete"
+          python3 - "$PATCH_NAME" "$PATCH_SIZE" "$PATCH_SHA256" "$APK_SIZE" "$APK_SHA256" "$PREV_CODE" "$PREV_NAME" "${{ steps.prep.outputs.versionCode }}" "$NEW_NAME" <<'PYEOF'
+          import json, sys
+          patch_name, patch_size, patch_sha, apk_size, apk_sha, from_code, from_name, to_code, to_name = sys.argv[1:10]
+          meta = {
+            "format": "bsdiff-jbsdiff-1",
+            "fromVersionCode": int(from_code),
+            "fromVersionName": from_name,
+            "toVersionCode": int(to_code),
+            "toVersionName": to_name,
+            "patchFile": patch_name,
+            "patchSize": int(patch_size),
+            "patchSha256": patch_sha,
+            "apkSize": int(apk_size),
+            "apkSha256": apk_sha,
+          }
+          with open("SC-Launcher-TV-patch.json", "w") as f:
+              json.dump(meta, f, indent=2)
+          print(json.dumps(meta, indent=2))
+          PYEOF
+          ls -la "$PATCH_NAME" SC-Launcher-TV-patch.json
+          echo "has_patch=true" >> "$GITHUB_OUTPUT"
+          echo "patch_name=$PATCH_NAME" >> "$GITHUB_OUTPUT"
 
       - name: Create or update GitHub Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ steps.prep.outputs.tag }}
         run: |
+          # The delta patch files ride along only when the patch step
+          # produced them (has_patch=true); the full APKs always ship.
+          FILES="SC-Launcher-TV.apk SC-Launcher-Remote.apk"
+          if [ "${{ steps.patch.outputs.has_patch }}" = "true" ]; then
+            FILES="$FILES ${{ steps.patch.outputs.patch_name }} SC-Launcher-TV-patch.json"
+          fi
           if gh release view "$TAG" >/dev/null 2>&1; then
             echo "Release $TAG already exists — updating notes and re-uploading assets"
             gh release edit "$TAG" --title "SC Launcher $TAG" --notes-file body.md
-            gh release upload "$TAG" SC-Launcher-TV.apk SC-Launcher-Remote.apk --clobber
+            gh release upload "$TAG" $FILES --clobber
           else
-            gh release create "$TAG" SC-Launcher-TV.apk SC-Launcher-Remote.apk \
+            gh release create "$TAG" $FILES \
               --title "SC Launcher $TAG" --notes-file body.md
           fi
           gh release view "$TAG"

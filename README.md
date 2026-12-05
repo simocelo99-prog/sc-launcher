@@ -1,4 +1,4 @@
-# SC Launcher – Premium Edition (v1.3.4)
+# SC Launcher – Premium Edition (v1.3.5)
 
 Custom Android TV launcher for the Sharp 4T 65" Google TV — and for
 Android TV / TV boxes in general (API 21+, Leanback and non-Leanback).
@@ -8,7 +8,7 @@ fast and light for low-end Android TV. Completely free, SC branding
 throughout.
 
 - `tv/` — the native Kotlin TV app (package `com.sc.launcher`, minSdk 21,
-  targetSdk 34, version 1.3.4 code 9). See `tv/README.md` for the build.
+  targetSdk 34, version 1.3.5 code 10). See `tv/README.md` for the build.
 - The phone companion app implements the client side of the protocol
   below; both apps must implement it exactly as written here.
 
@@ -239,13 +239,24 @@ update exists.
 - **Source (fixed contract, shared with the phone app and the release
   workflow):** `GET https://api.github.com/repos/simocelo99-prog/sc-launcher/releases/latest`
   (public repo, no auth). Release tag `v<versionName>`; the release body
-  carries a machine-readable `versionCode: <code>` line plus human
-  release notes. Stable asset names per release: the TV app downloads
-  `SC-Launcher-TV.apk` (via its `browser_download_url`), the phone app
-  downloads `SC-Launcher-Remote.apk`.
+  carries a machine-readable `versionCode: <code>` line (the TV app's
+  code) plus a `remoteVersionCode: <code>` line (the phone app's own
+  code, v1.3.5) plus human release notes. Stable asset names per
+  release: the TV app downloads `SC-Launcher-TV.apk` (via its
+  `browser_download_url`), the phone app downloads
+  `SC-Launcher-Remote.apk`.
 - **Newer-version rule:** the `versionCode` from the release body wins
   when present, otherwise the tag semver is compared with the installed
-  versionName.
+  versionName. (The phone app compares only `remoteVersionCode` with
+  its own code, and offers no update when the line is absent — the
+  TV's `versionCode` is never the phone's version.)
+- **Delta updates (v1.3.5):** when the release also carries a patch
+  (`SC-Launcher-TV-<from>-to-<to>.patch` plus `SC-Launcher-TV-patch.json`
+  metadata), the TV downloads the small patch instead of the whole
+  APK, rebuilds the new APK from the installed one (bsdiff via
+  jbsdiff — pure JVM, no NDK), verifies its SHA-256 against the
+  metadata, and installs it the same way. Any delta failure falls
+  back silently to the full-APK download.
 - **Prompt:** a compact Neon-styled dialog with the new version number and short,
   plain-language "What's new" bullets (the release workflow writes them clean;
   the app also strips any markdown / commit hash / asset list as a safety net),
@@ -360,7 +371,7 @@ volume keys adjust `AudioManager` `STREAM_MUSIC`. Responds `{"ok":true}`.
 
 ### Ping & device info
 
-`GET /api/ping` → `{"ok":true,"name":"SC Launcher","version":"1.3.4"}`.
+`GET /api/ping` → `{"ok":true,"name":"SC Launcher","version":"1.3.5"}`.
 
 `GET /api/device-info` →
 `{"model","androidVersion","ipAddress","storageTotalBytes","storageFreeBytes","ramTotalBytes","ramAvailableBytes","internetConnected"}`
@@ -476,7 +487,7 @@ D-pad PIN entry screen first; a correct PIN launches it.
 
 See `tv/README.md`. CI (`.github/workflows/build-apk.yml` for the TV app,
 `.github/workflows/build-phone-apk.yml` for the phone app) builds signed
-**release** APKs (v1.3.4 code 9) with AGP 8.13.0 / Gradle 8.14.3 /
+**release** APKs (v1.3.5 code 10, phone v1.2.1 code 4) with AGP 8.13.0 / Gradle 8.14.3 /
 JDK 21 (same proven setup as SC Fast View), signed with the fixed
 SC Launcher release key (alias `sclauncher`, stored as GitHub secrets;
 backup under `~/workspace/sc-launcher-keystore/`).
@@ -495,16 +506,19 @@ against it, so do not change it without changing the apps too.
   - `SC-Launcher-Remote.apk` — phone companion / remote
   The file name never carries a version number, so the apps can always
   fetch the same URL for the latest release.
-- **Release body — machine-readable line:** every release body
-  contains a line `versionCode: <code>` (the `versionCode` of that
-  release's apps, from `tv/app/build.gradle`), plus human release
-  notes. The `versionCode` is what the apps compare — the tag /
+- **Release body — machine-readable lines:** every release body
+  contains a line `versionCode: <code>` (the TV app's code, from
+  `tv/app/build.gradle`) and a line `remoteVersionCode: <code>`
+  (the phone app's code, from `phone/app/build.gradle`), plus human
+  release notes. The `versionCode` is what the TV app compares and
+  `remoteVersionCode` is what the phone app compares — the tag /
   `versionName` is display-only.
 - **How the apps check for updates:** the launcher asks the GitHub
   Releases API for the latest release
   (`GET https://api.github.com/repos/simocelo99-prog/sc-launcher/releases/latest`),
-  reads the `versionCode:` line from the release body, and compares it
-  with its own installed `versionCode`. If the release code is higher,
+  reads the `versionCode:` line (TV) or the `remoteVersionCode:` line
+  (phone) from the release body, and compares it with its own
+  installed `versionCode`. If the release code is higher,
   it downloads the matching stable asset and hands it to the system
   installer. Stock Android always asks the user to confirm Install
   once in the system installer, and "Install unknown apps" must be
@@ -518,7 +532,8 @@ against it, so do not change it without changing the apps too.
   signer-fingerprint check), verifies the tag matches the
   `versionName` in `tv/app/build.gradle`, then creates (or updates)
   the GitHub Release for the tag with the two assets under the stable
-  names and a body containing the `versionCode:` line. Creating a
+  names, the delta patch + metadata when the patch step succeeds, and
+  a body containing the `versionCode:` and `remoteVersionCode:` lines. Creating a
   release pushes no commit or tag, and the normal build workflows
   trigger on pushes to `main` only, so a release never triggers
   another build in a loop.
@@ -528,6 +543,6 @@ against it, so do not change it without changing the apps too.
   `main`, wait for CI to go green, then create and push the tag
   `v<versionName>` pointing at that commit — the release workflow
   does the rest. Current release:
-  [v1.3.4](https://github.com/simocelo99-prog/sc-launcher/releases/tag/v1.3.4)
-  (`versionCode: 9`, sidebar scrolls, Move works for every app,
-  Uninstall falls back to the app settings page).
+  [v1.3.5](https://github.com/simocelo99-prog/sc-launcher/releases/tag/v1.3.5)
+  (TV `versionCode: 10`, phone `remoteVersionCode: 4` — delta updates,
+  phone update-loop fix, PIN number keys, move-mode OK fix).

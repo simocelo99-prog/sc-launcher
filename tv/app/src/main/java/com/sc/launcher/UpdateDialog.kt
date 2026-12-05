@@ -187,20 +187,22 @@ object UpdateDialog {
         dialog.setOnDismissListener { downloadCancelled = true }
 
         laterButton.setOnClickListener { dialog.dismiss() }
-        updateButton.setOnClickListener {
-            buttonRow.visibility = View.GONE
-            progressLayout.visibility = View.VISIBLE
+        // Shared progress reporting for both download paths.
+        val onProgress: (Int) -> Unit = { pct ->
+            if (pct >= 0) {
+                progressBar.isIndeterminate = false
+                progressBar.progress = pct
+                progressText.text = activity.getString(R.string.updates_downloading, pct)
+            } else {
+                progressBar.isIndeterminate = true
+            }
+        }
+        // Full APK download (the original v1.2 path) — also the
+        // fallback whenever the delta path fails at any step.
+        fun startFullDownload() {
             UpdateChecker.downloadApk(
                 activity, info.downloadUrl,
-                onProgress = { pct ->
-                    if (pct >= 0) {
-                        progressBar.isIndeterminate = false
-                        progressBar.progress = pct
-                        progressText.text = activity.getString(R.string.updates_downloading, pct)
-                    } else {
-                        progressBar.isIndeterminate = true
-                    }
-                },
+                onProgress = onProgress,
                 onDone = { file ->
                     dialog.dismiss()
                     if (file != null) {
@@ -214,6 +216,49 @@ object UpdateDialog {
                 },
                 isCancelled = { downloadCancelled }
             )
+        }
+        // Delta update (v1.3.5): download the small patch, rebuild the
+        // new APK from the installed one, verify its hash, install it.
+        // ANY failure here falls back to the full APK download — the
+        // update never fails just because the delta did.
+        fun startDeltaUpdate() {
+            val patchUrl = info.patchUrl
+            val apkSha256 = info.apkSha256
+            if (patchUrl == null || apkSha256 == null) {
+                startFullDownload()
+                return
+            }
+            UpdateChecker.downloadFile(
+                activity, patchUrl, UpdateChecker.PATCH_FILE_NAME,
+                onProgress = onProgress,
+                onDone = { patchFile ->
+                    if (patchFile == null) {
+                        if (!downloadCancelled) startFullDownload()
+                    } else {
+                        // Rebuilding: indeterminate progress + preparing text.
+                        progressBar.isIndeterminate = true
+                        progressText.text = activity.getString(R.string.updates_preparing)
+                        UpdateChecker.applyDeltaPatch(
+                            activity, patchFile, apkSha256
+                        ) { rebuilt ->
+                            if (rebuilt != null && !downloadCancelled) {
+                                dialog.dismiss()
+                                installApk(activity, rebuilt)
+                            } else if (rebuilt == null && !downloadCancelled) {
+                                // Patch did not verify — full APK instead.
+                                progressBar.isIndeterminate = false
+                                startFullDownload()
+                            }
+                        }
+                    }
+                },
+                isCancelled = { downloadCancelled }
+            )
+        }
+        updateButton.setOnClickListener {
+            buttonRow.visibility = View.GONE
+            progressLayout.visibility = View.VISIBLE
+            if (info.patchUrl != null) startDeltaUpdate() else startFullDownload()
         }
         dialog.setOnShowListener { updateButton.requestFocus() }
         dialog.show()

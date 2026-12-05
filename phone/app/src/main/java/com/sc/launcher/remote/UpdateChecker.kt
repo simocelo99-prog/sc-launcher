@@ -10,12 +10,17 @@ import java.util.regex.Pattern
 
 /**
  * What the latest GitHub release says about the phone app.
- * [versionCode] comes from a `versionCode: <code>` line in the release
- * body when the release carries one; [versionName] is the release tag
- * without its leading "v"; [notes] is the release body with the
- * versionCode line removed; [downloadUrl] is the browser download URL
- * of the `SC-Launcher-Remote.apk` asset, or null when the release has
- * no such asset (then there is nothing to install).
+ * [versionCode] comes from a `remoteVersionCode: <code>` line in the
+ * release body (v1.3.5) — the phone's OWN versionCode, not the TV's.
+ * It is null when the release carries no such line, and then there is
+ * NO update to offer (the TV's `versionCode:` line and the tag
+ * versionName must never be used as the phone's version — that is
+ * what made the phone offer the same update on every launch).
+ * [versionName] is the release tag without its leading "v"; [notes]
+ * is the release body with both machine-readable lines removed;
+ * [downloadUrl] is the browser download URL of the
+ * `SC-Launcher-Remote.apk` asset, or null when the release has no
+ * such asset (then there is nothing to install).
  */
 data class ReleaseInfo(
     val versionCode: Int?,
@@ -33,13 +38,16 @@ data class ReleaseInfo(
  *  - Source: GET https://api.github.com/repos/simocelo99-prog/sc-launcher/releases/latest
  *    (public repo, no auth).
  *  - Release tag format: `v<versionName>` (e.g. `v1.2.0`).
- *  - Release body contains a machine-readable line `versionCode: <code>`
- *    plus human release notes.
+ *  - Release body contains a machine-readable line
+ *    `remoteVersionCode: <code>` (the phone's own versionCode) plus
+ *    human release notes. The TV's `versionCode:` line is NOT the
+ *    phone's version and is never used here.
  *  - The phone app downloads the asset named `SC-Launcher-Remote.apk`
  *    (the TV app downloads `SC-Launcher-TV.apk`).
- *  - Newer-version rule: the `versionCode` from the release body wins
- *    when present; otherwise the tag semver is compared with the
- *    installed versionName.
+ *  - Newer-version rule: the `remoteVersionCode` from the release
+ *    body wins; when the release carries no such line there is no
+ *    update to offer — never fall back to the TV's versionCode or
+ *    the tag semver (the tag is the TV's versionName).
  *
  * Plain HttpURLConnection + org.json only — no new dependencies, same
  * as the rest of the app. Every failure (no network, non-200, malformed
@@ -57,8 +65,14 @@ object UpdateChecker {
     private const val PREFS_NAME = "sc_launcher_update"
     private const val KEY_AUTO_CHECK = "auto_check"
 
-    /** One line in the release body, e.g. `versionCode: 3`. */
-    private val VERSION_CODE_PATTERN =
+    /** One line in the release body, e.g. `remoteVersionCode: 4`. */
+    private val REMOTE_VERSION_CODE_PATTERN =
+        Pattern.compile("(?m)^\\s*remoteVersionCode:\\s*(\\d+)\\s*$")
+
+    /** The TV's line — stripped from the shown notes, never used as
+     *  the phone's version (v1.3.5: using it is what looped the
+     *  update dialog on every launch). */
+    private val TV_VERSION_CODE_PATTERN =
         Pattern.compile("(?m)^\\s*versionCode:\\s*(\\d+)\\s*$")
 
     /** Fetch the latest release, or null on any failure. Never throws. */
@@ -90,12 +104,18 @@ object UpdateChecker {
         if (versionName.isEmpty()) return null
 
         val body = o.optString("body", "")
-        val codeMatcher = VERSION_CODE_PATTERN.matcher(body)
+        // v1.3.5: the phone's OWN code comes from `remoteVersionCode:`.
+        // When the release has no such line there is no update to
+        // offer (versionCode stays null) — the TV's `versionCode:`
+        // line is never read as the phone's version.
+        val codeMatcher = REMOTE_VERSION_CODE_PATTERN.matcher(body)
         val versionCode =
             if (codeMatcher.find()) codeMatcher.group(1)?.toIntOrNull() else null
-        // The release notes shown to the user are the body without the
-        // machine-readable versionCode line.
-        val notes = VERSION_CODE_PATTERN.matcher(body).replaceAll("").trim()
+        // The release notes shown to the user are the body without
+        // both machine-readable lines.
+        val notes = REMOTE_VERSION_CODE_PATTERN.matcher(
+            TV_VERSION_CODE_PATTERN.matcher(body).replaceAll("")
+        ).replaceAll("").trim()
             .replace(Regex("\n{3,}"), "\n\n")
 
         var downloadUrl: String? = null
@@ -114,14 +134,15 @@ object UpdateChecker {
     }
 
     /**
-     * Is [info] newer than the installed build? The release body's
-     * versionCode wins when present; otherwise the tag semver is
-     * compared with the installed versionName.
+     * Is [info] newer than the installed build? Only the release
+     * body's `remoteVersionCode` decides. When it is absent there is
+     * NO update — never fall back to the tag semver (the tag is the
+     * TV's versionName, so 1.3.5 would always look "newer" than the
+     * phone's 1.2.x and loop the update dialog forever).
      */
     fun isNewer(info: ReleaseInfo, currentCode: Int, currentName: String): Boolean {
-        val code = info.versionCode
-        if (code != null) return code > currentCode
-        return compareSemver(info.versionName, currentName) > 0
+        val code = info.versionCode ?: return false
+        return code > currentCode
     }
 
     /** Compare two "x.y.z" versions: > 0 when [a] is newer than [b]. */

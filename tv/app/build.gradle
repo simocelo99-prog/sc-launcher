@@ -11,8 +11,8 @@ android {
         applicationId "com.sc.launcher"
         minSdkVersion 21
         targetSdkVersion 34
-        versionCode 9
-        versionName "1.3.4"
+        versionCode 10
+        versionName "1.3.5"
     }
 
     signingConfigs {
@@ -65,4 +65,8 @@ dependencies {
     // small. The manifest still declares android.software.leanback as
     // required="false" (optional feature).
     implementation "androidx.recyclerview:recyclerview:1.3.2"
+    // Delta updates (v1.3.5): bsdiff patch apply, pure JVM, no NDK.
+    // jbsdiff (BSD) + its bzip2 dependency, used only by UpdateChecker.
+    implementation "io.sigpipe:jbsdiff:1.0"
+    implementation "org.apache.commons:commons-compress:1.5"
 }

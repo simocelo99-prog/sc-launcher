@@ -154,6 +154,19 @@ class MainActivity : AppCompatActivity(), RemoteBus.Listener, LauncherServer.Lis
                     KeyEvent.KEYCODE_DPAD_LEFT,
                     KeyEvent.KEYCODE_DPAD_RIGHT -> if (handleDirection(event.keyCode)) return true
                 }
+            } else {
+                // MOVE MODE (v1.3.5): OK must CONFIRM the move. A focused,
+                // clickable dock tile consumes DPAD_CENTER in View.onKeyDown
+                // before Activity.onKeyDown ever runs, so the confirm branch
+                // there was dead code — a held OK fired long-press -> tile
+                // menu, a quick OK fired performClick -> launchGated and
+                // abandoned the move. Intercept here, before the view
+                // hierarchy sees the key.
+                when (event.keyCode) {
+                    KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> {
+                        confirmMoveMode(); return true
+                    }
+                }
             }
         }
         return super.dispatchKeyEvent(event)
@@ -429,6 +442,9 @@ class MainActivity : AppCompatActivity(), RemoteBus.Listener, LauncherServer.Lis
     override fun onPause() {
         super.onPause()
         launcherResumed = false
+        // v1.3.5: leaving home mid-move (app launched, Settings opened,
+        // PIN screen, ...) must never leave a dangling moveTarget behind.
+        cancelMoveMode()
         // Leaving the launcher (e.g. an app was just launched): the focus
         // listener has already recorded the focused element; keep it so
         // onResume can restore it exactly.
@@ -473,7 +489,7 @@ class MainActivity : AppCompatActivity(), RemoteBus.Listener, LauncherServer.Lis
             "down" -> dispatchSyntheticKey(KeyEvent.KEYCODE_DPAD_DOWN)
             "left" -> dispatchSyntheticKey(KeyEvent.KEYCODE_DPAD_LEFT)
             "right" -> dispatchSyntheticKey(KeyEvent.KEYCODE_DPAD_RIGHT)
-            "ok" -> window.decorView.findFocus()?.performClick()
+            "ok" -> if (moveTarget != null) confirmMoveMode() else window.decorView.findFocus()?.performClick()
             "back" -> onBackPressedDispatcher.onBackPressed()
         }
     }

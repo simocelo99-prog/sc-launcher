@@ -7,12 +7,12 @@
      here. Adding another language later is just a new values-xx folder. -->
 <resources>
     <string name="app_name">SC Launcher Remote</string>
-    <string name="app_version">1.2.0</string>
+    <string name="app_version">1.2.1</string>
     <!-- Premium Edition branding shown under the app name in the header. -->
     <string name="premium_edition">الإصدار المميز • مجاني</string>
     <string name="about_title">حول SC Launcher Remote</string>
     <string name="about_button">حول</string>
-    <string name="about_message">SC Launcher Remote – الإصدار المميز\n\nالإصدار %1$s • التخزين v%2$d\n\nمجاني تمامًا — بدون إعلانات، بدون حساب، بدون سحابة. يتحكم في تلفاز SC Launcher عبر الواي فاي المنزلي فقط.\n\nأسود × نيون أزرق × ذهبي.</string>
+    <string name="about_message">SC Launcher Remote – الإصدار المميز\n\nالإصدار %1$s\n\nالمطوّر: Mostafa Mahmoud\n\nالتواصل: SC.downloder@gmail.com</string>
 
     <!-- App language (System default / العربية / English). The Arabic and
          English option labels are the languages' own names, so they are

@@ -395,15 +395,15 @@ class MainActivity : AppCompatActivity() {
             .show()
     }
 
-    /** SC Launcher Remote – Premium Edition: version, free, LAN-only. */
+    /** Short About (v1.2.1, same as the TV since v1.3.2): title +
+     *  version + developer + contact only. */
     private fun showAboutDialog() {
         AlertDialog.Builder(this)
             .setTitle(R.string.about_title)
             .setMessage(
                 getString(
                     R.string.about_message,
-                    getString(R.string.app_version),
-                    TokenStore.getStoreVersion(this)
+                    getString(R.string.app_version)
                 )
             )
             .setPositiveButton(R.string.dialog_ok, null)

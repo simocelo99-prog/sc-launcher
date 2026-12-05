@@ -7,12 +7,15 @@ import android.os.Handler
 import android.os.Looper
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
+import io.sigpipe.jbsdiff.Patch
 import org.json.JSONObject
 import java.io.BufferedInputStream
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
+import java.security.MessageDigest
 
 /**
  * In-app self-update (v1.2) — checks the public GitHub releases API for a
@@ -32,18 +35,38 @@ import java.net.URL
  * (no network, non-200, malformed JSON, missing asset) is a quiet
  * "no update" — never a crash, never a dialog on its own; a manual check
  * shows a short toast instead.
+ *
+ * Delta updates (v1.3.5): when the release also carries a patch asset
+ * (`SC-Launcher-TV-<from>-to-<to>.patch`) plus its metadata asset
+ * (`SC-Launcher-TV-patch.json`), the updater downloads the small patch
+ * instead of the whole APK, rebuilds the new APK from the installed
+ * one (bsdiff via jbsdiff — pure JVM, no NDK), verifies the rebuilt
+ * file's SHA-256 against the metadata, and installs it through the
+ * same FileProvider flow. ANY delta failure (no patch for this
+ * installed version, download error, patch error, hash mismatch)
+ * falls back silently to the full-APK download — the update never
+ * fails just because the delta did.
  */
 object UpdateChecker {
 
     const val RELEASES_API_URL =
         "https://api.github.com/repos/simocelo99-prog/sc-launcher/releases/latest"
     const val TV_ASSET_NAME = "SC-Launcher-TV.apk"
+    const val PATCH_META_NAME = "SC-Launcher-TV-patch.json"
+    const val PATCH_FILE_NAME = "SC-Launcher-TV.patch"
 
     data class UpdateInfo(
         val versionCode: Int?,
         val versionName: String,
         val notes: String,
-        val downloadUrl: String
+        val downloadUrl: String,
+        // Delta update (v1.3.5): download URL of the patch for
+        // installed -> latest, plus the hashes the rebuilt APK must
+        // match. All three are null when no matching patch exists —
+        // then the full APK is downloaded as before.
+        val patchUrl: String? = null,
+        val patchSha256: String? = null,
+        val apkSha256: String? = null
     )
 
     sealed class CheckResult {
@@ -130,7 +153,10 @@ object UpdateChecker {
             val releaseBody = json.optString("body", "")
             // Machine-readable versionCode line (parsed below; never
             // shown — cleanReleaseNotes() strips it from the notes).
-            val code = Regex("""versionCode:\s*(\d+)""").find(releaseBody)
+            // Anchored to the line start: the body also carries a
+            // `remoteVersionCode:` line for the phone app, and an
+            // unanchored search would match inside it.
+            val code = Regex("""(?m)^versionCode:\s*(\d+)""").find(releaseBody)
                 ?.groupValues?.getOrNull(1)?.toIntOrNull()
             val notes = cleanReleaseNotes(releaseBody)
             val assets = json.optJSONArray("assets") ?: return CheckResult.Failed
@@ -145,10 +171,19 @@ object UpdateChecker {
             }
             // A release with no TV asset has nothing to install for us.
             if (downloadUrl == null) return CheckResult.UpToDate
+            // Delta patch (v1.3.5): only when the release carries a
+            // patch for exactly this installed build. Any failure here
+            // just means the full APK is downloaded instead.
+            val patch = findDeltaPatch(json, installedCode, installedName, versionName, code)
             val newer = if (code != null) code > installedCode
             else compareSemver(versionName, installedName) > 0
             return if (newer) {
-                CheckResult.UpdateAvailable(UpdateInfo(code, versionName, notes, downloadUrl))
+                CheckResult.UpdateAvailable(
+                    UpdateInfo(
+                        code, versionName, notes, downloadUrl,
+                        patch?.first, patch?.second, patch?.third
+                    )
+                )
             } else {
                 CheckResult.UpToDate
             }
@@ -157,6 +192,129 @@ object UpdateChecker {
         } finally {
             conn.disconnect()
         }
+    }
+
+    /**
+     * Delta patch lookup (v1.3.5): returns (patch download URL,
+     * expected patch SHA-256, expected rebuilt-APK SHA-256), or null
+     * when the release carries no patch for this installed build.
+     * Never throws — any failure means "use the full APK".
+     */
+    private fun findDeltaPatch(
+        releaseJson: JSONObject,
+        installedCode: Int,
+        installedName: String,
+        latestName: String,
+        latestCode: Int?
+    ): Triple<String, String, String>? {
+        try {
+            val assets = releaseJson.optJSONArray("assets") ?: return null
+            var metaUrl: String? = null
+            for (i in 0 until assets.length()) {
+                val asset = assets.optJSONObject(i) ?: continue
+                if (asset.optString("name") == PATCH_META_NAME) {
+                    metaUrl = asset.optString("browser_download_url", "")
+                        .takeIf { it.isNotBlank() }
+                    break
+                }
+            }
+            if (metaUrl == null) return null
+            val meta = fetchJsonObject(metaUrl) ?: return null
+            // The patch only applies to the exact build it was made
+            // from — a skipped version has no patch and must take the
+            // full APK instead.
+            if (meta.optInt("fromVersionCode", -1) != installedCode) return null
+            if (meta.optString("fromVersionName", "") != installedName) return null
+            if (latestCode != null) {
+                if (meta.optInt("toVersionCode", -1) != latestCode) return null
+            } else if (meta.optString("toVersionName", "") != latestName) {
+                return null
+            }
+            val patchFile = meta.optString("patchFile", "")
+                .takeIf { it.isNotBlank() } ?: return null
+            val patchSha256 = meta.optString("patchSha256", "")
+                .takeIf { it.isNotBlank() } ?: return null
+            val apkSha256 = meta.optString("apkSha256", "")
+                .takeIf { it.isNotBlank() } ?: return null
+            var patchUrl: String? = null
+            for (i in 0 until assets.length()) {
+                val asset = assets.optJSONObject(i) ?: continue
+                if (asset.optString("name") == patchFile) {
+                    patchUrl = asset.optString("browser_download_url", "")
+                        .takeIf { it.isNotBlank() }
+                    break
+                }
+            }
+            if (patchUrl == null) return null
+            return Triple(patchUrl, patchSha256, apkSha256)
+        } catch (e: Exception) {
+            return null
+        }
+    }
+
+    /** Small GET returning a parsed JSONObject, or null on any failure. */
+    private fun fetchJsonObject(url: String): JSONObject? {
+        var conn: HttpURLConnection? = null
+        return try {
+            conn = (URL(url).openConnection() as HttpURLConnection).apply {
+                connectTimeout = 5000
+                readTimeout = 10000
+                instanceFollowRedirects = true
+                setRequestProperty("Accept", "application/json")
+                setRequestProperty("User-Agent", "SC-Launcher")
+            }
+            if (conn.responseCode != HttpURLConnection.HTTP_OK) return null
+            JSONObject(conn.inputStream.bufferedReader().use { it.readText() })
+        } catch (e: Exception) {
+            null
+        } finally {
+            conn?.disconnect()
+        }
+    }
+
+    /** Lower-case hex SHA-256 of [data]. */
+    fun sha256Hex(data: ByteArray): String {
+        val digest = MessageDigest.getInstance("SHA-256").digest(data)
+        val sb = StringBuilder(digest.size * 2)
+        for (b in digest) sb.append("%02x".format(b))
+        return sb.toString()
+    }
+
+    /**
+     * Rebuilds the new APK from the installed one plus the patch
+     * (bsdiff via jbsdiff — pure JVM). The rebuilt file is only
+     * returned when its SHA-256 matches [expectedApkSha256]; any
+     * failure (wrong installed build, corrupt patch, hash mismatch)
+     * returns null and the caller falls back to the full APK
+     * download. Runs on a background thread; [onDone] runs on the
+     * main thread. Catches Throwable on purpose: a delta failure
+     * must never strand the update dialog.
+     */
+    fun applyDeltaPatch(
+        context: Context,
+        patchFile: File,
+        expectedApkSha256: String,
+        onDone: (File?) -> Unit
+    ) {
+        Thread {
+            var result: File? = null
+            try {
+                val oldBytes = File(context.applicationInfo.sourceDir).readBytes()
+                val patchBytes = patchFile.readBytes()
+                val out = ByteArrayOutputStream()
+                Patch.patch(oldBytes, patchBytes, out)
+                val rebuilt = out.toByteArray()
+                if (sha256Hex(rebuilt).equals(expectedApkSha256, ignoreCase = true)) {
+                    val file = File(context.cacheDir, TV_ASSET_NAME)
+                    FileOutputStream(file).use { it.write(rebuilt) }
+                    result = file
+                }
+            } catch (t: Throwable) {
+                result = null
+            }
+            val done = result
+            mainHandler.post { onDone(done) }
+        }.start()
     }
 
     /**
@@ -185,6 +343,7 @@ object UpdateChecker {
                 line.isNotEmpty() &&
                     !line.startsWith("#") &&
                     !line.startsWith("versionCode:") &&
+                    !line.startsWith("remoteVersionCode:") &&
                     !line.equals("what's new", ignoreCase = true) &&
                     !line.equals("what's new:", ignoreCase = true) &&
                     !line.contains(".apk", ignoreCase = true)
@@ -229,8 +388,23 @@ object UpdateChecker {
         onDone: (File?) -> Unit,
         isCancelled: () -> Boolean = { false }
     ) {
+        downloadFile(context, url, TV_ASSET_NAME, onProgress, onDone, isCancelled)
+    }
+
+    /**
+     * Same download as [downloadApk] but to an arbitrary cache file
+     * name — used for the delta patch file (v1.3.5).
+     */
+    fun downloadFile(
+        context: Context,
+        url: String,
+        fileName: String,
+        onProgress: (Int) -> Unit,
+        onDone: (File?) -> Unit,
+        isCancelled: () -> Boolean = { false }
+    ) {
         Thread {
-            val file = File(context.cacheDir, TV_ASSET_NAME)
+            val file = File(context.cacheDir, fileName)
             var result: File? = null
             try {
                 val conn = (URL(url).openConnection() as HttpURLConnection).apply {
