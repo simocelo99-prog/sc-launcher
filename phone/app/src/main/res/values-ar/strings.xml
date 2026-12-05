@@ -7,11 +7,14 @@
      here. Adding another language later is just a new values-xx folder. -->
 <resources>
     <string name="app_name">SC Launcher Remote</string>
-    <string name="app_version">1.2.2</string>
+    <string name="app_version">1.2.4</string>
     <!-- Premium Edition branding shown under the app name in the header. -->
     <string name="premium_edition">ريموت • مميز</string>
     <string name="about_title">حول SC Launcher Remote</string>
     <string name="about_button">حول</string>
+    <!-- Settings dialog title (v1.2.4): the header gear opens Language /
+         About / App updates from one dialog. -->
+    <string name="settings_title">الإعدادات</string>
     <string name="about_message">SC Launcher Remote – الإصدار المميز\n\nالإصدار %1$s\n\nالمطوّر: Mostafa Mahmoud\n\nالتواصل: SC.downloder@gmail.com</string>
 
     <!-- App language (System default / العربية / English). The Arabic and
@@ -55,7 +58,6 @@
     <string name="ip_hint">مثال: 192.168.1.20</string>
     <string name="ip_empty">أدخل عنوان IP أولًا</string>
     <string name="ip_invalid">هذا لا يبدو عنوان IP أو اسم مضيف صحيحًا</string>
-    <string name="not_connected">غير متصل بأي تلفاز بعد</string>
     <string name="loading">جارٍ التحميل…</string>
     <string name="load_failed">تعذّر التحميل — هل يمكن الوصول إلى التلفاز؟</string>
     <string name="save_failed">تعذّر الحفظ — تحقق من الاتصال وحاول مجددًا</string>

@@ -39,9 +39,13 @@ class DeviceFragment : Fragment() {
     private fun refresh() {
         val client = activity().makeClient()
         if (client == null) {
-            infoText.text = getString(R.string.not_connected)
+            // Not connected (v1.2.4): hide the info card instead of
+            // writing "Not connected to a TV yet" into it — the top
+            // connection card already shows the state, once.
+            infoText.visibility = View.GONE
             return
         }
+        infoText.visibility = View.VISIBLE
         infoText.text = getString(R.string.loading)
         Thread {
             try {

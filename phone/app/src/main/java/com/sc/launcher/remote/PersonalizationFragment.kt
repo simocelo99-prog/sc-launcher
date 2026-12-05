@@ -232,9 +232,10 @@ class PersonalizationFragment : Fragment() {
     private fun loadCurrent() {
         val client = activity().makeClient()
         if (client == null) {
-            statusText.text = getString(R.string.not_connected)
+            statusText.visibility = View.GONE
             return
         }
+        statusText.visibility = View.VISIBLE
         statusText.text = getString(R.string.loading)
         Thread {
             try {
@@ -328,7 +329,6 @@ class PersonalizationFragment : Fragment() {
     private fun postFields(fields: JSONObject) {
         val client = activity().makeClient()
         if (client == null) {
-            activity().showToast(getString(R.string.not_connected))
             return
         }
         Thread {
@@ -361,7 +361,6 @@ class PersonalizationFragment : Fragment() {
     private fun sendCustomBackground(uri: android.net.Uri) {
         val client = activity().makeClient()
         if (client == null) {
-            activity().showToast(getString(R.string.not_connected))
             return
         }
         statusText.text = getString(R.string.preparing_photo)
@@ -502,7 +501,6 @@ class PersonalizationFragment : Fragment() {
     private fun applyTheme(theme: Theme) {
         val client = activity().makeClient()
         if (client == null) {
-            activity().showToast(getString(R.string.not_connected))
             return
         }
         Thread {

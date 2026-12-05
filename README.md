@@ -1,4 +1,4 @@
-# SC Launcher – Premium Edition (v1.3.8)
+# SC Launcher – Premium Edition (v1.3.9)
 
 Custom Android TV launcher for the Sharp 4T 65" Google TV — and for
 Android TV / TV boxes in general (API 21+, Leanback and non-Leanback).
@@ -297,6 +297,14 @@ Phone also supports manual IP entry. After pairing, clients must send
 header `X-SC-Token` with the stored token on every call except
 `/api/pair` and `/api/ping`.
 
+### What's new in v1.3.9
+
+- **Phone cleanup (phone v1.2.4, TV unchanged):** the header pills
+  (Language / About / Updates) moved into a Settings gear menu, so the
+  app title is no longer crushed, and "Not connected to a TV" is shown
+  only once — in the top connection card — instead of three times at
+  once. The Connect button is now the single connect action.
+
 ### What's new in v1.3.8
 
 - **Luxury phone redesign:** deep black + gold + blue-neon remote and
@@ -565,7 +573,7 @@ D-pad PIN entry screen first; a correct PIN launches it.
 
 See `tv/README.md`. CI (`.github/workflows/build-apk.yml` for the TV app,
 `.github/workflows/build-phone-apk.yml` for the phone app) builds signed
-**release** APKs (v1.3.8 code 14, phone v1.2.3 code 6) with AGP 8.13.0 / Gradle 8.14.3 /
+**release** APKs (v1.3.8 code 14, phone v1.2.4 code 7) with AGP 8.13.0 / Gradle 8.14.3 /
 JDK 21 (same proven setup as SC Fast View), signed with the fixed
 SC Launcher release key (alias `sclauncher`, stored as GitHub secrets;
 backup under `~/workspace/sc-launcher-keystore/`).
@@ -621,7 +629,7 @@ against it, so do not change it without changing the apps too.
   `main`, wait for CI to go green, then create and push the tag
   `v<versionName>` pointing at that commit — the release workflow
   does the rest. Current release:
-  [v1.3.8](https://github.com/simocelo99-prog/sc-launcher/releases/tag/v1.3.8)
-  (TV `versionCode: 14`, phone `remoteVersionCode: 6` — luxury phone
-  redesign with working Power + HDMI, real app icons, real weather,
-  prayer times, uninstall dialog fix).
+  [v1.3.9](https://github.com/simocelo99-prog/sc-launcher/releases/tag/v1.3.9)
+  (TV `versionCode: 14`, phone `remoteVersionCode: 7` — phone-only
+  cleanup: header pills moved into Settings, connection status shown
+  once).

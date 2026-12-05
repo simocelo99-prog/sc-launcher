@@ -80,9 +80,10 @@ class ModesFragment : Fragment() {
     private fun refresh() {
         val client = activity().makeClient()
         if (client == null) {
-            stateText.text = getString(R.string.not_connected)
+            stateText.visibility = View.GONE
             return
         }
+        stateText.visibility = View.VISIBLE
         stateText.text = getString(R.string.loading)
         Thread {
             try {

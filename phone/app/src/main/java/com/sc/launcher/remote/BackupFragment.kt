@@ -116,7 +116,6 @@ class BackupFragment : Fragment() {
     private fun exportBackup() {
         val client = activity().makeClient()
         if (client == null) {
-            activity().showToast(getString(R.string.not_connected))
             return
         }
         statusText.text = getString(R.string.loading)
@@ -177,7 +176,6 @@ class BackupFragment : Fragment() {
     private fun importBackup(uri: Uri) {
         val client = activity().makeClient()
         if (client == null) {
-            activity().showToast(getString(R.string.not_connected))
             return
         }
         statusText.text = getString(R.string.loading)

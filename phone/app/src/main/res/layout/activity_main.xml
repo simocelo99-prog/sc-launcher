@@ -10,9 +10,10 @@
     android:background="@color/bg"
     android:orientation="vertical">
 
-    <!-- Header: SC logo + name + Premium Edition + About.
-         Title block is a vertical stack with weight 1 so the header fits
-         narrow phones (320dp) as well as tablets. -->
+    <!-- Header: SC logo + name + Premium Edition + Settings gear (v1.2.4).
+         Language / About / App updates moved into the Settings dialog so
+         the title block gets its full width back (the three pills used to
+         crush it until the title ellipsized into "•••" dots). -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
@@ -54,41 +55,22 @@
                 android:textSize="12sp" />
         </LinearLayout>
 
-        <!-- Language (System / العربية / English) sits next to About so it
-             is always one tap away; both buttons are wrap_content and the
-             title block shrinks (weight 1), so the header still fits 320dp. -->
-        <Button
-            android:id="@+id/language_button"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
+        <!-- Settings gear: opens the Settings dialog (Language / About /
+             App updates). Only the gear sits beside the title now, so the
+             title block keeps its full width on narrow phones too. -->
+        <ImageButton
+            android:id="@+id/settings_button"
+            android:layout_width="44dp"
+            android:layout_height="44dp"
             android:layout_marginStart="8dp"
-            android:background="@drawable/btn_pill_blue"
-            android:text="@string/language_button"
-            android:textColor="@color/neon_blue_light" />
-
-        <Button
-            android:id="@+id/about_button"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginStart="8dp"
-            android:background="@drawable/btn_pill_blue"
-            android:text="@string/about_button"
-            android:textColor="@color/neon_blue_light" />
-
-        <!-- In-app self-update (v1.2.0): opens the Updates dialog
-             (current version, check now, auto-check toggle). The title
-             block shrinks (weight 1) so the header still fits 320dp. -->
-        <Button
-            android:id="@+id/updates_button"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginStart="8dp"
-            android:background="@drawable/btn_pill_blue"
-            android:text="@string/updates_button"
-            android:textColor="@color/neon_blue_light" />
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="@string/settings_title"
+            android:src="@drawable/ic_settings" />
     </LinearLayout>
 
-    <!-- Connection status: gold-tinted card (mock). -->
+    <!-- Connection status: gold-tinted card (mock). CONNECT is the only
+         connect action (v1.2.4: the RETRY button duplicated it — with no
+         current device it just opened the same TV picker). -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
@@ -113,15 +95,6 @@
             android:text="@string/status_not_connected"
             android:textColor="@color/text"
             android:textSize="14sp" />
-
-        <Button
-            android:id="@+id/retry_button"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:background="@drawable/btn_pill_blue"
-            android:text="@string/retry"
-            android:textColor="@color/neon_blue_light"
-            android:visibility="gone" />
 
         <Button
             android:id="@+id/connect_button"

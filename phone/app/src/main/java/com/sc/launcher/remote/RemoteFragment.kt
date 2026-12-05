@@ -218,7 +218,6 @@ class RemoteFragment : Fragment() {
     private fun launchQuickApp(app: AppInfo, pin: String?) {
         val client = activity().makeClient()
         if (client == null) {
-            activity().showToast(getString(R.string.not_connected))
             return
         }
         Thread {
@@ -273,7 +272,6 @@ class RemoteFragment : Fragment() {
     private fun onPowerButton() {
         val client = activity().makeClient()
         if (client == null) {
-            activity().showToast(getString(R.string.not_connected))
             return
         }
         Thread {
@@ -406,7 +404,6 @@ class RemoteFragment : Fragment() {
     private fun onSourceButton() {
         val client = activity().makeClient()
         if (client == null) {
-            activity().showToast(getString(R.string.not_connected))
             return
         }
         Thread {

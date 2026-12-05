@@ -65,7 +65,6 @@ class WallpaperFragment : Fragment() {
     private fun setLevel(level: String) {
         val client = activity().makeClient()
         if (client == null) {
-            activity().showToast(getString(R.string.not_connected))
             return
         }
         setStatus(getString(R.string.sending))
@@ -85,7 +84,6 @@ class WallpaperFragment : Fragment() {
     private fun setAccent(hex: String) {
         val client = activity().makeClient()
         if (client == null) {
-            activity().showToast(getString(R.string.not_connected))
             return
         }
         Thread {
@@ -129,7 +127,6 @@ class WallpaperFragment : Fragment() {
     private fun sendPhotoAsWallpaper(uri: Uri) {
         val client = activity().makeClient()
         if (client == null) {
-            activity().showToast(getString(R.string.not_connected))
             return
         }
         setStatus(getString(R.string.preparing_photo))

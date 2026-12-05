@@ -5,7 +5,7 @@ app over the same Wi-Fi. LAN only — no cloud, no account, no ads, no
 analytics. **Completely free.**
 
 - Package: `com.sc.launcher.remote`
-- Version: **1.2.3 (code 6)**
+- Version: **1.2.4 (code 7)**
 - minSdk 23, targetSdk 34, compileSdk 34
 - Plain Views (no Compose), AndroidX appcompat + recyclerview +
   security-crypto only. HTTP via `HttpURLConnection` — no external HTTP libs.
@@ -15,7 +15,8 @@ analytics. **Completely free.**
 **SC Launcher – Premium Edition.** Completely free, SC branding
 throughout. The phone app is branded as such: the launcher label is
 **SC Launcher Remote**, the header shows **Premium Edition • Free** in
-gold under the app name, and the **About** button in the header opens a
+gold under the app name, and the gear in the header opens Settings
+(Language / About / App updates) — About opens a
 dialog with the edition, version, and storage version.
 
 Black × blue Neon × gold touches. Own personality — **not** a Google TV
@@ -76,7 +77,8 @@ no auth) — the release tag is `v<versionName>` and the body carries a
 `versionCode:` line is never the phone's version) plus release notes;
 the phone downloads the asset named `SC-Launcher-Remote.apk` (the TV
 app downloads `SC-Launcher-TV.apk`). A release is newer when its body
-`remoteVersionCode` is higher than the installed one. The header has an **Updates** button: current version, a
+`remoteVersionCode` is higher than the installed one. Settings → App
+updates shows the current version, a
 **Check for updates** action, and an auto-check-on-launch toggle
 (default ON, persisted in plain private prefs). A newer version shows
 a dialog with the version + release notes and Update / Later buttons;
@@ -165,8 +167,8 @@ source tree is ~304 KB.
 The phone app is bilingual. All user-visible strings live in
 `app/src/main/res/values/strings.xml` (English, the fallback) and
 `app/src/main/res/values-ar/strings.xml` (Arabic — every string has a
-translation with identical format arguments). The header has a
-**Language** button (next to About) with a 3-choice dialog: **System
+translation with identical format arguments). Settings → **Language**
+opens a 3-choice dialog: **System
 default / العربية / English**. Picking one persists immediately
 (`AppLocale`, plain private prefs — not a secret, so not in the
 encrypted TokenStore) and recreates the activity so the whole UI

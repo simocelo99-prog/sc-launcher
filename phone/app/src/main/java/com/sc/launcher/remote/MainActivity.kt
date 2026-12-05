@@ -12,6 +12,7 @@ import android.text.style.ForegroundColorSpan
 import android.view.View
 import android.widget.Button
 import android.widget.EditText
+import android.widget.ImageButton
 import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.TextView
@@ -43,7 +44,6 @@ class MainActivity : AppCompatActivity() {
     private lateinit var statusText: TextView
     private lateinit var statusDot: View
     private lateinit var connectButton: Button
-    private lateinit var retryButton: Button
     private lateinit var tabRemote: Button
     private lateinit var tabApps: Button
     private lateinit var tabWallpaper: Button
@@ -113,7 +113,6 @@ class MainActivity : AppCompatActivity() {
         statusText = findViewById(R.id.status_text)
         statusDot = findViewById(R.id.status_dot)
         connectButton = findViewById(R.id.connect_button)
-        retryButton = findViewById(R.id.retry_button)
         tabRemote = findViewById(R.id.tab_remote)
         tabApps = findViewById(R.id.tab_apps)
         tabWallpaper = findViewById(R.id.tab_wallpaper)
@@ -123,7 +122,6 @@ class MainActivity : AppCompatActivity() {
         tabBackup = findViewById(R.id.tab_backup)
 
         connectButton.setOnClickListener { showTvPicker() }
-        retryButton.setOnClickListener { retryConnection() }
 
         // Luxury header (v1.3.8, mock): "SC Launcher" with "Launcher"
         // in gold, over the luxury logo.
@@ -135,9 +133,10 @@ class MainActivity : AppCompatActivity() {
             3, headerText.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
         )
         headerTitle.text = headerSpannable
-        findViewById<Button>(R.id.about_button).setOnClickListener { showAboutDialog() }
-        findViewById<Button>(R.id.language_button).setOnClickListener { showLanguageDialog() }
-        findViewById<Button>(R.id.updates_button).setOnClickListener { showUpdateSettingsDialog() }
+        // Settings gear (v1.2.4): Language / About / App updates moved
+        // out of the header into one dialog, so the title is no longer
+        // crushed into "•••" dots by the three pills.
+        findViewById<ImageButton>(R.id.settings_button).setOnClickListener { showSettingsDialog() }
         tabRemote.setOnClickListener { showTab(TAB_REMOTE) }
         tabApps.setOnClickListener { showTab(TAB_APPS) }
         tabWallpaper.setOnClickListener { showTab(TAB_WALLPAPER) }
@@ -283,7 +282,6 @@ class MainActivity : AppCompatActivity() {
                 getString(R.string.status_connected_generic)
             }
             statusDot.setBackgroundResource(R.drawable.dot_green)
-            retryButton.visibility = View.GONE
             connectButton.text = getString(R.string.switch_tv)
         }
     }
@@ -292,7 +290,6 @@ class MainActivity : AppCompatActivity() {
         runOnUiThread {
             statusText.text = getString(R.string.status_connecting)
             statusDot.setBackgroundResource(R.drawable.dot_grey)
-            retryButton.visibility = View.GONE
         }
     }
 
@@ -300,7 +297,6 @@ class MainActivity : AppCompatActivity() {
         runOnUiThread {
             statusText.text = message
             statusDot.setBackgroundResource(R.drawable.dot_red)
-            retryButton.visibility = View.VISIBLE
         }
     }
 
@@ -332,22 +328,12 @@ class MainActivity : AppCompatActivity() {
         }.start()
     }
 
-    private fun retryConnection() {
-        val device = currentDevice
-        if (device != null) {
-            // Re-scan: the TV may have a new IP since we last saw it.
-            val found = discovered[device.host]
-            connectTo(found ?: device)
-        } else {
-            showTvPicker()
-        }
-    }
-
-    /** Send one remote key to the TV (background thread, 5 s timeout). */
+    /** Send one remote key to the TV (background thread, 5 s timeout).
+     *  Silent no-op when not connected (v1.2.4): the connection card
+     *  already shows the state, so no "Not connected" toast here. */
     fun sendKey(key: String) {
         val client = makeClient()
         if (client == null) {
-            showToast(getString(R.string.not_connected))
             return
         }
         Thread {
@@ -435,6 +421,30 @@ class MainActivity : AppCompatActivity() {
         host.length <= 253 && host.matches(Regex("[A-Za-z0-9._-]+"))
 
     // ---------------------------------------------------------------- About
+
+    /**
+     * Settings (v1.2.4): the header gear opens one small dialog with the
+     * three items that used to be header pills — Language, About, App
+     * updates — each opening its existing dialog, unchanged.
+     */
+    private fun showSettingsDialog() {
+        val items = arrayOf(
+            getString(R.string.language_button),
+            getString(R.string.about_button),
+            getString(R.string.updates_button)
+        )
+        AlertDialog.Builder(this)
+            .setTitle(R.string.settings_title)
+            .setItems(items) { _, which ->
+                when (which) {
+                    0 -> showLanguageDialog()
+                    1 -> showAboutDialog()
+                    else -> showUpdateSettingsDialog()
+                }
+            }
+            .setNegativeButton(R.string.cancel, null)
+            .show()
+    }
 
     /**
      * App language: System default / العربية / English. Each option is

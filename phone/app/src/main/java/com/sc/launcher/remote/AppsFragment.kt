@@ -135,7 +135,8 @@ class AppsFragment : Fragment() {
     private fun refresh() {
         val client = activity().makeClient()
         if (client == null) {
-            activity().showToast(getString(R.string.not_connected))
+            // Silent no-op when not connected (v1.2.4): the top
+            // connection card is the single visible state.
             return
         }
         Thread {
@@ -247,7 +248,8 @@ class AppsFragment : Fragment() {
     private fun launchApp(app: AppInfo, pin: String?) {
         val client = activity().makeClient()
         if (client == null) {
-            activity().showToast(getString(R.string.not_connected))
+            // Silent no-op when not connected (v1.2.4): the top
+            // connection card is the single visible state.
             return
         }
         Thread {

@@ -171,7 +171,24 @@ jobs:
           echo "versionCode: $VERSION_CODE (versionName $VERSION_NAME, tag $TAG, remoteVersionCode $REMOTE_CODE)"
           [ -n "$VERSION_CODE" ] || { echo "ERROR: could not read versionCode from tv/app/build.gradle"; exit 1; }
           [ -n "$REMOTE_CODE" ] || { echo "ERROR: could not read versionCode from phone/app/build.gradle"; exit 1; }
-          [ "v$VERSION_NAME" = "$TAG" ] || { echo "ERROR: tag $TAG does not match versionName $VERSION_NAME in tv/app/build.gradle"; exit 1; }
+          # The tag normally matches the TV versionName — but a
+          # phone-only release (TV unchanged) tags the new PHONE
+          # version instead, so allow the tag when the TV app did not
+          # change since the previous tag: same tv/app/build.gradle
+          # versionCode as the previous tag's. Still fails when the
+          # tag mismatches AND the TV changed.
+          if [ "v$VERSION_NAME" != "$TAG" ]; then
+            PREV_TAG=$(git describe --tags --abbrev=0 HEAD^ 2>/dev/null || true)
+            PREV_TV_CODE=""
+            if [ -n "$PREV_TAG" ]; then
+              PREV_TV_CODE=$(git show "$PREV_TAG:tv/app/build.gradle" | grep -m1 'versionCode' | grep -oE '[0-9]+')
+            fi
+            if [ -n "$PREV_TV_CODE" ] && [ "$PREV_TV_CODE" = "$VERSION_CODE" ]; then
+              echo "Phone-only release: tag $TAG does not match TV versionName $VERSION_NAME, but TV versionCode is unchanged ($VERSION_CODE) since $PREV_TAG — allowed"
+            else
+              echo "ERROR: tag $TAG does not match versionName $VERSION_NAME in tv/app/build.gradle and the TV app changed (previous TV versionCode ${PREV_TV_CODE:-unknown} != $VERSION_CODE)"; exit 1
+            fi
+          fi
 
           # Release notes: the versionCode line (machine-readable — the
           # apps parse this; it is never shown) + SHORT plain-language

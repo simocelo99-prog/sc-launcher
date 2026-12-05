@@ -1,11 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">SC Launcher Remote</string>
-    <string name="app_version">1.2.2</string>
+    <string name="app_version">1.2.4</string>
     <!-- Premium Edition branding shown under the app name in the header. -->
     <string name="premium_edition">Remote • Premium</string>
     <string name="about_title">About SC Launcher Remote</string>
     <string name="about_button">About</string>
+    <!-- Settings dialog title (v1.2.4): the header gear opens Language /
+         About / App updates from one dialog. -->
+    <string name="settings_title">Settings</string>
     <string name="about_message">SC Launcher Remote – Premium Edition\n\nVersion %1$s\n\nDeveloper: Mostafa Mahmoud\n\nContact: SC.downloder@gmail.com</string>
 
     <!-- App language (System default / العربية / English). The Arabic and
@@ -49,7 +52,6 @@
     <string name="ip_hint">e.g. 192.168.1.20</string>
     <string name="ip_empty">Enter an IP address first</string>
     <string name="ip_invalid">That doesn’t look like an IP address or hostname</string>
-    <string name="not_connected">Not connected to a TV yet</string>
     <string name="loading">Loading…</string>
     <string name="load_failed">Could not load — is the TV reachable?</string>
     <string name="save_failed">Could not save — check the connection and retry</string>
