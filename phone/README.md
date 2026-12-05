@@ -5,7 +5,7 @@ app over the same Wi-Fi. LAN only — no cloud, no account, no ads, no
 analytics. **Completely free.**
 
 - Package: `com.sc.launcher.remote`
-- Version: **1.0.0 (code 1)**
+- Version: **1.2.0 (code 3)**
 - minSdk 23, targetSdk 34, compileSdk 34
 - Plain Views (no Compose), AndroidX appcompat + recyclerview +
   security-crypto only. HTTP via `HttpURLConnection` — no external HTTP libs.
@@ -67,6 +67,31 @@ storage directly except through them:
   in `EncryptedSharedPreferences` with a plain-private-prefs fallback.
 - **UI — `MainActivity.kt` + the 7 fragments:** tabs, dialogs and
   lists only; each fragment owns one screen and calls `makeClient()`.
+
+**In-app self-update (v1.2.0).** The phone app checks for its own
+updates from the public GitHub API
+(`GET https://api.github.com/repos/simocelo99-prog/sc-launcher/releases/latest`,
+no auth) — the release tag is `v<versionName>` and the body carries a
+`versionCode: <code>` line plus release notes; the phone downloads the
+asset named `SC-Launcher-Remote.apk` (the TV app downloads
+`SC-Launcher-TV.apk`). A release is newer when its body `versionCode`
+is higher than the installed one, otherwise when its tag semver is
+higher. The header has an **Updates** button: current version, a
+**Check for updates** action, and an auto-check-on-launch toggle
+(default ON, persisted in plain private prefs). A newer version shows
+a dialog with the version + release notes and Update / Later buttons;
+Update downloads the APK to the app cache dir with a visible progress
+bar, then hands it to the system installer via a FileProvider URI
+(`REQUEST_INSTALL_PACKAGES` in the manifest,
+`res/xml/file_paths.xml`, authority
+`<package>.fileprovider`). **Honest limit, shown in the dialog:**
+on stock Android the app cannot install silently — the system
+installer always asks the user to confirm Install once, and
+"Install unknown apps" must be granted once (the app opens the
+system screen for it and continues the update when the user comes
+back). No root, no silent install. A failed check (no network,
+non-200, malformed JSON) shows a short toast, never a crash; a
+cancelled/failed download deletes its partial file.
 
 **Versioned phone-side storage (current version: 1).** The stored
 state carries a `store_version` key (`TokenStore.STORE_VERSION = 1`).
@@ -225,9 +250,14 @@ phone/
   app/src/main/AndroidManifest.xml
   app/src/main/java/com/sc/launcher/remote/
     MainActivity.kt        # tabs, connection status, discovery, pairing,
-                           #   language dialog (System / العربية / English)
+                           #   language dialog (System / العربية / English),
+                           #   in-app self-update dialogs + download (v1.2.0)
     AppLocale.kt           # per-app language persistence + locale wrap
     TvClient.kt            # full protocol client (HttpURLConnection, 5 s timeouts)
+    UpdateChecker.kt       # self-update check: GitHub releases/latest,
+                           #   versionCode/semver newer-rule, auto-check toggle
+    UpdateInstaller.kt     # self-update download (progress, cancel) + install
+                           #   via FileProvider, unknown-sources gate
     TokenStore.kt          # per-TV token, EncryptedSharedPreferences,
                            #   versioned store (STORE_VERSION = 1) + migration
     Discovery.kt           # UDP broadcast listener, port 4568
@@ -242,7 +272,8 @@ phone/
     ModesFragment.kt       # Kids Mode + Performance Mode
     BackupFragment.kt      # backup export (save/share) + import/restore
   app/src/main/res/        # layouts, values, values-ar (Arabic strings),
-                           #   drawables (incl. ic_sc_logo.xml)
+                           #   drawables (incl. ic_sc_logo.xml),
+                           #   xml/file_paths.xml (FileProvider cache paths)
 ```
 
 ## Not verified locally

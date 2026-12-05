@@ -1,4 +1,4 @@
-# SC Launcher – Premium Edition (v1.1.0)
+# SC Launcher – Premium Edition (v1.2.0)
 
 Custom Android TV launcher for the Sharp 4T 65" Google TV — and for
 Android TV / TV boxes in general (API 21+, Leanback and non-Leanback).
@@ -8,7 +8,7 @@ fast and light for low-end Android TV. Completely free, SC branding
 throughout.
 
 - `tv/` — the native Kotlin TV app (package `com.sc.launcher`, minSdk 21,
-  targetSdk 34, version 1.1.0 code 2). See `tv/README.md` for the build.
+  targetSdk 34, version 1.2.0 code 3). See `tv/README.md` for the build.
 - The phone companion app implements the client side of the protocol
   below; both apps must implement it exactly as written here.
 
@@ -209,6 +209,44 @@ Animations are cosmetic only and never slow app launching. Pressing OK
 on an app fires the launch intent IMMEDIATELY on that key press; no
 entrance animation gates the intent and no animation holds the UI thread.
 
+## In-app self-update (v1.2)
+
+The TV app updates itself from GitHub releases — no sideloading, no
+re-pairing. Settings > App updates shows the installed version, a
+"Check for updates now" action, and an automatic-check toggle
+(default ON); when ON, MainActivity checks once per launch, a few
+seconds after the home UI is up, so the check never delays the home
+screen. A manual check reports the outcome with a short toast
+(up to date / check failed); an automatic check stays silent unless an
+update exists.
+
+- **Source (fixed contract, shared with the phone app and the release
+  workflow):** `GET https://api.github.com/repos/simocelo99-prog/sc-launcher/releases/latest`
+  (public repo, no auth). Release tag `v<versionName>`; the release body
+  carries a machine-readable `versionCode: <code>` line plus human
+  release notes. Stable asset names per release: the TV app downloads
+  `SC-Launcher-TV.apk` (via its `browser_download_url`), the phone app
+  downloads `SC-Launcher-Remote.apk`.
+- **Newer-version rule:** the `versionCode` from the release body wins
+  when present, otherwise the tag semver is compared with the installed
+  versionName.
+- **Prompt:** a Neon-styled dialog with the new version number and the
+  release notes, Update / Later buttons, fully D-pad navigable with
+  "Update" focused by default. Download shows a visible progress bar
+  (the APK goes to the app cache dir); Back cancels it.
+- **Install:** via FileProvider + `ACTION_VIEW`
+  (`application/vnd.android.package-archive`). If "Install unknown
+  apps" is not granted yet (API 26+), a Neon dialog explains the
+  one-time step and opens system settings
+  (`ACTION_MANAGE_UNKNOWN_APP_SOURCES`); coming back re-checks and
+  starts the install automatically.
+- **Honest limit (shown in the dialog, not hidden):** on stock Android
+  the app CANNOT install silently — the system installer always asks the
+  user to confirm Install once, and "Install unknown apps" must be
+  granted once. No root, no silent install.
+- **Failure behaviour:** no network / non-200 / malformed JSON / missing
+  TV asset = "no update" (never a crash, never a dialog on its own).
+
 ---
 
 ## Phone protocol (TV = server, phone = client)
@@ -304,7 +342,7 @@ volume keys adjust `AudioManager` `STREAM_MUSIC`. Responds `{"ok":true}`.
 
 ### Ping & device info
 
-`GET /api/ping` → `{"ok":true,"name":"SC Launcher","version":"1.1.0"}`.
+`GET /api/ping` → `{"ok":true,"name":"SC Launcher","version":"1.2.0"}`.
 
 `GET /api/device-info` →
 `{"model","androidVersion","ipAddress","storageTotalBytes","storageFreeBytes","ramTotalBytes","ramAvailableBytes","internetConnected"}`
@@ -420,7 +458,7 @@ D-pad PIN entry screen first; a correct PIN launches it.
 
 See `tv/README.md`. CI (`.github/workflows/build-apk.yml` for the TV app,
 `.github/workflows/build-phone-apk.yml` for the phone app) builds signed
-**release** APKs (v1.1.0 code 2) with AGP 8.13.0 / Gradle 8.14.3 /
+**release** APKs (v1.2.0 code 3) with AGP 8.13.0 / Gradle 8.14.3 /
 JDK 21 (same proven setup as SC Fast View), signed with the fixed
 SC Launcher release key (alias `sclauncher`, stored as GitHub secrets;
 backup under `~/workspace/sc-launcher-keystore/`).
@@ -472,5 +510,5 @@ against it, so do not change it without changing the apps too.
   `main`, wait for CI to go green, then create and push the tag
   `v<versionName>` pointing at that commit — the release workflow
   does the rest. Current release:
-  [v1.1.0](https://github.com/simocelo99-prog/sc-launcher/releases/tag/v1.1.0)
-  (`versionCode: 2`, home redesign).
+  [v1.2.0](https://github.com/simocelo99-prog/sc-launcher/releases/tag/v1.2.0)
+  (`versionCode: 3`, in-app self-update).

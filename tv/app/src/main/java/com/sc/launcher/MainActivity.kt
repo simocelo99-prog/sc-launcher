@@ -275,8 +275,9 @@ class MainActivity : AppCompatActivity(), RemoteBus.Listener, LauncherServer.Lis
         // the home UI is up so it NEVER delays the home screen or app
         // launching. Runs once per launch; silent when there is nothing
         // to install (or when the check fails). Toggle in Settings >
-        // App updates (default ON).
-        if (prefs.autoUpdateCheck) {
+        // App updates (default ON). Suppressed in Kids Mode: children
+        // must never see an update/download dialog.
+        if (prefs.autoUpdateCheck && !prefs.kidsMode) {
             Handler(Looper.getMainLooper()).postDelayed({
                 if (!isFinishing) UpdateChecker.checkAndPrompt(this, manual = false)
             }, 3000)
