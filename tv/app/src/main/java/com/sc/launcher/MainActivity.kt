@@ -1,6 +1,5 @@
 package com.sc.launcher
 
-import android.app.ActivityManager
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -247,7 +246,8 @@ class MainActivity : AppCompatActivity(), RemoteBus.Listener, LauncherServer.Lis
 
     private val sidebarIds = setOf(
         R.id.navHome, R.id.navIptv, R.id.navApps,
-        R.id.navFavorites, R.id.navQuick, R.id.navSettings
+        R.id.navFavorites, R.id.navQuick, R.id.navSettings,
+        R.id.navCloseAll
     )
 
     private val packageReceiver = object : BroadcastReceiver() {
@@ -325,6 +325,10 @@ class MainActivity : AppCompatActivity(), RemoteBus.Listener, LauncherServer.Lis
         findViewById<View>(R.id.navFavorites).setOnClickListener { focusFavorites() }
         findViewById<View>(R.id.navQuick).setOnClickListener { openQuickControl() }
         findViewById<View>(R.id.navSettings).setOnClickListener { openSettings() }
+        // v1.3.3 CLOSE ALL: one press closes every open app (see
+        // closeAllApps) — the sidebar stays open, the kills run on a
+        // background thread, and a toast reports how many were closed.
+        findViewById<View>(R.id.navCloseAll).setOnClickListener { closeAllApps() }
 
         // Record every focus change: this is what makes exact focus
         // restore possible when the user returns from an opened app.
@@ -474,54 +478,59 @@ class MainActivity : AppCompatActivity(), RemoteBus.Listener, LauncherServer.Lis
     }
 
     /**
-     * AUTO-CLOSE ON EXIT (v1.3.2): kill the background processes of the
-     * app the user just exited, freeing its RAM. This is
+     * AUTO-CLOSE ON EXIT (v1.3.2, set-based + shared helper since
+     * v1.3.3): kill the background processes of every app the user
+     * just exited, freeing their RAM. This is
      * ActivityManager.killBackgroundProcesses — a background-process
      * kill, NOT a system force-stop: the app's data, defaults and state
      * are untouched, and Android may restart its background components
      * if needed. It runs only when the launcher is actually resumed on
      * top (so an app the user re-launched in the meantime is never
-     * touched) and only once per launch — consumeLastLaunchedPackage()
+     * touched) and only once per launch — consumePendingAutoClose()
      * clears the tracker, so a later resume (e.g. back from Settings)
      * does not re-kill. No-op when no app was launched (first launch,
      * return from Settings, ...). The kill itself runs on a background
-     * thread ([autoCloseApp]), posted after the dock is drawn, so it
-     * never adds work to the already-heavy resume path. Excluded: the
-     * launcher itself, and core Android system packages ("android" /
-     * "com.android.*") — see [autoCloseApp]. Preinstalled user-facing
-     * apps (Netflix, YouTube, Prime Video, ...) ARE closed: on a Google
-     * TV they carry FLAG_SYSTEM, and excluding all of them would gut
-     * the feature. The kill is safe for them — killBackgroundProcesses
-     * only ever touches BACKGROUND processes: a foreground app's
-     * process is left alone by the system even if the kill is requested
-     * while the app is in front.
+     * thread, posted after the dock is drawn, so it never adds work to
+     * the already-heavy resume path. Excluded: the launcher itself,
+     * and core Android system packages ("android" /
+     * "com.android.*"). Preinstalled user-facing apps (Netflix,
+     * YouTube, Prime Video, ...) ARE closed: on a Google TV they carry
+     * FLAG_SYSTEM, and excluding all of them would gut the feature.
+     * The kill is safe for them — killBackgroundProcesses only ever
+     * touches BACKGROUND processes: a foreground app's process is left
+     * alone by the system even if the kill is requested while the app
+     * is in front. All of the above lives in [AutoClose], shared with
+     * AppsActivity so the two activities cannot drift apart.
      */
     private fun scheduleAutoClose() {
-        val pkg = AppRepository.consumeLastLaunchedPackage() ?: return
-        // Post after the dock is drawn — never on the resume path itself.
-        dockRow.post {
-            if (!launcherResumed || isFinishing) return@post
-            Thread {
-                autoCloseApp(pkg)
-            }.apply { isDaemon = true; start() }
-        }
+        AutoClose.scheduleAutoClose(this, dockRow) { launcherResumed }
     }
 
-    private fun autoCloseApp(pkg: String) {
-        if (pkg.isBlank() || pkg == packageName) return
-        try {
-            // Never kill core Android system packages — but DO close
-            // preinstalled user-facing apps (Netflix, YouTube, Prime
-            // Video, ...): on a Google TV they carry FLAG_SYSTEM, and
-            // excluding all of them would gut the feature. The kill is
-            // a background-process kill only, never a force-stop.
-            if (pkg == "android" || pkg.startsWith("com.android.")) return
-            val am = getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
-            am.killBackgroundProcesses(pkg)
-        } catch (e: Exception) {
-            // Best effort: the app was uninstalled since, or the kill was
-            // refused — the launcher must never crash over this.
-        }
+    /**
+     * CLOSE ALL (v1.3.3): one press closes every open app except the
+     * launcher itself. Enumerates the running processes and kills each
+     * one's background processes (see [AutoClose.closeAllRunning]) on
+     * a daemon background thread, so the sidebar stays responsive
+     * while the kills run — the sidebar stays OPEN and the toast below
+     * confirms the result. The launcher itself, "android" and
+     * "com.android.*" are never touched; preinstalled user-facing apps
+     * (Netflix, YouTube, Prime Video, ...) ARE closed. HONEST LIMIT:
+     * this is the same hidden kill as auto-close, so apps running a
+     * service (IPTV players, Spotify, App Locker, ...) survive it —
+     * Android only lets killBackgroundProcesses kill truly cached
+     * processes, and no sideloaded launcher can force-stop them.
+     */
+    private fun closeAllApps() {
+        Thread {
+            val closed = AutoClose.closeAllRunning(this)
+            runOnUiThread {
+                Toast.makeText(
+                    this,
+                    getString(R.string.closed_apps_count, closed),
+                    Toast.LENGTH_SHORT
+                ).show()
+            }
+        }.apply { isDaemon = true; start() }
     }
 
     override fun onHomeRequested() = goHome()
@@ -651,6 +660,7 @@ class MainActivity : AppCompatActivity(), RemoteBus.Listener, LauncherServer.Lis
         findViewById<View>(R.id.navFavorites).visibility = View.GONE
         findViewById<View>(R.id.navQuick).visibility = View.GONE
         findViewById<View>(R.id.navSettings).visibility = View.GONE
+        findViewById<View>(R.id.navCloseAll).visibility = View.GONE
         settingPill.visibility = View.GONE
         findViewById<View>(R.id.navHome).setOnClickListener { goHome() }
         // Add the Exit tile if not present yet.
@@ -690,6 +700,7 @@ class MainActivity : AppCompatActivity(), RemoteBus.Listener, LauncherServer.Lis
         findViewById<View>(R.id.navFavorites).visibility = View.VISIBLE
         findViewById<View>(R.id.navQuick).visibility = View.VISIBLE
         findViewById<View>(R.id.navSettings).visibility = View.VISIBLE
+        findViewById<View>(R.id.navCloseAll).visibility = View.VISIBLE
         settingPill.visibility = View.VISIBLE
         sidebar.findViewWithTag<View>("exitKids")?.let { sidebar.removeView(it) }
     }

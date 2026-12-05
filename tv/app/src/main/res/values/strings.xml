@@ -3,6 +3,8 @@
     <string name="app_name">SC Launcher – Premium Edition</string>
     <string name="home">Home</string>
     <string name="favorites">Favorites</string>
+    <string name="close_all">Close all apps</string>
+    <string name="closed_apps_count">Closed %1$d apps</string>
     <string name="quick_control">Quick Control</string>
     <string name="recent">Recent</string>
     <string name="iptv">IPTV</string>

@@ -154,10 +154,11 @@ class AppRepository(private val context: Context, private val prefs: Prefs) {
      * press — no animation, no delay, nothing on the UI thread may gate it.
      * Every successful launch (TV remote AND phone /api/launch, which both
      * funnel through here) records the launch time for the Recent row.
-     * It also records the package as [lastLaunchedPackage] so
-     * MainActivity can auto-close it when the user exits back to the
-     * launcher (v1.3.2). PIN-unlock launches (KidsPinActivity) and the
-     * Apps grid funnel through here too, so they are covered as well.
+     * It also records the package in [pendingAutoClose] so
+     * MainActivity / AppsActivity can auto-close it when the user exits
+     * back to the launcher (v1.3.2, set-based since v1.3.3). PIN-unlock
+     * launches (KidsPinActivity) and the Apps grid funnel through here
+     * too, so they are covered as well.
      */
     fun launch(pkg: String): Boolean {
         val intent = context.packageManager.getLaunchIntentForPackage(pkg)
@@ -166,7 +167,7 @@ class AppRepository(private val context: Context, private val prefs: Prefs) {
         return try {
             context.startActivity(intent)
             prefs.recordRecent(pkg)
-            lastLaunchedPackage = pkg
+            synchronized(pendingLock) { pendingAutoClose.add(pkg) }
             true
         } catch (e: Exception) {
             false
@@ -226,26 +227,43 @@ class AppRepository(private val context: Context, private val prefs: Prefs) {
         }
 
         /**
-         * AUTO-CLOSE (v1.3.2): package of the last app successfully
-         * launched through [launch] (any path: dock, Apps grid, phone
-         * /api/launch, PIN-unlock, IPTV). MainActivity reads and clears
-         * it on resume (see [consumeLastLaunchedPackage]) and kills
-         * that app's background processes once the user is back on the
-         * launcher. Volatile: launch() runs on the main thread and on
-         * the phone-server thread; the read happens on the main thread.
+         * AUTO-CLOSE (v1.3.2, set-based since v1.3.3): packages of the
+         * apps successfully launched through [launch] (any path: dock,
+         * Apps grid, phone /api/launch, PIN-unlock, IPTV) that have not
+         * been auto-closed yet. MainActivity and AppsActivity read and
+         * clear the set on resume (see [consumePendingAutoClose]) and
+         * kill those apps' background processes once the user is back
+         * on the launcher.
+         *
+         * A SET, not a single slot (v1.3.3 fix): with one slot, launching
+         * a second app before returning home overwrote the first
+         * package, so the first app was never auto-closed. All access
+         * is guarded by [pendingLock]: launch() runs on the main thread
+         * and on the phone-server thread; the read happens on the main
+         * thread.
          */
-        @Volatile
-        var lastLaunchedPackage: String? = null
-            private set
+        private val pendingAutoClose = mutableSetOf<String>()
+        private val pendingLock = Any()
 
-        /** Read the last launched package and clear it, so it is only
-         * auto-closed once — a later resume (e.g. back from Settings)
-         * must not re-kill it. Returns null when no app was launched
-         * (first launch, return from Settings, ...). */
-        fun consumeLastLaunchedPackage(): String? {
-            val pkg = lastLaunchedPackage
-            lastLaunchedPackage = null
-            return pkg
+        /** Read all pending packages and clear the set, so each app is
+         * only auto-closed once — a later resume (e.g. back from
+         * Settings) must not re-kill it. Returns an empty set when no
+         * app was launched (first launch, return from Settings, ...). */
+        fun consumePendingAutoClose(): Set<String> {
+            synchronized(pendingLock) {
+                if (pendingAutoClose.isEmpty()) return emptySet()
+                val copy = pendingAutoClose.toSet()
+                pendingAutoClose.clear()
+                return copy
+            }
+        }
+
+        /** Put packages back into the pending set (v1.3.3): when a
+         * scheduled kill is dropped because the user left the launcher
+         * again before the posted runnable ran, the packages are
+         * re-queued instead of lost, so the next resume retries. */
+        fun requeuePendingAutoClose(pkgs: Set<String>) {
+            synchronized(pendingLock) { pendingAutoClose.addAll(pkgs) }
         }
 
         val KNOWN_IPTV_PACKAGES = listOf(

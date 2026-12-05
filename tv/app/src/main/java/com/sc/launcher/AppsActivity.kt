@@ -26,6 +26,8 @@ class AppsActivity : AppCompatActivity() {
     private lateinit var grid: RecyclerView
     private lateinit var recentRow: RecyclerView
     private lateinit var recentTitle: View
+    /** True while this activity is resumed on top (see MainActivity.launcherResumed). */
+    private var appsResumed = false
     private var apps: List<AppInfo> = emptyList()
     /** Package of the tile focused when leaving (restored exactly on return). */
     private var savedPkg: String? = null
@@ -117,7 +119,13 @@ class AppsActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        appsResumed = true
         refresh() // picks up uninstalls / hides done elsewhere
+        // v1.3.3 AUTO-CLOSE: an app launched from this grid exits back
+        // HERE, not to the home dock — schedule the kill from the grid
+        // too (shared helper with MainActivity), posted after the grid
+        // is drawn, so the app is killed the moment he lands back here.
+        AutoClose.scheduleAutoClose(this, grid) { appsResumed }
         // Focus restore: exact tile if it still exists, else first tile.
         grid.post {
             val pos = savedPkg?.let { pkg -> apps.indexOfFirst { it.packageName == pkg } }
@@ -139,6 +147,7 @@ class AppsActivity : AppCompatActivity() {
 
     override fun onPause() {
         super.onPause()
+        appsResumed = false
         // Save the focused tile before leaving (e.g. an app was launched).
         val tag = window.decorView.findFocus()?.tag as? String
         if (tag != null && tag.startsWith("app:")) savedPkg = tag.removePrefix("app:")
