@@ -518,5 +518,5 @@ against it, so do not change it without changing the apps too.
   `main`, wait for CI to go green, then create and push the tag
   `v<versionName>` pointing at that commit — the release workflow
   does the rest. Current release:
-  [v1.2.0](https://github.com/simocelo99-prog/sc-launcher/releases/tag/v1.2.0)
-  (`versionCode: 3`, in-app self-update).
+  [v1.3.1](https://github.com/simocelo99-prog/sc-launcher/releases/tag/v1.3.1)
+  (`versionCode: 6`, favorites-removal fix).
