@@ -189,16 +189,32 @@
             android:layout_height="match_parent"
             android:background="#80000000" />
 
-        <LinearLayout
-            android:id="@+id/sidebar"
+        <!-- v1.3.4: the sidebar column is wrapped in a ScrollView — the
+             fixed-height column (~776dp of items) is taller than the
+             ~540dp viewport on a 1080p TV, so Close All / Quick Control
+             and the weather card were laid out below the screen and
+             unreachable. fillViewport keeps the weight spacer pinning
+             the weather card to the bottom when content is short; D-pad
+             focus auto-scrolls the ScrollView to the focused child, so
+             every item is reachable. The inner LinearLayout keeps
+             id=sidebar (MainActivity holds it as a LinearLayout and
+             addView()s the Kids-Mode exit tile into it). -->
+        <ScrollView
             android:layout_width="@dimen/sidebar_width"
             android:layout_height="match_parent"
+            android:background="#071233"
+            android:fillViewport="true"
+            android:scrollbars="none">
+
+        <LinearLayout
+            android:id="@+id/sidebar"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
             android:orientation="vertical"
             android:paddingStart="20dp"
             android:paddingEnd="20dp"
             android:paddingTop="28dp"
-            android:paddingBottom="16dp"
-            android:background="#071233">
+            android:paddingBottom="16dp">
 
             <!-- Logo: SC + play triangle + "Launcher" -->
             <LinearLayout
@@ -408,5 +424,6 @@
                 </LinearLayout>
             </LinearLayout>
         </LinearLayout>
+        </ScrollView>
     </FrameLayout>
 </FrameLayout>
