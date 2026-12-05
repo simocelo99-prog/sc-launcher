@@ -177,7 +177,7 @@
     <string name="glow_green">أخضر</string>
     <string name="glow_gold">ذهبي</string>
     <string name="section_order_note">ترتيب الأقسام (اضغط OK على أي صف لنقله)</string>
-    <string name="section_order_vestigial">الشاشة الرئيسية الآن صف واحد من المفضلة (الإصدار 1.1) — ترتيب الأقسام محفوظ لتطبيق الهاتف لكنه لم يعد يغيّر الشاشة الرئيسية.</string>
+    <string name="section_order_vestigial">الشاشة الرئيسية الآن صف واحد من كل التطبيقات (الإصدار 1.3) — ترتيب الأقسام محفوظ لتطبيق الهاتف لكنه لم يعد يغيّر الشاشة الرئيسية.</string>
     <string name="section_quick_favorites">الوصول السريع (المفضلة)</string>
     <string name="section_wallpapers_card">بطاقة الخلفيات الديناميكية</string>
     <string name="section_order_travel_note">ملاحظة: بطاقة الخلفيات الديناميكية تجلس بجانب صف التطبيقات المثبتة في التصميم، لذا تتحرك مع ذلك الصف.</string>
@@ -241,7 +241,7 @@
 
     <!-- Settings: about. -->
     <string name="about_identity">مجاني تمامًا. علامة SC في كل مكان — لانشر له هويته الخاصة، وليس نسخة من Google TV.</string>
-    <string name="about_version">الإصدار 1.2.1 — يعمل على Android TV وأجهزة TV Box (أندرويد 5.0 / API 21 وأحدث)، Leanback وغير Leanback، 720p / 1080p / 4K.</string>
+    <string name="about_version">الإصدار 1.3.0 — يعمل على Android TV وأجهزة TV Box (أندرويد 5.0 / API 21 وأحدث)، Leanback وغير Leanback، 720p / 1080p / 4K.</string>
     <string name="about_fast">سريع ومستقر وقابل للتوسع: بدون إعلانات، بدون ملفات ثقيلة، ويعمل دون اتصال على الواي فاي المنزلي.</string>
 
     <!-- Settings: default apps. -->

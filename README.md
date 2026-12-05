@@ -1,4 +1,4 @@
-# SC Launcher – Premium Edition (v1.2.1)
+# SC Launcher – Premium Edition (v1.3.0)
 
 Custom Android TV launcher for the Sharp 4T 65" Google TV — and for
 Android TV / TV boxes in general (API 21+, Leanback and non-Leanback).
@@ -8,20 +8,23 @@ fast and light for low-end Android TV. Completely free, SC branding
 throughout.
 
 - `tv/` — the native Kotlin TV app (package `com.sc.launcher`, minSdk 21,
-  targetSdk 34, version 1.2.1 code 4). See `tv/README.md` for the build.
+  targetSdk 34, version 1.3.0 code 5). See `tv/README.md` for the build.
 - The phone companion app implements the client side of the protocol
   below; both apps must implement it exactly as written here.
 
-## Home screen (v1.1 redesign)
+## Home screen (v1.3 redesign)
 
 Full-screen photo wallpaper (the user's photo or the built-in level),
 nothing translucent over it except a subtle dark gradient scrim across
 the bottom ~25% so tile labels stay readable on any wallpaper, light or
-dark. Minimal top bar: a "Setting" pill top-left (opens Settings) and
-live clock + date + weather (24° Cairo) top-right. ONE bottom dock row
-of large rounded-square tiles = favorites / Quick Access (icon + label
-below the icon, same tile component as v1). No hero banner, no
-persistent sidebar, no persistent bottom hints bar, no other rows.
+dark. Minimal top bar: a compact "Setting" pill top-left (opens
+Settings) and live clock + date + weather (24° Cairo) top-right. ONE
+wide bottom dock row of small tiles = ALL visible apps on a
+translucent dark-navy strip: favorites first (in their custom order,
+★-marked), then the rest alphabetically by label. The dock scrolls
+horizontally; the wallpaper stays fully visible above the strip. No
+hero banner, no persistent sidebar, no persistent bottom hints bar, no
+other rows.
 
 The sidebar is an OVERLAY now: Left from the dock's first tile (or
 from the Setting pill) opens it; Right returns to the dock (last
@@ -41,7 +44,7 @@ menu and from Settings > Manage Apps.
 ## Remote navigation (Phase 1 — locked model, v1.1 layout)
 
 - **Up / Down:** move between SECTIONS — top bar (Setting pill) ↔
-  dock (favorites). The dock column is kept when moving between them.
+  dock (all apps). The dock column is kept when moving between them.
 - **Left / Right:** move between tiles INSIDE the dock.
 - **OK:** open the focused app. **Back:** go back; when the sidebar
   overlay is open, Back closes it first. **Home:** return to the home
@@ -103,15 +106,20 @@ reach it immediately.
 
 ## App management (v1)
 
-- **Favorites:** the dock IS the favorites row. Defaults (if
-  installed): IPTV, YouTube, Netflix, Prime Video. Any app can be added
-  to / removed from favorites; persists in SharedPreferences.
+- **Favorites:** the dock shows ALL visible apps, favorites first
+  (★-marked, in their custom order), then the rest alphabetically.
+  Defaults (if installed): IPTV, YouTube, Netflix, Prime Video. Any
+  app can be added to / removed from favorites; persists in
+  SharedPreferences.
 - **Hide:** any app can be hidden. Hidden apps disappear from home rows
   and the app grid; they stay visible in Settings > Manage Apps with an
   unhide option.
-- **Reorder by remote:** long-press OK on a tile (or the MENU key) opens
-  the Neon context menu; "Move" enters move mode — D-pad left/right
-  moves the tile, OK confirms, Back cancels. Order persists.
+- **Reorder by remote:** long-press OK on a favorite tile (or the MENU
+  key) opens the Neon context menu; "Move" enters move mode — D-pad
+  left/right moves the tile within the favorites block at the front of
+  the dock, OK confirms, Back cancels. Order persists. (Move is
+  favorites-only: non-favorites stay alphabetical after the favorites;
+  add an app to favorites first, then move it.)
 - **Uninstall:** context menu "Uninstall" fires the standard
   `ACTION_DELETE` intent (`package:` URI). The Android system shows the
   confirmation dialog on the TV; the launcher refreshes afterwards
@@ -166,7 +174,7 @@ If a value cannot be read it shows "unavailable", never a fake number.
   menu transparency (0–100%, D-pad slider). All persist in
   SharedPreferences and apply live on the home screen. NOTE (v1.1):
   section order is VESTIGIAL on the home screen — the home is a single
-  favorites dock now, so the stored order is ignored there. The setting
+  all-apps dock now, so the stored order is ignored there. The setting
   is kept (and still carried by GET/POST /api/personalization and by
   backup) so the phone companion keeps working unchanged; the reorder
   UI in Settings was removed because it would change nothing. Menu
@@ -314,7 +322,7 @@ volume keys adjust `AudioManager` `STREAM_MUSIC`. Responds `{"ok":true}`.
   to `"neon"|"flat"` only (unknown values ignored); the phone companion
   already reads/sends it under the same field name. NOTE (v1.1):
   `sectionOrder` is still stored and returned, but the home screen is a
-  single favorites dock now and ignores it.
+  single all-apps dock now and ignores it.
 - `GET /api/themes` → `[{"id","name","glow","background","iconShape"}, ...]`
   — bundled themes plus the user's own wallpapers sent from the phone.
 - `POST /api/themes/apply` `{"themeId":"neon-blue"}` → `{"ok":true}` —
@@ -342,7 +350,7 @@ volume keys adjust `AudioManager` `STREAM_MUSIC`. Responds `{"ok":true}`.
 
 ### Ping & device info
 
-`GET /api/ping` → `{"ok":true,"name":"SC Launcher","version":"1.2.1"}`.
+`GET /api/ping` → `{"ok":true,"name":"SC Launcher","version":"1.3.0"}`.
 
 `GET /api/device-info` →
 `{"model","androidVersion","ipAddress","storageTotalBytes","storageFreeBytes","ramTotalBytes","ramAvailableBytes","internetConnected"}`
@@ -458,7 +466,7 @@ D-pad PIN entry screen first; a correct PIN launches it.
 
 See `tv/README.md`. CI (`.github/workflows/build-apk.yml` for the TV app,
 `.github/workflows/build-phone-apk.yml` for the phone app) builds signed
-**release** APKs (v1.2.1 code 4) with AGP 8.13.0 / Gradle 8.14.3 /
+**release** APKs (v1.3.0 code 5) with AGP 8.13.0 / Gradle 8.14.3 /
 JDK 21 (same proven setup as SC Fast View), signed with the fixed
 SC Launcher release key (alias `sclauncher`, stored as GitHub secrets;
 backup under `~/workspace/sc-launcher-keystore/`).

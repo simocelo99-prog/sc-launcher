@@ -178,7 +178,7 @@ class Prefs(context: Context) {
     /**
      * Home-row order, e.g. ["hero","quick","apps","wallpapers"].
      * VESTIGIAL on the home screen since v1.1: the home screen is a
-     * single favorites dock now and ignores this value. The key is
+     * single all-apps dock now and ignores this value. The key is
      * kept (and still carried by GET/POST /api/personalization and by
      * backup/restore) so the phone companion keeps working unchanged.
      */

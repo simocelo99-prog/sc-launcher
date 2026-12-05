@@ -2,8 +2,10 @@
 <resources>
     <dimen name="sidebar_width">300dp</dimen>
     <dimen name="content_margin_start">36dp</dimen>
-    <dimen name="quick_tile_w">220dp</dimen>
-    <dimen name="quick_tile_h">150dp</dimen>
+    <dimen name="quick_tile_w">150dp</dimen>
+    <dimen name="quick_tile_h">104dp</dimen>
+    <dimen name="dock_tile_spacing">12dp</dimen>
+    <dimen name="dock_margin_side">16dp</dimen>
     <dimen name="app_tile">120dp</dimen>
     <dimen name="grid_tile">180dp</dimen>
     <dimen name="hero_h">300dp</dimen>

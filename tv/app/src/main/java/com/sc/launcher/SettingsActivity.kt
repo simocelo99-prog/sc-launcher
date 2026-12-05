@@ -295,7 +295,7 @@ class SettingsActivity : AppCompatActivity() {
             }
         }
         // (c) Section order — VESTIGIAL since v1.1: the home screen is a
-        // single favorites dock, so there is nothing to reorder. The
+        // single all-apps dock, so there is nothing to reorder. The
         // stored value is kept for the phone protocol / backup only, and
         // the reorder UI is deliberately gone (it would change nothing).
         note(getString(R.string.section_order_vestigial))

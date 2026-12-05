@@ -142,7 +142,7 @@ class LauncherServer(
             when {
                 method == "GET" && path == "/api/ping" ->
                     "200 OK" to JSONObject()
-                        .put("ok", true).put("name", "SC Launcher").put("version", "1.2.1")
+                        .put("ok", true).put("name", "SC Launcher").put("version", "1.3.0")
 
                 method == "GET" && path == "/api/themes" -> "200 OK" to Themes.toJsonArray()
                 method == "POST" && path == "/api/themes/apply" -> {

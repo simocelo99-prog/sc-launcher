@@ -1,6 +1,6 @@
 # SC Launcher – Premium Edition — TV app build
 
-Native Kotlin, package `com.sc.launcher`, version 1.2.1 (code 4),
+Native Kotlin, package `com.sc.launcher`, version 1.3.0 (code 5),
 minSdk 21 (Android 5.0) — runs on Google TV (Leanback) and on
 non-Leanback TV boxes, 720p / 1080p / 4K. Completely free, SC branding.
 
@@ -24,8 +24,9 @@ launcher has a "Switch launcher" action to go back at any time.
 ## Layout
 
 - `app/src/main/java/com/sc/launcher/`
-  - `MainActivity.kt` — home screen v1.1 (full-screen wallpaper, top
-    bar with Setting pill + clock/weather, ONE bottom dock of favorites,
+  - `MainActivity.kt` — home screen v1.3 (full-screen wallpaper, top
+    bar with compact Setting pill + clock/weather, ONE wide bottom dock
+    of small tiles showing ALL visible apps on a translucent strip,
     opaque sidebar overlay, no hero banner), move mode, context menu,
     Kids Mode UI, phone-remote dispatch, **remote navigation model
     (Up/Down = top bar ↔ dock, Left/Right = dock tiles, Left from the

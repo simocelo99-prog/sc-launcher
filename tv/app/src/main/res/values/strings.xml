@@ -169,7 +169,7 @@
     <string name="glow_green">Green</string>
     <string name="glow_gold">Gold</string>
     <string name="section_order_note">Section order (OK on a row to move it)</string>
-    <string name="section_order_vestigial">Home is now a single dock of favorites (v1.1) — section order is kept for the phone app but no longer changes the home screen.</string>
+    <string name="section_order_vestigial">Home is now a single dock of all apps (v1.3) — section order is kept for the phone app but no longer changes the home screen.</string>
     <string name="section_quick_favorites">Quick Access (favorites)</string>
     <string name="section_wallpapers_card">Dynamic Wallpapers card</string>
     <string name="section_order_travel_note">Note: the Dynamic Wallpapers card sits beside the Installed Apps row in the mockup layout, so it travels with that row.</string>
@@ -233,7 +233,7 @@
 
     <!-- Settings: about. -->
     <string name="about_identity">Completely free. SC branding throughout — a launcher with its own identity, not a copy of Google TV.</string>
-    <string name="about_version">Version 1.2.1 — runs on Android TV and TV boxes (Android 5.0 / API 21 and newer), Leanback and non-Leanback, 720p / 1080p / 4K.</string>
+    <string name="about_version">Version 1.3.0 — runs on Android TV and TV boxes (Android 5.0 / API 21 and newer), Leanback and non-Leanback, 720p / 1080p / 4K.</string>
     <string name="about_fast">Fast, stable, extensible: no ads, no heavy assets, works offline on your home Wi-Fi.</string>
 
     <!-- Settings: default apps. -->

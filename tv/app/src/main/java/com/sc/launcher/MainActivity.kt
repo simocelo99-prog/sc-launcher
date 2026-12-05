@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.graphics.Color
+import android.graphics.Rect
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
@@ -24,15 +25,17 @@ import java.util.Date
 import java.util.Locale
 
 /**
- * Home screen (v1.1 redesign) — full-screen photo wallpaper, nothing
+ * Home screen (v1.3 redesign) — full-screen photo wallpaper, nothing
  * translucent over it except the bottom dock scrim.
  *
- * - Top bar: "Setting" pill (top-left, opens SettingsActivity) · live
- *   clock (digital or analog per Personalization) + date + weather
+ * - Top bar: compact "Setting" pill (top-left, opens SettingsActivity) ·
+ *   live clock (digital or analog per Personalization) + date + weather
  *   (static 24°, city from prefs — v1 has no weather API), top-right.
- * - ONE bottom dock row of large tiles = favorites / Quick Access
- *   (defaults: IPTV, YouTube, Netflix, Prime Video when installed).
- *   Same tile component as v1 (icon + label, Neon focus frame).
+ * - ONE wide bottom dock row of small tiles = ALL visible apps on a
+ *   translucent dark-navy strip: favorites first (in their custom
+ *   order, ★-marked), then the rest alphabetically by label. The dock
+ *   scrolls horizontally; same tile component as v1 (icon + label,
+ *   Neon focus frame).
  * - NO hero banner, NO persistent sidebar, NO persistent bottom hints
  *   bar, NO other rows on the home screen. Installed Apps live in
  *   AppsActivity (full grid, Recent row on top); wallpapers live in
@@ -210,10 +213,15 @@ class MainActivity : AppCompatActivity(), RemoteBus.Listener, LauncherServer.Lis
 
         dockRow.layoutManager =
             LinearLayoutManager(this, LinearLayoutManager.HORIZONTAL, false)
+        dockRow.addItemDecoration(
+            TileSpacingDecoration(
+                resources.getDimensionPixelSize(R.dimen.dock_tile_spacing)
+            )
+        )
 
         // Top bar: Setting pill opens SettingsActivity.
         settingPill.setOnClickListener { openSettings() }
-        FocusHelper.attach(settingPill, 28f)
+        FocusHelper.attach(settingPill, 16f)
 
         // Sidebar overlay navigation.
         findViewById<View>(R.id.navHome).apply {
@@ -540,24 +548,47 @@ class MainActivity : AppCompatActivity(), RemoteBus.Listener, LauncherServer.Lis
 
     // ---------------- Dock ----------------
 
-    private fun refreshRows() {
-        val iconSizePx = when (prefs.iconSize) {
-            "small" -> 52
-            "large" -> 84
-            else -> 68
+    /** Icon size (px) for dock tiles, from the Personalization setting.
+     *  v1.3: the dock tiles are small, so the medium default is 52dp
+     *  (was 68dp on the old 220×150dp tiles). */
+    private fun dockIconPx(): Int {
+        val iconSizeDp = when (prefs.iconSize) {
+            "small" -> 40
+            "large" -> 64
+            else -> 52
         }
-        val density = resources.displayMetrics.density
-        val iconPx = (iconSizePx * density).toInt()
+        return (iconSizeDp * resources.displayMetrics.density).toInt()
+    }
+
+    /**
+     * Dock order (v1.3): the given favorites first, in their existing
+     * order, then every other visible app alphabetically by label.
+     * Used for the live dock and, during move mode, for the working
+     * favorites list — reordering only ever moves favorites among
+     * themselves at the front; non-favorites stay alphabetical after.
+     */
+    private fun orderedDockApps(favorites: List<AppInfo>): List<AppInfo> {
+        val visible = repo.loadVisible()
+        val favPkgs = favorites.map { it.packageName }.toSet()
+        val rest = visible.filter { it.packageName !in favPkgs }
+            .sortedBy { it.label.lowercase(Locale.getDefault()) }
+        return favorites + rest
+    }
+
+    /** The full dock list: all visible apps, favorites first. */
+    private fun dockApps(): List<AppInfo> =
+        orderedDockApps(repo.loadFavorites())
+
+    private fun refreshRows() {
+        val iconPx = dockIconPx()
         val fontScale = prefs.fontScale()
 
-        val visible = if (prefs.kidsMode) {
+        val dock = if (prefs.kidsMode) {
+            // Kids Mode: allowed apps only (unchanged — no favorites
+            // ordering, no reordering inside Kids Mode).
             repo.loadAll().filter { it.packageName in prefs.kidsAllowed && !it.hidden }
-        } else repo.loadVisible()
-
-        // The dock IS the favorites row (in Kids Mode: allowed apps only).
-        val favorites = if (prefs.kidsMode) visible
-        else repo.loadFavorites().filter { it.packageName in visible.map { v -> v.packageName } }
-        dockRow.adapter = QuickAdapter(favorites, iconPx, fontScale, ::launchGated, ::openTileMenu)
+        } else dockApps()
+        dockRow.adapter = QuickAdapter(dock, iconPx, fontScale, ::launchGated, ::openTileMenu)
     }
 
     /**
@@ -790,15 +821,14 @@ class MainActivity : AppCompatActivity(), RemoteBus.Listener, LauncherServer.Lis
         }
     }
 
-    /** Package names in the dock, in row order (for restore lookup). */
+    /** Package names in the dock, in row order (for restore lookup).
+     *  Mirrors [refreshRows] exactly, so a restored position lands on
+     *  the same app. */
     private fun dockPackages(): List<String> {
-        val visible = if (prefs.kidsMode) {
+        return if (prefs.kidsMode) {
             repo.loadAll().filter { it.packageName in prefs.kidsAllowed && !it.hidden }
-        } else repo.loadVisible()
-        return if (prefs.kidsMode) visible.map { it.packageName }
-        else repo.loadFavorites()
-            .filter { it.packageName in visible.map { v -> v.packageName } }
-            .map { it.packageName }
+                .map { it.packageName }
+        } else dockApps().map { it.packageName }
     }
 
     // ---------------- Context menu + move mode ----------------
@@ -818,7 +848,14 @@ class MainActivity : AppCompatActivity(), RemoteBus.Listener, LauncherServer.Lis
         entries += NeonMenu.Entry(getString(R.string.menu_hide_app)) {
             prefs.setHidden(app.packageName, true); refreshRows()
         }
-        entries += NeonMenu.Entry(getString(R.string.menu_move)) { startMoveMode(app) }
+        // Move is a favorites-only action: the dock order is the
+        // favorites order at the front (non-favorites stay alphabetical
+        // after). A non-favorite can be added to favorites first, then
+        // moved. Offering Move on a non-favorite would be a dead end —
+        // move mode has no non-favorite slot to move it to.
+        if (prefs.isFavorite(app.packageName)) {
+            entries += NeonMenu.Entry(getString(R.string.menu_move)) { startMoveMode(app) }
+        }
         if (prefs.isLocked(app.packageName)) {
             entries += NeonMenu.Entry(getString(R.string.menu_unlock_app)) {
                 prefs.setLocked(app.packageName, false)
@@ -847,10 +884,14 @@ class MainActivity : AppCompatActivity(), RemoteBus.Listener, LauncherServer.Lis
     }
 
     private fun startMoveMode(app: AppInfo) {
+        if (!prefs.isFavorite(app.packageName)) return // Move is favorites-only (see openTileMenu).
         moveTarget = app
-        // Move mode reorders the DOCK (favorites). The working list is the
-        // favorites in dock order; confirm splices it back into the full
-        // app order so non-favorite apps keep their positions.
+        // Move mode reorders the FAVORITES at the front of the dock.
+        // The working list is the favorites in dock order; confirm
+        // splices it back into the full app order so non-favorite apps
+        // keep their positions (they stay alphabetical after the
+        // favorites). During move mode the dock still shows ALL apps —
+        // only the favorites block moves.
         moveList = repo.loadFavorites().toMutableList()
         moveHint.visibility = View.VISIBLE
         Toast.makeText(this, getString(R.string.toast_move_mode), Toast.LENGTH_LONG).show()
@@ -880,7 +921,7 @@ class MainActivity : AppCompatActivity(), RemoteBus.Listener, LauncherServer.Lis
                     if (idx > 0) {
                         moveList.add(idx - 1, moveList.removeAt(idx))
                         dockRow.adapter = QuickAdapter(
-                            moveList, 68, prefs.fontScale(), ::launchGated, ::openTileMenu
+                            orderedDockApps(moveList), dockIconPx(), prefs.fontScale(), ::launchGated, ::openTileMenu
                         )
                         dockRow.scrollToPosition(idx - 1)
                     }
@@ -890,7 +931,7 @@ class MainActivity : AppCompatActivity(), RemoteBus.Listener, LauncherServer.Lis
                     if (idx in 0 until moveList.size - 1) {
                         moveList.add(idx + 1, moveList.removeAt(idx))
                         dockRow.adapter = QuickAdapter(
-                            moveList, 68, prefs.fontScale(), ::launchGated, ::openTileMenu
+                            orderedDockApps(moveList), dockIconPx(), prefs.fontScale(), ::launchGated, ::openTileMenu
                         )
                         dockRow.scrollToPosition(idx + 1)
                     }
@@ -918,6 +959,17 @@ class MainActivity : AppCompatActivity(), RemoteBus.Listener, LauncherServer.Lis
     }
 
     // ---------------- Adapters ----------------
+
+    /** Horizontal gap between dock tiles (v1.3: 12dp, @dimen/dock_tile_spacing). */
+    private class TileSpacingDecoration(private val spacingPx: Int) :
+        RecyclerView.ItemDecoration() {
+        override fun getItemOffsets(
+            outRect: Rect, view: View, parent: RecyclerView,
+            state: RecyclerView.State
+        ) {
+            outRect.right = spacingPx
+        }
+    }
 
     private class QuickAdapter(
         private val items: List<AppInfo>,
@@ -951,8 +1003,12 @@ class MainActivity : AppCompatActivity(), RemoteBus.Listener, LauncherServer.Lis
             }
             icon.layoutParams.width = iconPx; icon.layoutParams.height = iconPx
             label.text = app.label
-            label.textSize = 19f * fontScale
-            star.visibility = View.VISIBLE
+            label.textSize = 14f * fontScale
+            // ★ marks favorites ONLY (v1.3: the dock shows all apps, so
+            // the star must not be on every tile — it used to be set
+            // VISIBLE unconditionally, which was invisible while the
+            // dock was favorites-only).
+            star.visibility = if (app.favorite) View.VISIBLE else View.GONE
             h.view.tag = "app:${app.packageName}"
             FocusHelper.attach(h.view)
             h.view.setOnClickListener { onClick(app) }
