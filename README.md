@@ -1,4 +1,4 @@
-# SC Launcher – Premium Edition (v1.3.5)
+# SC Launcher – Premium Edition (v1.3.6)
 
 Custom Android TV launcher for the Sharp 4T 65" Google TV — and for
 Android TV / TV boxes in general (API 21+, Leanback and non-Leanback).
@@ -8,7 +8,7 @@ fast and light for low-end Android TV. Completely free, SC branding
 throughout.
 
 - `tv/` — the native Kotlin TV app (package `com.sc.launcher`, minSdk 21,
-  targetSdk 34, version 1.3.5 code 10). See `tv/README.md` for the build.
+  targetSdk 34, version 1.3.6 code 11). See `tv/README.md` for the build.
 - The phone companion app implements the client side of the protocol
   below; both apps must implement it exactly as written here.
 
@@ -257,6 +257,7 @@ update exists.
   jbsdiff — pure JVM, no NDK), verifies its SHA-256 against the
   metadata, and installs it the same way. Any delta failure falls
   back silently to the full-APK download.
+- **Update notifications (v1.3.6):** the phone app posts a system notification when its own update is available (periodic WorkManager check every 6 h, `POST_NOTIFICATIONS` on Android 13+, one notification per version; tapping it opens the update dialog), and the TV shows a gold "Update available" pill in the home top bar (driven by the launch auto-check plus a 30-min re-check while home is visible; tapping it opens the update dialog). Both respect the auto-check toggle and Kids Mode suppression.
 - **Prompt:** a compact Neon-styled dialog with the new version number and short,
   plain-language "What's new" bullets (the release workflow writes them clean;
   the app also strips any markdown / commit hash / asset list as a safety net),
@@ -371,7 +372,7 @@ volume keys adjust `AudioManager` `STREAM_MUSIC`. Responds `{"ok":true}`.
 
 ### Ping & device info
 
-`GET /api/ping` → `{"ok":true,"name":"SC Launcher","version":"1.3.5"}`.
+`GET /api/ping` → `{"ok":true,"name":"SC Launcher","version":"1.3.6"}`.
 
 `GET /api/device-info` →
 `{"model","androidVersion","ipAddress","storageTotalBytes","storageFreeBytes","ramTotalBytes","ramAvailableBytes","internetConnected"}`
@@ -487,7 +488,7 @@ D-pad PIN entry screen first; a correct PIN launches it.
 
 See `tv/README.md`. CI (`.github/workflows/build-apk.yml` for the TV app,
 `.github/workflows/build-phone-apk.yml` for the phone app) builds signed
-**release** APKs (v1.3.5 code 10, phone v1.2.1 code 4) with AGP 8.13.0 / Gradle 8.14.3 /
+**release** APKs (v1.3.6 code 11, phone v1.2.2 code 5) with AGP 8.13.0 / Gradle 8.14.3 /
 JDK 21 (same proven setup as SC Fast View), signed with the fixed
 SC Launcher release key (alias `sclauncher`, stored as GitHub secrets;
 backup under `~/workspace/sc-launcher-keystore/`).
@@ -543,6 +544,7 @@ against it, so do not change it without changing the apps too.
   `main`, wait for CI to go green, then create and push the tag
   `v<versionName>` pointing at that commit — the release workflow
   does the rest. Current release:
-  [v1.3.5](https://github.com/simocelo99-prog/sc-launcher/releases/tag/v1.3.5)
-  (TV `versionCode: 10`, phone `remoteVersionCode: 4` — delta updates,
-  phone update-loop fix, PIN number keys, move-mode OK fix).
+  [v1.3.6](https://github.com/simocelo99-prog/sc-launcher/releases/tag/v1.3.6)
+  (TV `versionCode: 11`, phone `remoteVersionCode: 5` — uninstall fix
+  (app Settings page), update notifications (phone system notification
+  + TV top-bar badge)).

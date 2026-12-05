@@ -7,7 +7,7 @@
      here. Adding another language later is just a new values-xx folder. -->
 <resources>
     <string name="app_name">SC Launcher Remote</string>
-    <string name="app_version">1.2.1</string>
+    <string name="app_version">1.2.2</string>
     <!-- Premium Edition branding shown under the app name in the header. -->
     <string name="premium_edition">الإصدار المميز • مجاني</string>
     <string name="about_title">حول SC Launcher Remote</string>
@@ -251,4 +251,17 @@
     <string name="update_open_settings">فتح الإعدادات</string>
     <string name="update_install_started">جارٍ فتح مثبّت النظام — أكّد «تثبيت» لإتمام التحديث</string>
     <string name="update_unknown_sources_denied">ما زال خيار «تثبيت التطبيقات غير المعروفة» متوقفًا — لن يتم التثبيت حتى تسمح به</string>
+
+    <!-- Update notification (v1.2.2): a background worker checks for a
+         newer phone release and posts a system notification, so the
+         user hears about an update without opening the app. Tapping
+         it opens the same in-app update dialog. -->
+    <string name="update_notification_channel_name">تحديثات التطبيق</string>
+    <string name="update_notification_channel_description">تُعلمك عند توفر إصدار جديد من SC Launcher Remote</string>
+    <string name="update_notification_title">يوجد تحديث جديد: %1$s</string>
+    <string name="update_notification_text">اضغط لعرض الجديد وتحديث SC Launcher Remote</string>
+    <string name="update_notification_permission_title">تلقّي إشعارات بالتحديثات</string>
+    <string name="update_notification_permission_message">اسمح بالإشعارات ليُعلمك SC Launcher Remote عند توفر إصدار جديد — حتى عندما يكون التطبيق مغلقًا. يمكنك إيقافها في أي وقت من إعدادات النظام.</string>
+    <string name="update_notification_permission_allow">سماح</string>
+    <string name="update_notification_permission_not_now">ليس الآن</string>
 </resources>

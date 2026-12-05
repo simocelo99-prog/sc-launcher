@@ -1,6 +1,9 @@
 package com.sc.launcher.remote
 
+import android.Manifest
 import android.content.Context
+import android.content.Intent
+import android.os.Build
 import android.os.Bundle
 import android.text.InputType
 import android.view.View
@@ -70,6 +73,17 @@ class MainActivity : AppCompatActivity() {
             showToast(getString(R.string.update_unknown_sources_denied))
         }
     }
+
+    /**
+     * POST_NOTIFICATIONS (Android 13+, v1.2.2): asked once, with a
+     * short in-app explanation first (see
+     * [maybeRequestNotificationPermission]). Granted or denied, the
+     * result changes nothing here — the in-app update dialog on
+     * launch is the fallback, and the request is never repeated.
+     */
+    private val notificationPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { /* no-op: granted -> worker notifies; denied -> dialog fallback */ }
 
     companion object {
         const val TAB_REMOTE = 0
@@ -153,9 +167,41 @@ class MainActivity : AppCompatActivity() {
         // background thread, only when the toggle is on (default ON).
         // It never delays the UI — the check runs after everything above
         // is already up, and a newer version only shows a dialog.
-        if (UpdateChecker.isAutoCheckEnabled(this)) {
+        // Skipped when launched from the update notification: the tap
+        // runs the same check below, and two concurrent checks could
+        // stack two identical dialogs.
+        if (UpdateChecker.isAutoCheckEnabled(this) &&
+            !intent.getBooleanExtra(UpdateNotifier.EXTRA_SHOW_UPDATE, false)
+        ) {
             Thread { checkForUpdates(auto = true) }.start()
         }
+
+        // Update notifications (v1.2.2): the background worker checks
+        // for a newer phone release even when the app is closed and
+        // posts a system notification (one per version). Enqueued with
+        // KEEP, so re-launches never stack duplicate workers. The
+        // channel is created once here; the POST_NOTIFICATIONS
+        // permission is requested once, with an explanation, and if it
+        // is denied the in-app dialog above stays the fallback.
+        UpdateNotifier.ensureChannel(this)
+        UpdateChecker.clearNotifiedVersionIfInstalled(this)
+        UpdateCheckWorker.enqueue(this)
+        maybeRequestNotificationPermission()
+
+        // Opened from the update notification: run the same check and
+        // show the same update dialog when a newer version is waiting.
+        handleUpdateIntent(intent)
+    }
+
+    /**
+     * The notification tap brings the existing task forward
+     * (FLAG_ACTIVITY_CLEAR_TOP) instead of stacking a second activity,
+     * so the extra arrives here rather than in a fresh onCreate.
+     */
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleUpdateIntent(intent)
     }
 
     override fun onDestroy() {
@@ -395,7 +441,7 @@ class MainActivity : AppCompatActivity() {
             .show()
     }
 
-    /** Short About (v1.2.1, same as the TV since v1.3.2): title +
+    /** Short About (v1.2.2, same as the TV since v1.3.2): title +
      *  version + developer + contact only. */
     private fun showAboutDialog() {
         AlertDialog.Builder(this)
@@ -438,6 +484,41 @@ class MainActivity : AppCompatActivity() {
                 Thread { checkForUpdates(auto = false) }.start()
             }
             .setPositiveButton(R.string.dialog_ok, null)
+            .show()
+    }
+
+    /**
+     * Notification tap (v1.2.2): run the same silent-unless-newer
+     * check as the launch check, so the tap opens the same update
+     * dialog — no second updater. The extra is consumed once, so a
+     * language-change recreate does not re-open the dialog.
+     */
+    private fun handleUpdateIntent(intent: Intent) {
+        if (!intent.getBooleanExtra(UpdateNotifier.EXTRA_SHOW_UPDATE, false)) return
+        intent.removeExtra(UpdateNotifier.EXTRA_SHOW_UPDATE)
+        Thread { checkForUpdates(auto = true) }.start()
+    }
+
+    /**
+     * POST_NOTIFICATIONS (Android 13+, v1.2.2): request it once, with
+     * a short in-app explanation of why (update notifications), and
+     * never again — denied means the in-app dialog on launch stays
+     * the fallback, and the user can still enable notifications later
+     * in the system settings (the worker then notifies on its next
+     * run). Below Android 13 there is no runtime permission.
+     */
+    private fun maybeRequestNotificationPermission() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
+        if (UpdateNotifier.canPostNotifications(this)) return
+        if (UpdateChecker.isNotificationPermissionAsked(this)) return
+        UpdateChecker.setNotificationPermissionAsked(this, true)
+        AlertDialog.Builder(this)
+            .setTitle(R.string.update_notification_permission_title)
+            .setMessage(R.string.update_notification_permission_message)
+            .setPositiveButton(R.string.update_notification_permission_allow) { _, _ ->
+                notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            }
+            .setNegativeButton(R.string.update_notification_permission_not_now, null)
             .show()
     }
 

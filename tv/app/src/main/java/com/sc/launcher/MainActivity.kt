@@ -75,6 +75,7 @@ class MainActivity : AppCompatActivity(), RemoteBus.Listener, LauncherServer.Lis
     private lateinit var sidebarOverlay: View
     private lateinit var overlayDim: View
     private lateinit var settingPill: View
+    private lateinit var updateBadge: View
     private lateinit var moveHint: TextView
     private lateinit var weatherTemp: TextView
     private lateinit var weatherCity: TextView
@@ -84,6 +85,25 @@ class MainActivity : AppCompatActivity(), RemoteBus.Listener, LauncherServer.Lis
     private val clockHandler = Handler(Looper.getMainLooper())
     private val twinkleHandler = Handler(Looper.getMainLooper())
     private val idleHandler = Handler(Looper.getMainLooper())
+    private val updateCheckHandler = Handler(Looper.getMainLooper())
+
+    /** Latest available update, if a check found one (drives the badge). */
+    private var pendingUpdate: UpdateChecker.UpdateInfo? = null
+
+    /** Periodic re-check while home is visible (v1.3.6): every 30 min,
+     * badge-only — it never pops a dialog. Started in onResume, stopped
+     * in onPause; no background service. */
+    private val periodicUpdateCheck = Runnable {
+        if (!isFinishing && prefs.autoUpdateCheck && !prefs.kidsMode) {
+            runUpdateCheck(showDialog = false)
+        }
+        schedulePeriodicUpdateCheck()
+    }
+
+    private fun schedulePeriodicUpdateCheck() {
+        updateCheckHandler.removeCallbacks(periodicUpdateCheck)
+        updateCheckHandler.postDelayed(periodicUpdateCheck, 30 * 60_000L)
+    }
     private var twinklePhase = 0f
 
     /**
@@ -303,6 +323,7 @@ class MainActivity : AppCompatActivity(), RemoteBus.Listener, LauncherServer.Lis
         sidebarOverlay = findViewById(R.id.sidebarOverlay)
         overlayDim = findViewById(R.id.overlayDim)
         settingPill = findViewById(R.id.settingPill)
+        updateBadge = findViewById(R.id.updateBadge)
         moveHint = findViewById(R.id.moveModeHint)
         weatherTemp = findViewById(R.id.weatherTemp)
         weatherCity = findViewById(R.id.weatherCity)
@@ -328,6 +349,11 @@ class MainActivity : AppCompatActivity(), RemoteBus.Listener, LauncherServer.Lis
         // an item inside the sidebar).
         settingPill.setOnClickListener { openSidebarOverlay() }
         FocusHelper.attach(settingPill, 16f)
+
+        // Update badge (v1.3.6): OK re-opens the update dialog for the
+        // pending version. Focusable, same Neon frame as the pill.
+        updateBadge.setOnClickListener { openUpdateDialogFromBadge() }
+        FocusHelper.attach(updateBadge, 16f)
 
         // Sidebar overlay navigation.
         findViewById<View>(R.id.navHome).apply {
@@ -400,9 +426,99 @@ class MainActivity : AppCompatActivity(), RemoteBus.Listener, LauncherServer.Lis
         // must never see an update/download dialog.
         if (prefs.autoUpdateCheck && !prefs.kidsMode) {
             Handler(Looper.getMainLooper()).postDelayed({
-                if (!isFinishing) UpdateChecker.checkAndPrompt(this, manual = false)
+                if (!isFinishing) runUpdateCheck(showDialog = true)
             }, 3000)
         }
+    }
+
+    // ---------------- Update check + home badge (v1.3.6) ----------------
+    //
+    // Android TV has no notification shade, so an available update is
+    // shown as a small gold pill in the top bar, next to the Setting
+    // pill. It is driven by the SAME check as the launch-time dialog:
+    // the launch check still shows the dialog (showDialog = true),
+    // while the periodic re-check (every 30 min, home visible only)
+    // only lights the badge. Tapping the badge re-opens the dialog
+    // for the pending version. No background service, no animation.
+
+    /** One update check; [showDialog] = true only for the launch-time
+     * check. Up-to-date / failed stays silent here, exactly as the old
+     * auto check did (manual checks in Settings still toast). */
+    private fun runUpdateCheck(showDialog: Boolean) {
+        if (isFinishing) return
+        UpdateChecker.check(this) { result ->
+            if (isFinishing) return@check
+            handleUpdateCheckResult(result, showDialog)
+        }
+    }
+
+    private fun handleUpdateCheckResult(
+        result: UpdateChecker.CheckResult,
+        showDialog: Boolean
+    ) {
+        when (result) {
+            is UpdateChecker.CheckResult.UpdateAvailable -> {
+                pendingUpdate = result.info
+                maybeShowUpdateBadge(result.info)
+                if (showDialog) {
+                    UpdateDialog.showAvailable(this, result.info, onLater = {
+                        dismissUpdateBadge(result.info.versionCode ?: 0)
+                    })
+                }
+            }
+            is UpdateChecker.CheckResult.UpToDate -> {
+                // Installed is the latest: any stored badge state is
+                // stale (update applied) — clear it so the NEXT version
+                // can badge again.
+                pendingUpdate = null
+                updateBadge.visibility = View.GONE
+                prefs.lastShownUpdateCode = 0
+                prefs.dismissedUpdateCode = 0
+            }
+            is UpdateChecker.CheckResult.Failed -> { /* silent, as before */ }
+        }
+    }
+
+    /** Show the badge for [info], once per available version. A version
+     * the user dismissed with "Later" never badges again; a version
+     * already shown is not re-announced (the pill just stays visible).
+     * The one exception is a hidden pill for the still-current version
+     * (e.g. after a process restart) — that is a restore, not a new
+     * notification, so it is shown again. Suppressed in Kids Mode, like
+     * the auto-check. A release with no versionCode (semver-only) cannot
+     * be de-duplicated, so it always shows the badge. */
+    private fun maybeShowUpdateBadge(info: UpdateChecker.UpdateInfo) {
+        if (prefs.kidsMode) return
+        val code = info.versionCode ?: 0
+        if (code != 0) {
+            if (code == prefs.dismissedUpdateCode) return
+            if (code == prefs.lastShownUpdateCode &&
+                updateBadge.visibility == View.VISIBLE) return
+            prefs.lastShownUpdateCode = code
+        }
+        updateBadge.visibility = View.VISIBLE
+    }
+
+    /** "Later" in the update dialog: hide the badge and remember this
+     * version as dismissed, so no later check badges it again. Back
+     * out of the dialog does NOT dismiss — the badge stays as the way
+     * back to the dialog (see UpdateDialog.onLater). */
+    private fun dismissUpdateBadge(code: Int) {
+        updateBadge.visibility = View.GONE
+        if (code != 0) prefs.dismissedUpdateCode = code
+        // code == 0 (semver-only release) cannot be recorded as
+        // dismissed, so at least drop the in-memory pending update —
+        // otherwise the next resume would re-show the badge.
+        if (pendingUpdate?.versionCode == code || code == 0) pendingUpdate = null
+    }
+
+    /** OK on the badge: re-open the update dialog for the pending
+     * version (same dialog the launch check shows). */
+    private fun openUpdateDialogFromBadge() {
+        val info = pendingUpdate ?: return
+        UpdateDialog.showAvailable(this, info, onLater = {
+            dismissUpdateBadge(info.versionCode ?: 0)
+        })
     }
 
     override fun onResume() {
@@ -437,6 +553,9 @@ class MainActivity : AppCompatActivity(), RemoteBus.Listener, LauncherServer.Lis
         // launcher, free its RAM (posted after the dock is drawn, never
         // on the resume path itself — see scheduleAutoClose).
         scheduleAutoClose()
+        // v1.3.6: periodic update re-check while home is visible
+        // (badge-only, first run 30 min after resume).
+        if (prefs.autoUpdateCheck && !prefs.kidsMode) schedulePeriodicUpdateCheck()
     }
 
     override fun onPause() {
@@ -450,6 +569,7 @@ class MainActivity : AppCompatActivity(), RemoteBus.Listener, LauncherServer.Lis
         // onResume can restore it exactly.
         window.decorView.findFocus()?.let { recordFocus(it) }
         idleHandler.removeCallbacks(idleRunnable)
+        updateCheckHandler.removeCallbacks(periodicUpdateCheck)
         if (RemoteBus.listener == this) RemoteBus.listener = null
     }
 
@@ -459,6 +579,7 @@ class MainActivity : AppCompatActivity(), RemoteBus.Listener, LauncherServer.Lis
         clockHandler.removeCallbacks(clockTick)
         twinkleHandler.removeCallbacks(twinkleTick)
         idleHandler.removeCallbacks(idleRunnable)
+        updateCheckHandler.removeCallbacks(periodicUpdateCheck)
     }
 
     override fun onNewIntent(intent: Intent?) {
@@ -650,6 +771,7 @@ class MainActivity : AppCompatActivity(), RemoteBus.Listener, LauncherServer.Lis
         // drawables at attach time, so re-attach here (once per resume,
         // not per focus change) to pick up accent / shape / style edits.
         FocusHelper.attach(settingPill, 16f)
+        FocusHelper.attach(updateBadge, 16f)
     }
 
     /** Localized display name for a stored (English) city name. */
@@ -679,6 +801,7 @@ class MainActivity : AppCompatActivity(), RemoteBus.Listener, LauncherServer.Lis
         findViewById<View>(R.id.navSettings).visibility = View.GONE
         findViewById<View>(R.id.navCloseAll).visibility = View.GONE
         settingPill.visibility = View.GONE
+        updateBadge.visibility = View.GONE // v1.3.6: no update badge for kids
         findViewById<View>(R.id.navHome).setOnClickListener { goHome() }
         // Add the Exit tile if not present yet.
         if (sidebar.findViewWithTag<View>("exitKids") == null) {
@@ -719,6 +842,12 @@ class MainActivity : AppCompatActivity(), RemoteBus.Listener, LauncherServer.Lis
         findViewById<View>(R.id.navSettings).visibility = View.VISIBLE
         findViewById<View>(R.id.navCloseAll).visibility = View.VISIBLE
         settingPill.visibility = View.VISIBLE
+        // v1.3.6: restore the update badge if an update is still pending
+        // for a version the user has not dismissed.
+        val pending = pendingUpdate
+        updateBadge.visibility =
+            if (pending != null && pending.versionCode != prefs.dismissedUpdateCode) View.VISIBLE
+            else View.GONE
         sidebar.findViewWithTag<View>("exitKids")?.let { sidebar.removeView(it) }
     }
 
@@ -954,6 +1083,7 @@ class MainActivity : AppCompatActivity(), RemoteBus.Listener, LauncherServer.Lis
             when (v.id) {
                 R.id.sidebar -> return "sidebar"
                 R.id.settingPill -> return "topbar"
+                R.id.updateBadge -> return "topbar"
                 R.id.dockRow -> return "dock"
             }
             v = v.parent as? View
@@ -1072,7 +1202,12 @@ class MainActivity : AppCompatActivity(), RemoteBus.Listener, LauncherServer.Lis
                 }
             }
             "topbar" -> {
-                if (settingPill.visibility == View.VISIBLE) settingPill.requestFocus()
+                // Restore the exact top-bar element (Setting pill or
+                // update badge) when it is still visible.
+                val target = findViewById<View>(state.viewId)
+                    ?.takeIf { it.visibility == View.VISIBLE }
+                if (target != null) target.requestFocus()
+                else if (settingPill.visibility == View.VISIBLE) settingPill.requestFocus()
                 else focusTile(dockRow, 0)
             }
             "dock" -> {

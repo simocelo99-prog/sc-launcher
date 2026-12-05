@@ -64,6 +64,14 @@ object UpdateChecker {
     private const val TIMEOUT_MS = 10000
     private const val PREFS_NAME = "sc_launcher_update"
     private const val KEY_AUTO_CHECK = "auto_check"
+    // Update notification (v1.2.2): the remote versionCode we already
+    // posted a notification for — one notification per available
+    // version, never spam. -1 means "nothing notified yet".
+    private const val KEY_LAST_NOTIFIED_CODE = "last_notified_version_code"
+    // POST_NOTIFICATIONS (Android 13+) was asked once already, so the
+    // request is never looped.
+    private const val KEY_NOTIFICATION_PERMISSION_ASKED =
+        "notification_permission_asked"
 
     /** One line in the release body, e.g. `remoteVersionCode: 4`. */
     private val REMOTE_VERSION_CODE_PATTERN =
@@ -198,5 +206,42 @@ object UpdateChecker {
     fun setAutoCheckEnabled(context: Context, enabled: Boolean) {
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             .edit().putBoolean(KEY_AUTO_CHECK, enabled).apply()
+    }
+
+    // ------------------------------------------- update-notification state
+    // (v1.2.2) — same plain prefs file, same pattern as the toggle above.
+
+    /** The remote versionCode already notified about, or -1. */
+    fun getLastNotifiedVersionCode(context: Context): Int =
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getInt(KEY_LAST_NOTIFIED_CODE, -1)
+
+    fun setLastNotifiedVersionCode(context: Context, code: Int) {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit().putInt(KEY_LAST_NOTIFIED_CODE, code).apply()
+    }
+
+    /**
+     * Clear the notified marker once the installed build has caught up
+     * (user updated, via the notification or the in-app dialog), so a
+     * future release notifies again. Called on app launch and by the
+     * background worker when the check finds nothing newer.
+     */
+    fun clearNotifiedVersionIfInstalled(context: Context) {
+        val notified = getLastNotifiedVersionCode(context)
+        if (notified != -1 && currentVersionCode(context) >= notified) {
+            context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .edit().remove(KEY_LAST_NOTIFIED_CODE).apply()
+        }
+    }
+
+    /** Was the POST_NOTIFICATIONS runtime permission already asked once? */
+    fun isNotificationPermissionAsked(context: Context): Boolean =
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getBoolean(KEY_NOTIFICATION_PERMISSION_ASKED, false)
+
+    fun setNotificationPermissionAsked(context: Context, asked: Boolean) {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit().putBoolean(KEY_NOTIFICATION_PERMISSION_ASKED, asked).apply()
     }
 }

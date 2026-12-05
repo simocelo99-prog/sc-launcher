@@ -11,8 +11,8 @@ android {
         applicationId "com.sc.launcher.remote"
         minSdk 23
         targetSdk 34
-        versionCode 4
-        versionName "1.2.1"
+        versionCode 5
+        versionName "1.2.2"
     }
 
     signingConfigs {
@@ -52,4 +52,14 @@ dependencies {
     implementation 'androidx.recyclerview:recyclerview:1.3.2'
     // EncryptedSharedPreferences for the per-TV pairing token.
     implementation 'androidx.security:security-crypto:1.0.0'
+    // core-ktx for ContextCompat / NotificationCompat (update notifications).
+    // 1.13.1 matches what appcompat 1.7.0 already pulls in transitively.
+    implementation 'androidx.core:core-ktx:1.13.1'
+    // WorkManager for the background update check (v1.2.2): a periodic
+    // worker runs UpdateChecker and posts a notification when a newer
+    // phone release exists, without the app having to be open.
+    // 2.9.0 is the latest stable that supports compileSdk/targetSdk 34
+    // and minSdk 23; it initialises itself via androidx.startup, so no
+    // Application class or manifest entry is needed.
+    implementation 'androidx.work:work-runtime-ktx:2.9.0'
 }

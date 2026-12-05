@@ -265,6 +265,21 @@ class Prefs(context: Context) {
         get() = sp.getBoolean(KEY_AUTO_UPDATE_CHECK, true)
         set(v) = sp.edit().putBoolean(KEY_AUTO_UPDATE_CHECK, v).apply()
 
+    // ---- Update badge (v1.3.6) ----
+    /** Available versionCode the home badge was last shown for (0 = none).
+     * One badge per available version: the badge is only (re-)shown when
+     * a check finds a code different from this one. Cleared when the
+     * installed build is up to date again (update applied). */
+    var lastShownUpdateCode: Int
+        get() = sp.getInt(KEY_LAST_SHOWN_UPDATE_CODE, 0)
+        set(v) = sp.edit().putInt(KEY_LAST_SHOWN_UPDATE_CODE, v).apply()
+    /** Available versionCode the user dismissed with "Later" (0 = none).
+     * A dismissed version never badges again; cleared together with
+     * [lastShownUpdateCode] once the installed build is up to date. */
+    var dismissedUpdateCode: Int
+        get() = sp.getInt(KEY_DISMISSED_UPDATE_CODE, 0)
+        set(v) = sp.edit().putInt(KEY_DISMISSED_UPDATE_CODE, v).apply()
+
     // ---- Phone pairing ----
     var pairingCode: String
         get() = sp.getString(KEY_PAIR_CODE, null) ?: generatePairCode()
@@ -309,6 +324,8 @@ class Prefs(context: Context) {
         const val KEY_KIDS_PIN = "kids_pin"
         const val KEY_PERF_MODE = "performance_mode"
         const val KEY_AUTO_UPDATE_CHECK = "auto_update_check"
+        const val KEY_LAST_SHOWN_UPDATE_CODE = "last_shown_update_code"
+        const val KEY_DISMISSED_UPDATE_CODE = "dismissed_update_code"
         const val KEY_PAIR_CODE = "pairing_code"
         const val KEY_TOKEN = "phone_token"
 

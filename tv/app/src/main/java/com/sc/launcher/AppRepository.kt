@@ -232,29 +232,21 @@ class AppRepository(private val context: Context, private val prefs: Prefs) {
     /**
      * Fire the system uninstall flow; Android itself asks for confirmation.
      *
-     * v1.3.4: the old fire-and-forget ACTION_DELETE silently did nothing
-     * on this Sharp Google TV — its Leanback PackageInstaller apparently
-     * never presents the confirmation, so tapping Uninstall looked dead.
-     * Now: resolve-check first, then ACTION_DELETE as the first attempt,
-     * and on failure — or when nothing resolves the intent — fall back
-     * to the app's system Settings page (ACTION_APPLICATION_DETAILS_SETTINGS),
-     * where Uninstall / Disable always works on Google TV. Toasts explain
-     * what happened (EN/AR strings); they are posted to the main looper
-     * because this is also called from the phone-server thread.
+     * v1.3.6: the system Settings page is now the ONLY path. The v1.3.4
+     * ACTION_DELETE first attempt silently did nothing on this Sharp
+     * Google TV — its Leanback PackageInstaller resolves the intent
+     * and startActivity() returns normally, but NO confirmation UI is
+     * ever presented, so the old code hit its silent `return` and the
+     * tap looked dead (Spotify, a normal Play-installed user app).
+     * ACTION_UNINSTALL_PACKAGE was NOT swapped in instead: it has the
+     * same silent-failure shape on this build and there is no evidence
+     * it presents UI either. The app's Settings page
+     * (ACTION_APPLICATION_DETAILS_SETTINGS) always shows Uninstall /
+     * Disable on Google TV, so it is fired directly and a toast tells
+     * the user to use Uninstall there. Toasts are posted to the main
+     * looper because this is also called from the phone-server thread.
      */
     fun requestUninstall(pkg: String) {
-        val pm = context.packageManager
-        val deleteIntent = Intent(Intent.ACTION_DELETE, Uri.parse("package:$pkg"))
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        @Suppress("DEPRECATION")
-        if (deleteIntent.resolveActivity(pm) != null) {
-            try {
-                context.startActivity(deleteIntent)
-                return
-            } catch (e: Exception) {
-                // Fall through to the Settings fallback below.
-            }
-        }
         try {
             val settingsIntent = Intent(
                 android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,

@@ -5,7 +5,7 @@ app over the same Wi-Fi. LAN only — no cloud, no account, no ads, no
 analytics. **Completely free.**
 
 - Package: `com.sc.launcher.remote`
-- Version: **1.2.0 (code 3)**
+- Version: **1.2.2 (code 5)**
 - minSdk 23, targetSdk 34, compileSdk 34
 - Plain Views (no Compose), AndroidX appcompat + recyclerview +
   security-crypto only. HTTP via `HttpURLConnection` — no external HTTP libs.
@@ -72,14 +72,18 @@ storage directly except through them:
 updates from the public GitHub API
 (`GET https://api.github.com/repos/simocelo99-prog/sc-launcher/releases/latest`,
 no auth) — the release tag is `v<versionName>` and the body carries a
-`versionCode: <code>` line plus release notes; the phone downloads the
-asset named `SC-Launcher-Remote.apk` (the TV app downloads
-`SC-Launcher-TV.apk`). A release is newer when its body `versionCode`
-is higher than the installed one, otherwise when its tag semver is
-higher. The header has an **Updates** button: current version, a
+`remoteVersionCode: <code>` line (the phone app's own code; the TV's
+`versionCode:` line is never the phone's version) plus release notes;
+the phone downloads the asset named `SC-Launcher-Remote.apk` (the TV
+app downloads `SC-Launcher-TV.apk`). A release is newer when its body
+`remoteVersionCode` is higher than the installed one. The header has an **Updates** button: current version, a
 **Check for updates** action, and an auto-check-on-launch toggle
 (default ON, persisted in plain private prefs). A newer version shows
 a dialog with the version + release notes and Update / Later buttons;
+when an update is available the app also posts a system notification
+(periodic background check every 6 h; Android 13+ asks for the
+notification permission once; one notification per version) — tapping
+it opens the same update dialog.
 Update downloads the APK to the app cache dir with a visible progress
 bar, then hands it to the system installer via a FileProvider URI
 (`REQUEST_INSTALL_PACKAGES` in the manifest,

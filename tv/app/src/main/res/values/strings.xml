@@ -222,6 +222,7 @@
     <string name="updates_check_now">↻  Check for updates now</string>
     <string name="updates_auto_row">Automatic check on launch: %1$s</string>
     <string name="updates_available_title">Update available</string>
+    <string name="updates_badge">Update available</string>
     <string name="updates_available_version">Version %1$s is available</string>
     <string name="updates_release_notes">What\'s new:</string>
     <string name="updates_honest_limit">Note: Android asks you to confirm Install once, and “Install unknown apps” must be allowed once — no silent install.</string>

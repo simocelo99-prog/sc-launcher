@@ -50,7 +50,17 @@ object UpdateDialog {
     /** Set when the update dialog is dismissed — cancels a running download. */
     private var downloadCancelled = false
 
-    fun showAvailable(activity: AppCompatActivity, info: UpdateChecker.UpdateInfo) {
+    /**
+     * [onLater] runs when the user presses "Later" (v1.3.6 — MainActivity
+     * uses it to dismiss the home update badge for this version). It does
+     * NOT run on Back or on a completed/cancelled download: Back leaves
+     * the badge in place as the way back to the dialog.
+     */
+    fun showAvailable(
+        activity: AppCompatActivity,
+        info: UpdateChecker.UpdateInfo,
+        onLater: (() -> Unit)? = null
+    ) {
         if (activity.isFinishing) return
         downloadCancelled = false
         val density = activity.resources.displayMetrics.density
@@ -186,7 +196,7 @@ object UpdateDialog {
         dialog.window?.setBackgroundDrawableResource(R.drawable.card_bg)
         dialog.setOnDismissListener { downloadCancelled = true }
 
-        laterButton.setOnClickListener { dialog.dismiss() }
+        laterButton.setOnClickListener { onLater?.invoke(); dialog.dismiss() }
         // Shared progress reporting for both download paths.
         val onProgress: (Int) -> Unit = { pct ->
             if (pct >= 0) {

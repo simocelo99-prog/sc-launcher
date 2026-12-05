@@ -230,6 +230,7 @@
     <string name="updates_check_now">↻  التحقق من وجود تحديثات الآن</string>
     <string name="updates_auto_row">التحقق التلقائي عند التشغيل: %1$s</string>
     <string name="updates_available_title">يوجد تحديث جديد</string>
+    <string name="updates_badge">يوجد تحديث جديد</string>
     <string name="updates_available_version">الإصدار %1$s متاح الآن</string>
     <string name="updates_release_notes">ما الجديد:</string>
     <string name="updates_honest_limit">ملاحظة: سيطلب أندرويد تأكيد التثبيت مرة واحدة، ويجب السماح بـ«تثبيت تطبيقات غير معروفة» مرة واحدة — بدون تثبيت صامت.</string>
