@@ -27,11 +27,16 @@
         android:background="@drawable/bottom_scrim" />
 
     <!-- ============ TOP BAR ============ -->
+    <!-- v1.4.9: layoutDirection="ltr" pins the info cluster to the
+         PHYSICAL right edge in both languages (in RTL the spacer
+         would otherwise push it to the left); the Setting / update /
+         Search pills stay at the physical left. -->
     <LinearLayout
         android:id="@+id/topBar"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_gravity="top"
+        android:layoutDirection="ltr"
         android:orientation="horizontal"
         android:gravity="center_vertical"
         android:paddingStart="48dp"
@@ -136,6 +141,25 @@
 
         <View android:layout_width="0dp" android:layout_height="1dp" android:layout_weight="1" />
 
+        <!-- v1.4.9 INFO CLUSTER: clock + date + Hijri + next-prayer
+             countdown + weather, ALL together at the far TOP-RIGHT,
+             away from the wallpaper's center/faces — BLACK text on a
+             subtle light scrim pill (top_info_pill_bg), so it reads
+             on ANY wallpaper. Nothing removed, only repositioned +
+             recolored + tidied. The pill sits after the weight-1
+             spacer, so it stays glued to the right edge; the top bar
+             is LTR (see above), so it never mirrors to the left in
+             Arabic. -->
+        <LinearLayout
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:gravity="center_vertical"
+            android:background="@drawable/top_info_pill_bg"
+            android:paddingStart="18dp"
+            android:paddingEnd="18dp"
+            android:paddingTop="10dp"
+            android:paddingBottom="10dp">
         <!-- Live clock + date | weather (top-right). -->
         <LinearLayout
             android:layout_width="wrap_content"
@@ -147,7 +171,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="08:45 PM"
-                android:textColor="@color/white"
+                android:textColor="#111111"
                 android:textSize="40sp"
                 android:textStyle="bold" />
             <TextView
@@ -155,7 +179,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="Tuesday, December 03"
-                android:textColor="@color/text_secondary"
+                android:textColor="#444444"
                 android:textSize="18sp" />
             <!-- v1.4.0 HIJRI DATE: "١٤ جمادى الآخرة ١٤٤٧هـ" / "14 Jumada
                  al-Akhirah 1447H" directly under the Gregorian date —
@@ -167,7 +191,7 @@
                 android:id="@+id/hijriDate"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:textColor="@color/text_secondary"
+                android:textColor="#444444"
                 android:textSize="16sp"
                 android:visibility="gone" />
             <!-- v1.4.0 NEXT-PRAYER COUNTDOWN: "المغرب بعد 1:24" under
@@ -178,16 +202,16 @@
                 android:id="@+id/prayerCountdown"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:textColor="@color/gold_light"
+                android:textColor="#8A6D00"
                 android:textSize="16sp"
                 android:visibility="gone" />
         </LinearLayout>
         <View
             android:layout_width="1dp"
             android:layout_height="56dp"
-            android:background="@color/divider"
-            android:layout_marginStart="28dp"
-            android:layout_marginEnd="28dp" />
+            android:background="#9AA0A6"
+            android:layout_marginStart="16dp"
+            android:layout_marginEnd="16dp" />
         <TextView
             android:id="@+id/topWeatherIcon"
             android:layout_width="wrap_content"
@@ -205,7 +229,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="—"
-                android:textColor="@color/white"
+                android:textColor="#111111"
                 android:textSize="34sp"
                 android:textStyle="bold" />
             <TextView
@@ -213,8 +237,9 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="@string/city_cairo"
-                android:textColor="@color/text_secondary"
+                android:textColor="#444444"
                 android:textSize="16sp" />
+        </LinearLayout>
         </LinearLayout>
     </LinearLayout>
 
@@ -323,8 +348,8 @@
 
         <!-- v1.3.4: the sidebar column is wrapped in a ScrollView — the
              fixed-height column (~776dp of items) is taller than the
-             ~540dp viewport on a 1080p TV, so Close All / Quick Control
-             and the weather card were laid out below the screen and
+             ~540dp viewport on a 1080p TV, so Quick Control and the
+             weather card were laid out below the screen and
              unreachable. fillViewport keeps the weight spacer pinning
              the weather card to the bottom when content is short; D-pad
              focus auto-scrolls the ScrollView to the focused child, so
@@ -349,7 +374,11 @@
             android:paddingTop="28dp"
             android:paddingBottom="16dp">
 
-            <!-- Logo: SC + play triangle + "Launcher" -->
+            <!-- v1.4.9 LOGO: the polished gold-house SC logo (the app
+                 icon, @mipmap/ic_launcher) next to the "SC Launcher"
+                 title — replaces the blue play triangle. Sized 40dp
+                 + title shrunk (32sp/22sp) so the header fits the
+                 narrower 250dp sidebar; title text unchanged EN+AR. -->
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -357,9 +386,9 @@
                 android:gravity="center_vertical"
                 android:paddingStart="8dp">
                 <ImageView
-                    android:layout_width="44dp"
-                    android:layout_height="44dp"
-                    android:src="@drawable/ic_play_triangle"
+                    android:layout_width="40dp"
+                    android:layout_height="40dp"
+                    android:src="@mipmap/ic_launcher"
                     android:contentDescription="@string/app_name" />
                 <TextView
                     android:id="@+id/logoSc"
@@ -367,7 +396,7 @@
                     android:layout_height="wrap_content"
                     android:text="SC"
                     android:textColor="@color/white"
-                    android:textSize="44sp"
+                    android:textSize="32sp"
                     android:textStyle="bold|italic"
                     android:layout_marginStart="4dp" />
                 <TextView
@@ -376,7 +405,7 @@
                     android:layout_height="wrap_content"
                     android:text="Launcher"
                     android:textColor="@color/accent_cyan"
-                    android:textSize="30sp"
+                    android:textSize="22sp"
                     android:textStyle="bold|italic"
                     android:layout_marginStart="2dp" />
             </LinearLayout>
@@ -478,40 +507,24 @@
                     android:layout_marginStart="20dp" />
             </LinearLayout>
 
+            <!-- v1.4.9 HIDDEN APPS (replaces Favorites in this slot):
+                 the PIN-protected vault of hidden apps (see
+                 HiddenAppsActivity). 🔒 icon — no lock drawable
+                 exists, so the emoji matches the other nav icons. -->
             <LinearLayout
-                android:id="@+id/navFavorites"
+                android:id="@+id/navHidden"
                 style="@style/NavItem"
                 android:layout_marginTop="12dp">
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="★"
-                    android:textColor="@color/gold"
-                    android:textSize="30sp" />
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="@string/favorites"
-                    android:textColor="@color/white"
-                    android:textSize="26sp"
-                    android:layout_marginStart="20dp" />
-            </LinearLayout>
-
-            <!-- v1.3.3 CLOSE ALL: one press closes every open app. -->
-            <LinearLayout
-                android:id="@+id/navCloseAll"
-                style="@style/NavItem"
-                android:layout_marginTop="12dp">
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="✕"
+                    android:text="🔒"
                     android:textColor="@color/white"
                     android:textSize="30sp" />
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="@string/close_all"
+                    android:text="@string/hidden_apps"
                     android:textColor="@color/white"
                     android:textSize="26sp"
                     android:layout_marginStart="20dp" />

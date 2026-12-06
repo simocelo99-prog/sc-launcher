@@ -54,6 +54,24 @@ object PrayerTimes {
      * Midnight are times, not prayers). */
     private val PRAYER_KEYS = listOf("Fajr", "Dhuhr", "Asr", "Maghrib", "Isha")
 
+    /** Prayer names ALWAYS in Arabic (v1.4.9, user request: prayer
+     * times stay Arabic whether the launcher language is Arabic or
+     * English). Display layer ONLY — the Aladhan keys, times and
+     * fetching are untouched; every prayer display (panel, home
+     * countdown, adhan banner, idle screen) calls this instead of
+     * the locale string resources. Surrounding labels (titles,
+     * "next prayer", countdown wording) still follow TvLocale. */
+    fun arabicName(key: String): String = when (key) {
+        "Fajr" -> "الفجر"
+        "Sunrise" -> "الشروق"
+        "Dhuhr" -> "الظهر"
+        "Asr" -> "العصر"
+        "Maghrib" -> "المغرب"
+        "Isha" -> "العشاء"
+        "Midnight" -> "منتصف الليل"
+        else -> "الفجر"
+    }
+
     private const val PREFS_NAME = "sc_prayer_times"
     private const val KEY_DATE = "date"          // yyyy-MM-dd, device date
     private const val KEY_TIMINGS = "timings"    // raw timings JSON object

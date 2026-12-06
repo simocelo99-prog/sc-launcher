@@ -84,9 +84,6 @@
     <string name="menu">القائمة</string>
     <string name="power">الطاقة</string>
     <string name="source">المصدر</string>
-    <string name="guide">الدليل</string>
-    <string name="info">معلومات</string>
-    <string name="exit">خروج</string>
     <string name="up">أعلى</string>
     <string name="down">أسفل</string>
     <string name="left">يسار</string>
@@ -96,8 +93,6 @@
     <string name="rewind">إرجاع</string>
     <string name="fast_forward">تقديم</string>
     <string name="stop">إيقاف</string>
-    <string name="channel_up">قناة +</string>
-    <string name="channel_down">قناة −</string>
     <string name="volume_label">الصوت</string>
     <string name="volume_level">الصوت %1$d%%</string>
     <!-- تقدير الصوت (v1.2.8): يظهر فقط عندما لا يبلّغ التلفاز عن مستوى
@@ -108,12 +103,8 @@
          ليس فيه ضغطة مطولة على OK، فكانت الصياغة القديمة تعليمًا غير صحيح. -->
     <string name="remote_hint">اضغط على لوحة الاتجاهات للتنقل</string>
     <string name="section_remote">الريموت</string>
+    <string name="section_media">الوسائط</string>
     <string name="section_quick_launch">فتح سريع</string>
-    <string name="section_colors">الأزرار الملونة</string>
-    <string name="color_red">أحمر</string>
-    <string name="color_green">أخضر</string>
-    <string name="color_yellow">أصفر</string>
-    <string name="color_blue">أزرق</string>
 
     <!-- Power (Device Admin) + IR wake (v1.3.8). -->
     <string name="power_admin_title">إطفاء التلفاز</string>

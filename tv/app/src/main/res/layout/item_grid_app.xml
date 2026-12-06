@@ -1,8 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Full app grid tile (AppsActivity): larger icon + label. -->
+<!-- Full app grid tile (AppsActivity / HiddenAppsActivity): larger icon
+     + label. v1.4.9 GRID FIX: the root is match_parent (it fills the
+     GridLayoutManager column) with a 6dp margin — the old fixed 180dp
+     width overflowed its 144dp column on this 1920x1080 TV (density
+     2.0: 960dp - 96dp padding = 864dp / 6 columns), so tiles overlapped
+     their neighbours and the last column clipped at the screen edge.
+     match_parent + margin cannot overflow at ANY density/span count:
+     tile = column - 12dp (132dp here), icon 84dp + padding fits, and
+     the 1.06 focus scale (140dp) still stays inside its 144dp column. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    android:layout_width="@dimen/grid_tile"
+    android:layout_width="match_parent"
     android:layout_height="190dp"
+    android:layout_margin="6dp"
     android:orientation="vertical"
     android:gravity="center"
     android:background="@drawable/tile_bg"

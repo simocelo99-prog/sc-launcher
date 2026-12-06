@@ -61,6 +61,11 @@ object AutoClose {
      * Returns the number of packages the kill was actually attempted
      * on (skipped packages are not counted). Runs on the caller's
      * thread — call it from a background thread, never the UI thread.
+     * v1.4.9: the sidebar Close All entry was REMOVED (the hidden
+     * kill cannot close service-holding apps, so the user reported
+     * it broken); this helper is kept for the future accessibility
+     * force-stop version, which kills here first and force-stops
+     * the rest through Settings.
      */
     fun closeAllRunning(context: Context): Int {
         val am = try {

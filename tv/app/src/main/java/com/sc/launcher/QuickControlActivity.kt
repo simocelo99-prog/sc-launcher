@@ -303,8 +303,13 @@ class QuickControlActivity : AppCompatActivity(), RemoteBus.Listener {
         }
 
         // ---- Screen settings shortcut ----
+        // v1.4.9: ACTION_DISPLAY_SETTINGS has NO TvSettings
+        // intent-filter (audited against the AOSP TvSettings manifest),
+        // so the bare action shares the Accessibility dead-end bug —
+        // route it through the shared fallback chain (explicit
+        // Display components first, then top-level Settings).
         optionRow(getString(R.string.quick_open_display_settings), false) {
-            safeStart(Intent(Settings.ACTION_DISPLAY_SETTINGS))
+            SystemSettings.openSettingsScreen(this, Settings.ACTION_DISPLAY_SETTINGS)
         }
 
         // ---- Picture Mode (v1.4.0, PictureMode.kt) ----

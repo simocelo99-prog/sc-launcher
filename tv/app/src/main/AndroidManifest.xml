@@ -141,6 +141,16 @@
             android:screenOrientation="landscape"
             android:theme="@style/Theme.SCLauncher" />
 
+        <!-- Hidden Apps vault (v1.4.9): PIN-gated from the sidebar
+             "Hidden apps" entry — the hidden apps in a grid, same
+             tiles and tile menu as the Apps grid. Replaces the
+             Favorites view (removed). Internal only, never exported. -->
+        <activity
+            android:name=".HiddenAppsActivity"
+            android:exported="false"
+            android:screenOrientation="landscape"
+            android:theme="@style/Theme.SCLauncher" />
+
         <!-- App search (v1.4.0): opened from the Search pill on home /
              in the Apps grid; internal only, never exported. -->
         <activity

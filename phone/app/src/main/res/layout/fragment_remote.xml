@@ -1,13 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- SC Launcher Remote — luxury UI (v1.3.8, per the approved mock):
      deep black, gold primary, blue neon secondary. Large circular
-     D-pad with glowing radial-gold OK center; BACK / HOME / MENU /
-     POWER / SOURCE as refined dark cards; volume -/+ plus a blue-neon
-     level bar; Quick-launch favorites row; PLAY/PAUSE + MUTE; media
-     keys, channel keys, color buttons, GUIDE / INFO / EXIT.
+     D-pad with glowing radial-gold OK center; BACK / HOME, POWER /
+     SOURCE / MENU as refined dark cards; volume -/+ plus a blue-neon
+     level bar; media keys (Play/Pause, Mute, Rewind, Stop, Forward);
+     Quick-launch favorites row.
      v1.4.8: the number pad is removed (digits do not work inside
      Live TV on Android TV 11; PIN entry was always physical-remote
-     only). All glyphs are vector drawables — no emoji anywhere. -->
+     only).
+     v1.2.10: dead buttons removed (see RemoteFragment) — the 4 color
+     buttons, CH+ / CH-, GUIDE / INFO / EXIT — and the tab is
+     reorganized into clean sections: D-pad, Back/Home, Volume,
+     Power/Source/Menu, Media, Quick Launch. All glyphs are vector
+     drawables — no emoji anywhere. -->
 <ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
@@ -106,18 +111,27 @@
                 android:textStyle="bold" />
         </RelativeLayout>
 
-        <!-- BACK / HOME / MENU / POWER / SOURCE -->
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center_horizontal"
+            android:layout_marginTop="12dp"
+            android:text="@string/remote_hint"
+            android:textColor="@color/muted"
+            android:textSize="12sp" />
+
+        <!-- BACK / HOME -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="24dp"
+            android:layout_marginTop="16dp"
             android:orientation="horizontal">
 
             <Button
                 android:id="@+id/btn_back"
                 android:layout_width="0dp"
                 android:layout_height="76dp"
-                android:layout_marginEnd="4dp"
+                android:layout_marginEnd="6dp"
                 android:layout_weight="1"
                 android:background="@drawable/btn_luxury"
                 android:drawableTop="@drawable/ic_back"
@@ -131,7 +145,7 @@
                 android:id="@+id/btn_home"
                 android:layout_width="0dp"
                 android:layout_height="76dp"
-                android:layout_marginHorizontal="4dp"
+                android:layout_marginStart="6dp"
                 android:layout_weight="1"
                 android:background="@drawable/btn_luxury_gold"
                 android:drawableTop="@drawable/ic_home"
@@ -139,48 +153,6 @@
                 android:paddingTop="12dp"
                 android:text="@string/home"
                 android:textColor="@color/gold_light"
-                android:textSize="11sp" />
-
-            <Button
-                android:id="@+id/btn_menu"
-                android:layout_width="0dp"
-                android:layout_height="76dp"
-                android:layout_marginHorizontal="4dp"
-                android:layout_weight="1"
-                android:background="@drawable/btn_luxury"
-                android:drawableTop="@drawable/ic_menu"
-                android:drawablePadding="6dp"
-                android:paddingTop="12dp"
-                android:text="@string/menu"
-                android:textColor="@color/text"
-                android:textSize="11sp" />
-
-            <Button
-                android:id="@+id/btn_power"
-                android:layout_width="0dp"
-                android:layout_height="76dp"
-                android:layout_marginHorizontal="4dp"
-                android:layout_weight="1"
-                android:background="@drawable/btn_luxury"
-                android:drawableTop="@drawable/ic_power"
-                android:drawablePadding="6dp"
-                android:paddingTop="12dp"
-                android:text="@string/power"
-                android:textColor="@color/text"
-                android:textSize="11sp" />
-
-            <Button
-                android:id="@+id/btn_source"
-                android:layout_width="0dp"
-                android:layout_height="76dp"
-                android:layout_marginStart="4dp"
-                android:layout_weight="1"
-                android:background="@drawable/btn_luxury"
-                android:drawableTop="@drawable/ic_source"
-                android:drawablePadding="6dp"
-                android:paddingTop="12dp"
-                android:text="@string/source"
-                android:textColor="@color/text"
                 android:textSize="11sp" />
         </LinearLayout>
 
@@ -260,16 +232,57 @@
             </LinearLayout>
         </LinearLayout>
 
-        <TextView
-            android:layout_width="wrap_content"
+        <!-- POWER / SOURCE / MENU -->
+        <LinearLayout
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_gravity="center_horizontal"
-            android:layout_marginTop="16dp"
-            android:text="@string/remote_hint"
-            android:textColor="@color/muted"
-            android:textSize="12sp" />
+            android:layout_marginTop="12dp"
+            android:orientation="horizontal">
 
-        <!-- Section: Quick Launch -->
+            <Button
+                android:id="@+id/btn_power"
+                android:layout_width="0dp"
+                android:layout_height="76dp"
+                android:layout_marginEnd="4dp"
+                android:layout_weight="1"
+                android:background="@drawable/btn_luxury"
+                android:drawableTop="@drawable/ic_power"
+                android:drawablePadding="6dp"
+                android:paddingTop="12dp"
+                android:text="@string/power"
+                android:textColor="@color/text"
+                android:textSize="11sp" />
+
+            <Button
+                android:id="@+id/btn_source"
+                android:layout_width="0dp"
+                android:layout_height="76dp"
+                android:layout_marginHorizontal="4dp"
+                android:layout_weight="1"
+                android:background="@drawable/btn_luxury"
+                android:drawableTop="@drawable/ic_source"
+                android:drawablePadding="6dp"
+                android:paddingTop="12dp"
+                android:text="@string/source"
+                android:textColor="@color/text"
+                android:textSize="11sp" />
+
+            <Button
+                android:id="@+id/btn_menu"
+                android:layout_width="0dp"
+                android:layout_height="76dp"
+                android:layout_marginStart="4dp"
+                android:layout_weight="1"
+                android:background="@drawable/btn_luxury"
+                android:drawableTop="@drawable/ic_menu"
+                android:drawablePadding="6dp"
+                android:paddingTop="12dp"
+                android:text="@string/menu"
+                android:textColor="@color/text"
+                android:textSize="11sp" />
+        </LinearLayout>
+
+        <!-- Section: Media -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -281,7 +294,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:letterSpacing="0.3"
-                android:text="@string/section_quick_launch"
+                android:text="@string/section_media"
                 android:textColor="@color/gold_light"
                 android:textSize="12sp" />
 
@@ -293,17 +306,11 @@
                 android:background="#59D4AF37" />
         </LinearLayout>
 
-        <androidx.recyclerview.widget.RecyclerView
-            android:id="@+id/quick_recycler"
-            android:layout_width="match_parent"
-            android:layout_height="104dp"
-            android:layout_marginTop="12dp" />
-
         <!-- PLAY / PAUSE + MUTE -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="16dp"
+            android:layout_marginTop="12dp"
             android:orientation="horizontal">
 
             <Button
@@ -335,7 +342,7 @@
                 android:textSize="11sp" />
         </LinearLayout>
 
-        <!-- Transport + channel keys -->
+        <!-- Transport keys -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -374,7 +381,7 @@
                 android:id="@+id/btn_fast_forward"
                 android:layout_width="0dp"
                 android:layout_height="64dp"
-                android:layout_marginHorizontal="4dp"
+                android:layout_marginStart="4dp"
                 android:layout_weight="1"
                 android:background="@drawable/btn_luxury"
                 android:drawableTop="@drawable/ic_fast_forward"
@@ -383,37 +390,9 @@
                 android:text="@string/fast_forward"
                 android:textColor="@color/text"
                 android:textSize="10sp" />
-
-            <Button
-                android:id="@+id/btn_channel_up"
-                android:layout_width="0dp"
-                android:layout_height="64dp"
-                android:layout_marginHorizontal="4dp"
-                android:layout_weight="1"
-                android:background="@drawable/btn_luxury"
-                android:drawableTop="@drawable/ic_chevron_up"
-                android:drawablePadding="4dp"
-                android:paddingTop="10dp"
-                android:text="@string/channel_up"
-                android:textColor="@color/text"
-                android:textSize="10sp" />
-
-            <Button
-                android:id="@+id/btn_channel_down"
-                android:layout_width="0dp"
-                android:layout_height="64dp"
-                android:layout_marginStart="4dp"
-                android:layout_weight="1"
-                android:background="@drawable/btn_luxury"
-                android:drawableTop="@drawable/ic_chevron_down"
-                android:drawablePadding="4dp"
-                android:paddingTop="10dp"
-                android:text="@string/channel_down"
-                android:textColor="@color/text"
-                android:textSize="10sp" />
         </LinearLayout>
 
-        <!-- Section: Color Buttons -->
+        <!-- Section: Quick Launch -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -425,7 +404,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:letterSpacing="0.3"
-                android:text="@string/section_colors"
+                android:text="@string/section_quick_launch"
                 android:textColor="@color/gold_light"
                 android:textSize="12sp" />
 
@@ -437,96 +416,12 @@
                 android:background="#59D4AF37" />
         </LinearLayout>
 
-        <LinearLayout
+        <androidx.recyclerview.widget.RecyclerView
+            android:id="@+id/quick_recycler"
             android:layout_width="match_parent"
-            android:layout_height="wrap_content"
+            android:layout_height="104dp"
             android:layout_marginTop="12dp"
-            android:gravity="center"
-            android:orientation="horizontal">
-
-            <Button
-                android:id="@+id/btn_color_red"
-                android:layout_width="52dp"
-                android:layout_height="52dp"
-                android:layout_marginHorizontal="10dp"
-                android:background="@drawable/dot_color_red"
-                android:contentDescription="@string/color_red" />
-
-            <Button
-                android:id="@+id/btn_color_green"
-                android:layout_width="52dp"
-                android:layout_height="52dp"
-                android:layout_marginHorizontal="10dp"
-                android:background="@drawable/dot_color_green"
-                android:contentDescription="@string/color_green" />
-
-            <Button
-                android:id="@+id/btn_color_yellow"
-                android:layout_width="52dp"
-                android:layout_height="52dp"
-                android:layout_marginHorizontal="10dp"
-                android:background="@drawable/dot_color_yellow"
-                android:contentDescription="@string/color_yellow" />
-
-            <Button
-                android:id="@+id/btn_color_blue"
-                android:layout_width="52dp"
-                android:layout_height="52dp"
-                android:layout_marginHorizontal="10dp"
-                android:background="@drawable/dot_color_blue"
-                android:contentDescription="@string/color_blue" />
-        </LinearLayout>
-
-        <!-- GUIDE / INFO / EXIT (MENU is already in the action row) -->
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="16dp"
-            android:layout_marginBottom="8dp"
-            android:orientation="horizontal">
-
-            <Button
-                android:id="@+id/btn_guide"
-                android:layout_width="0dp"
-                android:layout_height="64dp"
-                android:layout_marginEnd="4dp"
-                android:layout_weight="1"
-                android:background="@drawable/btn_luxury"
-                android:drawableTop="@drawable/ic_guide"
-                android:drawablePadding="4dp"
-                android:paddingTop="10dp"
-                android:text="@string/guide"
-                android:textColor="@color/text"
-                android:textSize="10sp" />
-
-            <Button
-                android:id="@+id/btn_info"
-                android:layout_width="0dp"
-                android:layout_height="64dp"
-                android:layout_marginHorizontal="4dp"
-                android:layout_weight="1"
-                android:background="@drawable/btn_luxury"
-                android:drawableTop="@drawable/ic_info"
-                android:drawablePadding="4dp"
-                android:paddingTop="10dp"
-                android:text="@string/info"
-                android:textColor="@color/text"
-                android:textSize="10sp" />
-
-            <Button
-                android:id="@+id/btn_exit"
-                android:layout_width="0dp"
-                android:layout_height="64dp"
-                android:layout_marginStart="4dp"
-                android:layout_weight="1"
-                android:background="@drawable/btn_luxury"
-                android:drawableTop="@drawable/ic_exit"
-                android:drawablePadding="4dp"
-                android:paddingTop="10dp"
-                android:text="@string/exit"
-                android:textColor="@color/text"
-                android:textSize="10sp" />
-        </LinearLayout>
+            android:layout_marginBottom="8dp" />
 
     </LinearLayout>
 </ScrollView>

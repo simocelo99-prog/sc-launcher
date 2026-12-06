@@ -354,7 +354,9 @@ class AppsActivity : AppCompatActivity(), RemoteBus.Listener {
                 .inflate(R.layout.item_grid_app, parent, false)
             val h = VH(v)
             h.label.textSize = 18f * fontScale
-            FocusHelper.attach(v)
+            // v1.4.9 GRID FIX: rounded-rectangle tiles like the home
+            // dock — never circles, whatever the icon-shape setting.
+            FocusHelper.attach(v, forceRounded = true)
             v.setOnClickListener { h.app?.let { onClick(it) } }
             v.setOnLongClickListener { h.app?.let { onLongPress(it) }; true }
             return h
@@ -396,7 +398,11 @@ class AppsActivity : AppCompatActivity(), RemoteBus.Listener {
                 .inflate(R.layout.item_app_tile, parent, false)
             val h = VH(v)
             h.label.textSize = 15f * fontScale
-            FocusHelper.attach(v)
+            // v1.4.9: same rounded-rectangle tiles as the grid below
+            // (see the GridAdapter note) — the Recent row never
+            // overlapped, but its tiles mixed circles/rounded rects
+            // the same way once focus moved through them.
+            FocusHelper.attach(v, forceRounded = true)
             v.setOnClickListener { h.app?.let { onClick(it) } }
             v.setOnLongClickListener { h.app?.let { onLongPress(it) }; true }
             return h

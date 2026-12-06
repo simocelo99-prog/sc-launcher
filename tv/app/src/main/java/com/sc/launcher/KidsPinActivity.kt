@@ -25,6 +25,10 @@ import androidx.appcompat.app.AppCompatActivity
  * - "unlock": enter PIN to open one PIN-locked app (extras "package"
  *   + "label"); on a correct PIN the app launches, on a wrong PIN the
  *   prompt stays. Back cancels without launching.
+ * - "vault" (v1.4.9): enter PIN to open the Hidden Apps vault; on a
+ *   correct PIN HiddenAppsActivity opens, on a wrong PIN the prompt
+ *   stays. Back cancels without opening. Same master PIN as the
+ *   other modes (default 0000) — no second PIN system.
  *
  * The PIN is stored in SharedPreferences (parental lock, not
  * high-security storage — see Prefs).
@@ -70,6 +74,7 @@ class KidsPinActivity : AppCompatActivity(), RemoteBus.Listener {
             text = when (mode) {
                 "change" -> getString(R.string.pin_enter_current)
                 "unlock" -> getString(R.string.pin_enter_unlock, unlockLabel.ifBlank { getString(R.string.pin_this_app) })
+                "vault" -> getString(R.string.pin_enter_vault)
                 else -> getString(R.string.pin_enter_exit)
             }
             textSize = 28f
@@ -245,6 +250,14 @@ class KidsPinActivity : AppCompatActivity(), RemoteBus.Listener {
                     if (unlockPackage.isNotBlank() && !repo.launch(unlockPackage)) {
                         Toast.makeText(this, getString(R.string.app_not_installed), Toast.LENGTH_SHORT).show()
                     }
+                    finish()
+                } else {
+                    wrongPin()
+                }
+            }
+            "vault" -> {
+                if (pin == prefs.kidsPin) {
+                    startActivity(Intent(this, HiddenAppsActivity::class.java))
                     finish()
                 } else {
                     wrongPin()

@@ -349,8 +349,8 @@ class MainActivity : AppCompatActivity(), RemoteBus.Listener, LauncherServer.Lis
 
     private val sidebarIds = setOf(
         R.id.navHome, R.id.navIptv, R.id.navApps,
-        R.id.navFavorites, R.id.navQuick, R.id.navSettings,
-        R.id.navCloseAll, R.id.navPrayer, R.id.navSystem
+        R.id.navHidden, R.id.navQuick, R.id.navSettings,
+        R.id.navPrayer, R.id.navSystem
     )
 
     private val packageReceiver = object : BroadcastReceiver() {
@@ -468,7 +468,9 @@ class MainActivity : AppCompatActivity(), RemoteBus.Listener, LauncherServer.Lis
         }
         findViewById<View>(R.id.navIptv).setOnClickListener { openIptv() }
         findViewById<View>(R.id.navApps).setOnClickListener { openApps() }
-        findViewById<View>(R.id.navFavorites).setOnClickListener { focusFavorites() }
+        // v1.4.9 HIDDEN APPS: PIN-gated vault (see openHiddenApps) —
+        // replaces the Favorites entry in this slot.
+        findViewById<View>(R.id.navHidden).setOnClickListener { openHiddenApps() }
         findViewById<View>(R.id.navQuick).setOnClickListener { openQuickControl() }
         // v1.3.8 PRAYER TIMES: opens the Cairo prayer-times panel.
         findViewById<View>(R.id.navPrayer).setOnClickListener { openPrayerTimes() }
@@ -477,10 +479,6 @@ class MainActivity : AppCompatActivity(), RemoteBus.Listener, LauncherServer.Lis
         // v1.4.8: a submenu of the main sections (see
         // openSystemSettingsMenu), not a straight jump to the top level.
         findViewById<View>(R.id.navSystem).setOnClickListener { openSystemSettingsMenu() }
-        // v1.3.3 CLOSE ALL: one press closes every open app (see
-        // closeAllApps) — the sidebar stays open, the kills run on a
-        // background thread, and a toast reports how many were closed.
-        findViewById<View>(R.id.navCloseAll).setOnClickListener { closeAllApps() }
 
         // Record every focus change: this is what makes exact focus
         // restore possible when the user returns from an opened app.
@@ -888,13 +886,12 @@ class MainActivity : AppCompatActivity(), RemoteBus.Listener, LauncherServer.Lis
         dialog.window?.setBackgroundDrawableResource(R.drawable.card_bg)
         val entries = listOf(
             getString(R.string.remote_in_apps_prompt_open) to {
-                try {
-                    startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
-                } catch (e: Exception) {
-                    // No system screen for this (should not happen):
-                    // the prompt is already recorded as shown, so this
-                    // just silently does nothing.
-                }
+                // v1.4.9: the shared fallback chain (TvSettings' own
+                // Accessibility page first, then the standard action,
+                // then top-level Settings) — the bare action alone
+                // lands on Google TV's "You don't have an app that
+                // can do this" placeholder on this TV.
+                SystemSettings.openAccessibilitySettings(this)
             },
             getString(R.string.remote_in_apps_prompt_not_now) to { }
         )
@@ -1136,33 +1133,6 @@ class MainActivity : AppCompatActivity(), RemoteBus.Listener, LauncherServer.Lis
      */
     private fun scheduleAutoClose() {
         AutoClose.scheduleAutoClose(this, dockRow) { launcherResumed }
-    }
-
-    /**
-     * CLOSE ALL (v1.3.3): one press closes every open app except the
-     * launcher itself. Enumerates the running processes and kills each
-     * one's background processes (see [AutoClose.closeAllRunning]) on
-     * a daemon background thread, so the sidebar stays responsive
-     * while the kills run — the sidebar stays OPEN and the toast below
-     * confirms the result. The launcher itself, "android" and
-     * "com.android.*" are never touched; preinstalled user-facing apps
-     * (Netflix, YouTube, Prime Video, ...) ARE closed. HONEST LIMIT:
-     * this is the same hidden kill as auto-close, so apps running a
-     * service (IPTV players, Spotify, App Locker, ...) survive it —
-     * Android only lets killBackgroundProcesses kill truly cached
-     * processes, and no sideloaded launcher can force-stop them.
-     */
-    private fun closeAllApps() {
-        Thread {
-            val closed = AutoClose.closeAllRunning(this)
-            runOnUiThread {
-                Toast.makeText(
-                    this,
-                    getString(R.string.closed_apps_count, closed),
-                    Toast.LENGTH_SHORT
-                ).show()
-            }
-        }.apply { isDaemon = true; start() }
     }
 
     override fun onHomeRequested() = goHome()
@@ -1516,12 +1486,11 @@ class MainActivity : AppCompatActivity(), RemoteBus.Listener, LauncherServer.Lis
         // cannot reach Settings from the home screen at all.
         findViewById<View>(R.id.navIptv).visibility = View.GONE
         findViewById<View>(R.id.navApps).visibility = View.GONE
-        findViewById<View>(R.id.navFavorites).visibility = View.GONE
+        findViewById<View>(R.id.navHidden).visibility = View.GONE
         findViewById<View>(R.id.navQuick).visibility = View.GONE
         findViewById<View>(R.id.navPrayer).visibility = View.GONE
         findViewById<View>(R.id.navSettings).visibility = View.GONE
         findViewById<View>(R.id.navSystem).visibility = View.GONE
-        findViewById<View>(R.id.navCloseAll).visibility = View.GONE
         settingPill.visibility = View.GONE
         updateBadge.visibility = View.GONE // v1.3.6: no update badge for kids
         updateBanner.visibility = View.GONE // v1.4.3: no update banner for kids either
@@ -1560,12 +1529,11 @@ class MainActivity : AppCompatActivity(), RemoteBus.Listener, LauncherServer.Lis
     private fun applyNormalUi() {
         findViewById<View>(R.id.navIptv).visibility = View.VISIBLE
         findViewById<View>(R.id.navApps).visibility = View.VISIBLE
-        findViewById<View>(R.id.navFavorites).visibility = View.VISIBLE
+        findViewById<View>(R.id.navHidden).visibility = View.VISIBLE
         findViewById<View>(R.id.navQuick).visibility = View.VISIBLE
         findViewById<View>(R.id.navPrayer).visibility = View.VISIBLE
         findViewById<View>(R.id.navSettings).visibility = View.VISIBLE
         findViewById<View>(R.id.navSystem).visibility = View.VISIBLE
-        findViewById<View>(R.id.navCloseAll).visibility = View.VISIBLE
         settingPill.visibility = View.VISIBLE
         // v1.3.6: restore the update badge if an update is still pending
         // for a version the user has not dismissed.
@@ -1746,6 +1714,18 @@ class MainActivity : AppCompatActivity(), RemoteBus.Listener, LauncherServer.Lis
     }
 
     private fun openApps() = startActivity(Intent(this, AppsActivity::class.java))
+    /** v1.4.9 HIDDEN APPS: replaces the Favorites view (removed).
+     *  The vault is PIN-gated: tapping the sidebar item opens the
+     *  existing KidsPinActivity in "vault" mode (same master PIN,
+     *  default 0000 — no second PIN system). A correct PIN opens
+     *  HiddenAppsActivity, a wrong PIN stays on the PIN screen with
+     *  a toast, Back cancels to home. */
+    private fun openHiddenApps() {
+        closeSidebarOverlay()
+        startActivity(
+            Intent(this, KidsPinActivity::class.java).putExtra("mode", "vault")
+        )
+    }
     private fun openSettings() = startActivity(Intent(this, SettingsActivity::class.java))
     private fun openQuickControl() = startActivity(Intent(this, QuickControlActivity::class.java))
     private fun openPrayerTimes() = startActivity(Intent(this, PrayerTimesActivity::class.java))
@@ -1791,27 +1771,13 @@ class MainActivity : AppCompatActivity(), RemoteBus.Listener, LauncherServer.Lis
     }
 
     /** Open one system Settings screen by action; never crashes,
-     *  never silently does nothing (same guard as
-     *  openSystemSettings). */
+     *  never silently does nothing — the shared fallback chain in
+     *  SystemSettings (v1.4.9): the action itself (stub-aware), then
+     *  top-level Settings, then a toast. Display goes through the
+     *  explicit TvSettings Display components first, because
+     *  ACTION_DISPLAY_SETTINGS has no TvSettings intent-filter. */
     private fun openSystemSettingsScreen(action: String) {
-        try {
-            val intent = Intent(action)
-            if (intent.resolveActivity(packageManager) == null) {
-                Toast.makeText(this, getString(R.string.toast_open_settings_failed), Toast.LENGTH_LONG).show()
-            } else {
-                startActivity(intent)
-            }
-        } catch (e: Exception) {
-            Toast.makeText(this, getString(R.string.toast_open_settings_failed), Toast.LENGTH_LONG).show()
-        }
-    }
-
-    /** Favorites fast access: focus the dock's first tile. */
-    private fun focusFavorites() {
-        closeSidebarOverlay()
-        if (!focusTile(dockRow, 0)) {
-            Toast.makeText(this, getString(R.string.toast_no_favorites), Toast.LENGTH_LONG).show()
-        }
+        SystemSettings.openSettingsScreen(this, action)
     }
 
     /** On-screen Home: close the overlay, clear move mode, focus the dock. */

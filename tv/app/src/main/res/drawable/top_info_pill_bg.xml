@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- v1.4.9 HOME TOP-BAR CLUSTER: light translucent pill behind the
+     clock / date / Hijri / next-prayer / weather cluster, so the BLACK
+     text on it reads on ANY wallpaper (light or dark, faces or not).
+     80% white + 20dp corners; the pill itself is the scrim — no
+     separate dark scrim behind the top bar. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="rectangle">
+    <solid android:color="#CCFFFFFF" />
+    <corners android:radius="20dp" />
+</shape>

@@ -18,11 +18,9 @@ import androidx.recyclerview.widget.RecyclerView
 
 /**
  * Full remote — luxury UI (v1.3.8, per the approved mock):
- * circular D-pad with glowing radial-gold OK, BACK / HOME / MENU /
- * POWER / SOURCE cards, volume -/+ with a blue-neon level bar,
- * Quick-launch favorites row (+ YouTube / Netflix), PLAY/PAUSE +
- * MUTE, transport keys, channel up/down, 4 color buttons,
- * GUIDE / INFO / EXIT.
+ * circular D-pad with glowing radial-gold OK, BACK / HOME /
+ * POWER / SOURCE / MENU cards, volume -/+ with a blue-neon level
+ * bar, media keys, Quick-launch favorites row (+ YouTube / Netflix).
  *
  * v1.4.8: the number pad is GONE (digits do not work inside Live TV
  * on Android TV 11 and the user finds them useless on home). The TV
@@ -30,12 +28,28 @@ import androidx.recyclerview.widget.RecyclerView
  * no buttons they are unreachable from the phone. PIN entry is
  * unaffected — it was always the physical remote only.
  *
+ * v1.2.10: the dead buttons are GONE too — the 4 color buttons,
+ * CH+ / CH- and GUIDE / INFO / EXIT. Every one of them sent a
+ * synthetic key with no handler on home and no system-wide path:
+ * LauncherServer.handleKey routes them to RemoteBus.dispatch(),
+ * which drops them whenever the launcher is backgrounded, and
+ * MainActivity.onRemoteKey re-dispatches them synthetically into
+ * the launcher window where nothing handles them (see the
+ * "most of them are no-ops" comment there). No channel-tune path
+ * into Live TV exists (RemoteBus dispatch comment: no documented
+ * Live TV intent, no global key injection on Android TV 11 / API
+ * 30 — the accessibility service only does Back + Home). The
+ * media keys SURVIVED the audit and stay: LauncherServer tries
+ * RemoteBus.dispatchMediaKey() (AudioManager.dispatchMediaKeyEvent
+ * to the active media session) FIRST, so they reach the app
+ * actually playing even with the launcher backgrounded; Mute
+ * falls back to AudioManager ADJUST_TOGGLE_MUTE when nothing is
+ * playing.
+ *
  * Every key goes through the existing phone -> TV path
  * (POST /api/key) with the exact key names the TV understands
  * (see TvClient.sendKey / RemoteBus.keyCodeFor on the TV):
- * "play_pause", "mute", "channel_up",
- * "channel_down", "red", "green", "yellow", "blue", "menu",
- * "guide", "info", "exit", "rewind", "fast_forward", "stop".
+ * "play_pause", "mute", "rewind", "fast_forward", "stop", "menu".
  *
  * POWER works both ways: TV reachable -> POST /api/power/off
  * (Device Admin lockNow()); TV unreachable -> IR wake from the
@@ -106,9 +120,10 @@ class RemoteFragment : Fragment() {
         bindKey(view, R.id.btn_right, "right")
         bindKey(view, R.id.btn_ok, "ok")
 
-        // Action row.
+        // Back / Home row.
         bindKey(view, R.id.btn_back, "back")
         bindKey(view, R.id.btn_home, "home")
+        // Power / Source / Menu row.
         bindKey(view, R.id.btn_menu, "menu")
         view.findViewById<Button>(R.id.btn_power).setOnClickListener { button ->
             button.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
@@ -131,24 +146,12 @@ class RemoteFragment : Fragment() {
             view.postDelayed({ if (isAdded) fetchRealVolume() }, VOLUME_REFETCH_DELAY_MS)
         }
 
-        // Play / Pause + transport + channels.
+        // Play / Pause + transport (media keys: the TV tries the
+        // system media session first — see the class comment).
         bindKey(view, R.id.btn_play_pause, "play_pause")
         bindKey(view, R.id.btn_rewind, "rewind")
         bindKey(view, R.id.btn_stop, "stop")
         bindKey(view, R.id.btn_fast_forward, "fast_forward")
-        bindKey(view, R.id.btn_channel_up, "channel_up")
-        bindKey(view, R.id.btn_channel_down, "channel_down")
-
-        // Color buttons.
-        bindKey(view, R.id.btn_color_red, "red")
-        bindKey(view, R.id.btn_color_green, "green")
-        bindKey(view, R.id.btn_color_yellow, "yellow")
-        bindKey(view, R.id.btn_color_blue, "blue")
-
-        // GUIDE / INFO / EXIT (MENU is already in the action row).
-        bindKey(view, R.id.btn_guide, "guide")
-        bindKey(view, R.id.btn_info, "info")
-        bindKey(view, R.id.btn_exit, "exit")
 
         // Quick launch: horizontal favorites row.
         val quickRecycler = view.findViewById<RecyclerView>(R.id.quick_recycler)
@@ -560,10 +563,12 @@ class RemoteFragment : Fragment() {
             labelText.text = app.label
             val client = activity().makeClient()
             if (client != null) {
-                // No CENTER_CROP here (v1.2.8): a white-background
-                // icon (e.g. YouTube's) must sit inset on the dark
-                // tile with its frame visible — never fill the whole
-                // tile as a blank white box. See item_quick.xml.
+                // v1.2.10: a white-background icon (YouTube, Netflix)
+                // sits small and inset on a dark card — 14dp of dark
+                // mat around it (see item_quick.xml + bg_quick_icon)
+                // — so it reads as a logo on a dark tile, never as a
+                // blank white box. The old 6dp padding on a 52dp view
+                // let the white fill most of the tile.
                 AppIconCache.load(
                     requireContext(), client, app.packageName, iconView,
                     centerCrop = false

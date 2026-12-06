@@ -9,17 +9,19 @@
     android:orientation="vertical"
     android:padding="8dp">
 
-    <!-- v1.2.8: 6dp padding insets the bitmap inside the dark tile,
-         so a white-background icon (e.g. YouTube's real icon) reads
-         as an icon on a dark tile, never as a blank white box. A
-         failed load leaves the dark placeholder — also never white. -->
+    <!-- v1.2.10: the icon sits SMALL and inset on its own dark card
+         (bg_quick_icon, 64dp with 14dp of dark mat around the bitmap),
+         so a white-background icon (YouTube, Netflix) reads as a logo
+         on a dark tile, never as a blank white box. The v1.2.8 fix
+         (6dp padding on a 52dp view) still let the white fill most
+         of the tile — the user still saw glaring white squares. -->
     <ImageView
         android:id="@+id/quick_icon"
-        android:layout_width="52dp"
-        android:layout_height="52dp"
-        android:background="@drawable/bg_icon_tile"
+        android:layout_width="64dp"
+        android:layout_height="64dp"
+        android:background="@drawable/bg_quick_icon"
         android:contentDescription="@string/app_icon_desc"
-        android:padding="6dp"
+        android:padding="14dp"
         android:scaleType="fitCenter"
         android:src="@drawable/ic_app_placeholder" />
 

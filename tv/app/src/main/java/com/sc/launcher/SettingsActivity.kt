@@ -715,12 +715,12 @@ class SettingsActivity : AppCompatActivity(), RemoteBus.Listener {
         val remoteEnabled = ScAccessibilityService.isEnabled(this)
         val remoteState = getString(if (remoteEnabled) R.string.on else R.string.off)
         optionRow(getString(R.string.remote_in_apps_row, remoteState), remoteEnabled) {
-            try {
-                startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
-            } catch (e: Exception) {
-                // No system accessibility screen (should not happen):
-                // nothing to fall back to, stay on this screen.
-            }
+            // v1.4.9: the shared fallback chain (TvSettings' own
+            // Accessibility page first, then the standard action,
+            // then top-level Settings) — the bare action alone lands
+            // on Google TV's "You don't have an app that can do this"
+            // placeholder on this TV.
+            SystemSettings.openAccessibilitySettings(this)
         }
         optionRow(getString(R.string.pairing_new_code), false) {
             prefs.generatePairCode()

@@ -10,9 +10,7 @@
 <resources>
     <string name="app_name">SC Launcher – Premium Edition</string>
     <string name="home">الرئيسية</string>
-    <string name="favorites">المفضلة</string>
-    <string name="close_all">إغلاق الكل</string>
-    <string name="closed_apps_count">تم إغلاق %1$d تطبيقات</string>
+    <string name="hidden_apps">التطبيقات المخفية</string>
     <string name="quick_control">التحكم السريع</string>
     <string name="prayer_times">مواقيت الصلاة</string>
     <string name="prayer_fajr">الفجر</string>
@@ -133,7 +131,6 @@
     <string name="menu_clear_default">✕  مسح الافتراضي</string>
 
     <!-- Toasts. -->
-    <string name="toast_no_favorites">لا توجد مفضلة بعد — اضغط مطولًا على زر OK على أي تطبيق لإضافته</string>
     <string name="toast_wallpaper">الخلفية: %1$s</string>
     <string name="toast_app_unlocked">تم إلغاء قفل %1$s</string>
     <string name="toast_app_locked">تم قفل %1$s — يلزم رمز PIN لفتحه</string>
@@ -160,6 +157,7 @@
     <string name="toast_brightness_unavailable">التحكم في السطوع غير متوفر في إصدار أندرويد هذا — استخدم إعدادات العرض</string>
     <string name="toast_brightness_failed">تعذّر ضبط السطوع على هذا التلفاز</string>
     <string name="toast_open_settings_failed">تعذّر فتح إعدادات النظام</string>
+    <string name="toast_accessibility_unavailable">تعذّر فتح إعدادات إمكانية الوصول — افتح إعدادات النظام ← تفضيلات الجهاز ← إمكانية الوصول</string>
     <string name="toast_uninstall_open_settings">يتم فتح إعدادات التطبيق — استخدم إلغاء التثبيت من هناك</string>
     <string name="toast_uninstall_failed">تعذّر فتح إلغاء التثبيت — جرّب من إعدادات النظام &gt; التطبيقات</string>
     <string name="toast_uninstall_success">تم إلغاء تثبيت التطبيق</string>
@@ -167,7 +165,8 @@
 
     <!-- Home screen. -->
     <string name="exit_kids_mode">الخروج من وضع الأطفال</string>
-    <string name="hint_favorites">★ المفضلة — اضغط مطولًا على OK للخيارات</string>
+    <string name="hint_hidden_apps">🔒 التطبيقات المخفية — اضغط مطولًا على OK للخيارات</string>
+    <string name="empty_hidden_apps">لا توجد تطبيقات مخفية بعد — أخفِ تطبيقًا من الشاشة الرئيسية أو شبكة التطبيقات ليظهر هنا</string>
     <string name="hint_apps_grid">  — اضغط مطولًا على OK للخيارات</string>
     <string name="bottom_select">✥  اختيار</string>
     <string name="bottom_ok">   ◉  OK</string>
@@ -374,6 +373,7 @@
     <string name="pin_enter_4_digits">أدخل 4 أرقام</string>
     <string name="pin_enter_exit">أدخل رمز PIN للخروج من وضع الأطفال</string>
     <string name="pin_enter_unlock">أدخل رمز PIN لفتح %1$s</string>
+    <string name="pin_enter_vault">أدخل رمز PIN لفتح التطبيقات المخفية</string>
     <string name="pin_this_app">هذا التطبيق</string>
     <string name="pin_changed">تم تغيير رمز PIN</string>
     <string name="kids_off">تم إيقاف وضع الأطفال</string>

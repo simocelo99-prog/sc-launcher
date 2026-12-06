@@ -37,10 +37,15 @@ object FocusHelper {
     /** Tile icon style: "neon" | "flat" (from Prefs). */
     var iconStyle: String = "neon"
 
-    /** Attach the glowing focus frame to any focusable tile/view. */
-    fun attach(view: View, baseRadiusDp: Float = 20f) {
+    /** Attach the glowing focus frame to any focusable tile/view.
+     *  [forceRounded] pins the corners to [baseRadiusDp] even when
+     *  the user's icon shape is "circle" — the Apps / Hidden grids
+     *  use this (v1.4.9 grid fix) so every tile stays a rounded
+     *  rectangle like the home dock, instead of mixing circles and
+     *  rounded tiles as focus moves through the grid. */
+    fun attach(view: View, baseRadiusDp: Float = 20f, forceRounded: Boolean = false) {
         val density = view.resources.displayMetrics.density
-        val radius = when (iconShape) {
+        val radius = if (forceRounded) baseRadiusDp * density else when (iconShape) {
             "square" -> 4f * density
             "circle" -> 100f * density // pill/circle corners on the tile
             else -> baseRadiusDp * density

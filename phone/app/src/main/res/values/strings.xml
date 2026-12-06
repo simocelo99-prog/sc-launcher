@@ -79,9 +79,6 @@
     <string name="menu">Menu</string>
     <string name="power">Power</string>
     <string name="source">Source</string>
-    <string name="guide">Guide</string>
-    <string name="info">Info</string>
-    <string name="exit">Exit</string>
     <string name="up">Up</string>
     <string name="down">Down</string>
     <string name="left">Left</string>
@@ -91,8 +88,6 @@
     <string name="rewind">Rewind</string>
     <string name="fast_forward">Forward</string>
     <string name="stop">Stop</string>
-    <string name="channel_up">CH +</string>
-    <string name="channel_down">CH −</string>
     <string name="volume_label">Volume</string>
     <string name="volume_level">Volume %1$d%%</string>
     <!-- Volume estimate (v1.2.8): shown ONLY when the TV reports no
@@ -104,12 +99,8 @@
          wording was a false instruction. -->
     <string name="remote_hint">Tap the D-pad to navigate</string>
     <string name="section_remote">Remote Control</string>
+    <string name="section_media">Media</string>
     <string name="section_quick_launch">Quick Launch</string>
-    <string name="section_colors">Color Buttons</string>
-    <string name="color_red">Red</string>
-    <string name="color_green">Green</string>
-    <string name="color_yellow">Yellow</string>
-    <string name="color_blue">Blue</string>
 
     <!-- Power (Device Admin) + IR wake (v1.3.8). -->
     <string name="power_admin_title">Turn off the TV</string>

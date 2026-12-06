@@ -2,9 +2,7 @@
 <resources>
     <string name="app_name">SC Launcher – Premium Edition</string>
     <string name="home">Home</string>
-    <string name="favorites">Favorites</string>
-    <string name="close_all">Close all apps</string>
-    <string name="closed_apps_count">Closed %1$d apps</string>
+    <string name="hidden_apps">Hidden apps</string>
     <string name="quick_control">Quick Control</string>
     <string name="prayer_times">Prayer Times</string>
     <string name="prayer_fajr">Fajr</string>
@@ -125,7 +123,6 @@
     <string name="menu_clear_default">✕  Clear default</string>
 
     <!-- Toasts. -->
-    <string name="toast_no_favorites">No favorites yet — long-press OK on an app to add one</string>
     <string name="toast_wallpaper">Wallpaper: %1$s</string>
     <string name="toast_app_unlocked">%1$s unlocked</string>
     <string name="toast_app_locked">%1$s locked — PIN required to open</string>
@@ -152,6 +149,7 @@
     <string name="toast_brightness_unavailable">Brightness control is not available on this Android version — use Display settings</string>
     <string name="toast_brightness_failed">Could not set brightness on this TV</string>
     <string name="toast_open_settings_failed">Could not open system settings</string>
+    <string name="toast_accessibility_unavailable">Could not open Accessibility settings — open system Settings → Device Preferences → Accessibility</string>
     <string name="toast_uninstall_open_settings">Opening app settings — use Uninstall there</string>
     <string name="toast_uninstall_failed">Could not open uninstall — try system Settings &gt; Apps</string>
     <string name="toast_uninstall_success">App uninstalled</string>
@@ -159,7 +157,8 @@
 
     <!-- Home screen. -->
     <string name="exit_kids_mode">Exit Kids Mode</string>
-    <string name="hint_favorites">★ favorites — long-press OK for options</string>
+    <string name="hint_hidden_apps">🔒 Hidden apps — long-press OK for options</string>
+    <string name="empty_hidden_apps">No hidden apps yet — hide an app from home or the Apps grid to see it here</string>
     <string name="hint_apps_grid">  — long-press OK for options</string>
     <string name="bottom_select">✥  Select</string>
     <string name="bottom_ok">   ◉  OK</string>
@@ -366,6 +365,7 @@
     <string name="pin_enter_4_digits">Enter 4 digits</string>
     <string name="pin_enter_exit">Enter PIN to exit Kids Mode</string>
     <string name="pin_enter_unlock">Enter PIN to open %1$s</string>
+    <string name="pin_enter_vault">Enter PIN to open Hidden apps</string>
     <string name="pin_this_app">this app</string>
     <string name="pin_changed">PIN changed</string>
     <string name="kids_off">Kids Mode off</string>

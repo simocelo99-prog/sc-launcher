@@ -213,16 +213,9 @@ class IdleScreenInfo {
     private fun formatRemaining(minutes: Int): String =
         String.format(Locale.US, "%d:%02d", minutes / 60, minutes % 60)
 
-    /** Localized prayer name — the same string resources the Prayer
-     * Times panel uses, so the language always matches TvLocale. */
-    private fun prayerName(context: Context, key: String): String = context.getString(
-        when (key) {
-            "Fajr" -> R.string.prayer_fajr
-            "Dhuhr" -> R.string.prayer_dhuhr
-            "Asr" -> R.string.prayer_asr
-            "Maghrib" -> R.string.prayer_maghrib
-            "Isha" -> R.string.prayer_isha
-            else -> R.string.prayer_fajr
-        }
-    )
+    /** Prayer name — ALWAYS Arabic (v1.4.9, user request), via
+     *  [PrayerTimes.arabicName]. The Context parameter is kept for
+     *  the existing call sites; the name no longer reads resources. */
+    private fun prayerName(context: Context, key: String): String =
+        PrayerTimes.arabicName(key)
 }

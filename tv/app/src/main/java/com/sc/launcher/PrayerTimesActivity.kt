@@ -22,11 +22,11 @@ import java.util.Locale
  * Isha / Midnight for Cairo (Aladhan API, method 5 — Egyptian General
  * Authority of Survey), with the NEXT upcoming prayer highlighted.
  *
- * Language follows the launcher's setting exactly like every other
- * screen: TvLocale.wrap() in attachBaseContext() makes getString()
- * return the Arabic labels (الفجر / الشروق / الظهر / العصر / المغرب /
- * العشاء / منتصف الليل) when Arabic is active and the English ones
- * otherwise — the names are string resources, never hard-coded.
+ * Language: every label follows the launcher's setting — EXCEPT the
+ * prayer names, which are ALWAYS Arabic (v1.4.9, user request:
+ * الفجر / الشروق / الظهر / العصر / المغرب / العشاء / منتصف الليل in
+ * both languages, via PrayerTimes.arabicName — the names are no
+ * longer string resources).
  *
  * Loading states:
  * - Cached times for today: shown immediately, no network call.
@@ -270,18 +270,8 @@ class PrayerTimesActivity : AppCompatActivity(), RemoteBus.Listener {
         }
     }
 
-    /** Localized prayer name — string resources, so the language
-     * follows the launcher's setting (TvLocale), never hard-coded. */
-    private fun prayerName(key: String): String = getString(
-        when (key) {
-            "Fajr" -> R.string.prayer_fajr
-            "Sunrise" -> R.string.prayer_sunrise
-            "Dhuhr" -> R.string.prayer_dhuhr
-            "Asr" -> R.string.prayer_asr
-            "Maghrib" -> R.string.prayer_maghrib
-            "Isha" -> R.string.prayer_isha
-            "Midnight" -> R.string.prayer_midnight
-            else -> R.string.prayer_fajr
-        }
-    )
+    /** Prayer name — ALWAYS Arabic (v1.4.9, user request), via
+     *  [PrayerTimes.arabicName]; the locale string resources are no
+     *  longer used for prayer names. */
+    private fun prayerName(key: String): String = PrayerTimes.arabicName(key)
 }

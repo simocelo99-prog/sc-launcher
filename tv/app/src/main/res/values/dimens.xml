@@ -1,12 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <dimen name="sidebar_width">300dp</dimen>
+    <!-- v1.4.9: 300dp -> 250dp (~17% narrower — user feedback: the
+         yellow sidebar was too wide). No code keys off this width
+         (only activity_main.xml:336 uses it); the header logo + title
+         were shrunk to match (see activity_main.xml). -->
+    <dimen name="sidebar_width">250dp</dimen>
     <dimen name="content_margin_start">36dp</dimen>
     <dimen name="quick_tile_w">150dp</dimen>
     <dimen name="quick_tile_h">104dp</dimen>
     <dimen name="dock_tile_spacing">12dp</dimen>
     <dimen name="dock_margin_side">16dp</dimen>
     <dimen name="app_tile">120dp</dimen>
-    <dimen name="grid_tile">180dp</dimen>
     <dimen name="hero_h">300dp</dimen>
 </resources>

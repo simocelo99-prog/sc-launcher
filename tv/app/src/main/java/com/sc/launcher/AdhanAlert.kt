@@ -373,16 +373,10 @@ object AdhanAlert {
         }.apply { isDaemon = true; start() }
     }
 
-    /** Localized prayer name — the same string resources the Prayer
-     * Times panel uses, so the language always matches TvLocale. */
-    fun prayerDisplayName(context: Context, key: String): String = context.getString(
-        when (key) {
-            "Fajr" -> R.string.prayer_fajr
-            "Dhuhr" -> R.string.prayer_dhuhr
-            "Asr" -> R.string.prayer_asr
-            "Maghrib" -> R.string.prayer_maghrib
-            "Isha" -> R.string.prayer_isha
-            else -> R.string.prayer_fajr
-        }
-    )
+    /** Prayer name — ALWAYS Arabic (v1.4.9, user request), via
+     *  [PrayerTimes.arabicName]. The Context parameter is kept for
+     *  the existing call sites (AdhanBannerActivity); the name no
+     *  longer reads resources. */
+    fun prayerDisplayName(context: Context, key: String): String =
+        PrayerTimes.arabicName(key)
 }
