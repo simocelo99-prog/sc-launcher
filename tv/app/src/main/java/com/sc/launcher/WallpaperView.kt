@@ -19,8 +19,12 @@ import kotlin.random.Random
  * Programmatic wallpaper — no downloaded images, no bundled bitmaps.
  * Levels: "neon" (blue/purple gradient + neon arcs + stars),
  * "cinematic" (purple dusk gradient + moon + mountain silhouettes),
- * "black" (plain black — lightest), "custom" (phone-sent JPEG from
- * internal storage, downscaled to 1920x1080 on receipt).
+ * "black" (plain black — lightest), "light" (day sky: dark slate at
+ * the TOP fading to a light mist at the bottom — the top stays dark
+ * so the white top-bar clock/date and the white activity titles
+ * keep full contrast; the dock tiles, sidebar and dialogs are dark
+ * surfaces anyway, so they read on any level), "custom" (phone-sent
+ * JPEG from internal storage, downscaled to 1920x1080 on receipt).
  *
  * Performance Mode forces the static level: no animated star twinkle.
  * The view never animates on its own; twinkle is a one-shot redraw driven
@@ -168,6 +172,11 @@ class WallpaperView @JvmOverloads constructor(
                 if (bmp != null) canvas.drawBitmap(bmp, 0f, 0f, null)
                 else if (width > 0 && height > 0) drawCinematicStatic(canvas, w, h)
             }
+            "light" -> {
+                val bmp = staticScene()
+                if (bmp != null) canvas.drawBitmap(bmp, 0f, 0f, null)
+                else if (width > 0 && height > 0) drawLightStatic(canvas, w, h)
+            }
             else -> { // neon
                 val bmp = staticScene()
                 if (bmp != null) canvas.drawBitmap(bmp, 0f, 0f, null)
@@ -185,7 +194,7 @@ class WallpaperView @JvmOverloads constructor(
     private fun staticScene(): Bitmap? {
         staticBitmap?.let { return it }
         if (width <= 0 || height <= 0) return null
-        if (level != "neon" && level != "cinematic") return null
+        if (level != "neon" && level != "cinematic" && level != "light") return null
         val bmp = try {
             Bitmap.createBitmap(width, height, Bitmap.Config.RGB_565)
         } catch (e: Exception) {
@@ -199,6 +208,7 @@ class WallpaperView @JvmOverloads constructor(
                 if (staticOnly) drawStars(c, w, h)
             }
             "cinematic" -> drawCinematicStatic(c, w, h)
+            "light" -> drawLightStatic(c, w, h)
         }
         staticBitmap = bmp
         return bmp
@@ -245,6 +255,8 @@ class WallpaperView @JvmOverloads constructor(
         )
         canvas.drawRect(0f, 0f, w, h, paint)
         paint.shader = null
+        canvas.drawRect(0f, 0f, w, h, paint)
+        paint.shader = null
         // Moon + glow.
         paint.color = Color.parseColor("#F5D76E")
         canvas.drawCircle(w * 0.78f, h * 0.22f, h * 0.09f, paint)
@@ -260,6 +272,34 @@ class WallpaperView @JvmOverloads constructor(
             lineTo(w, h); close()
         }
         canvas.drawPath(path, paint)
+    }
+
+    /**
+     * Day-sky gradient (v1.4.2 "Light" theme): dark slate at the TOP
+     * fading to a light mist at the bottom. The top band stays dark
+     * so the white top-bar clock/date/weather and the white activity
+     * titles keep full contrast; the bottom is genuinely light, so
+     * the screen reads as a day theme. One soft accent arc (low
+     * alpha) echoes the Neon identity. Fully static — no stars
+     * (white stars would be invisible on a light sky).
+     */
+    private fun drawLightStatic(canvas: Canvas, w: Float, h: Float) {
+        paint.shader = LinearGradient(
+            0f, 0f, 0f, h,
+            intArrayOf(0xFF2E3D5C.toInt(), 0xFF8AA0BE.toInt(), 0xFFE9EEF5.toInt()),
+            floatArrayOf(0f, 0.45f, 1f),
+            Shader.TileMode.CLAMP
+        )
+        canvas.drawRect(0f, 0f, w, h, paint)
+        paint.shader = null
+        // Soft accent arc, top-right (same motif as the Neon arcs).
+        paint.style = Paint.Style.STROKE
+        paint.strokeWidth = 7f
+        paint.color = accent
+        paint.alpha = 60
+        canvas.drawArc(w * 0.55f, -h * 0.55f, w * 1.35f, h * 0.45f, 20f, 150f, false, paint)
+        paint.style = Paint.Style.FILL
+        paint.alpha = 255
     }
 
     companion object {

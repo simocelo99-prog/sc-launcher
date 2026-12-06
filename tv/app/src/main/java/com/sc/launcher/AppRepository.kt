@@ -1,8 +1,12 @@
 package com.sc.launcher
 
+import android.app.PendingIntent
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.SharedPreferences
+import android.content.pm.PackageInstaller
 import android.content.pm.PackageManager
 import android.content.pm.ResolveInfo
 import android.graphics.Bitmap
@@ -10,6 +14,7 @@ import android.graphics.Canvas
 import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.Drawable
 import android.net.Uri
+import android.os.Build
 import android.widget.Toast
 import java.io.ByteArrayOutputStream
 import java.util.Locale
@@ -286,35 +291,222 @@ class AppRepository(private val context: Context, private val prefs: Prefs) {
     }
 
     /**
-     * Uninstall an app: open the app's system Settings page
-     * (ACTION_APPLICATION_DETAILS_SETTINGS) immediately, where the
-     * user taps Uninstall there. The system page always shows
-     * Uninstall / Disable on Google TV.
+     * Mutable per-uninstall-attempt state (v1.3.7). Written on the main
+     * thread (status receiver + timeout runnable) and read on
+     * requestUninstall's calling thread at setup — hence @Volatile,
+     * not plain vars. [fallbackFired] is the once-only guard for the
+     * Settings fallback; [settled] marks a terminal status so the
+     * timeout and the receiver are both dropped exactly once.
+     */
+    private class UninstallState {
+        @Volatile var fallbackFired = false
+        @Volatile var settled = false
+        @Volatile var registered = false
+    }
+
+    /**
+     * Fire the system uninstall flow; Android itself asks for confirmation.
      *
-     * v1.4.1 REVERT to the v1.3.6 behavior: the PackageInstaller
-     * path (`packageInstaller.uninstall()` + status receiver) is
-     * REMOVED after two field failures on this Sharp Google TV —
-     * v1.3.7 (no dialog, no Settings page) and v1.3.7.1 / v1.4.0
-     * (FLAG_MUTABLE fix, still no dialog, confirmed 2026-12-06).
-     * The Settings page is the ONLY path because it was
-     * field-confirmed working on this exact TV on 2026-12-05
-     * (long-press CastPlayTV -> tile menu -> Uninstall -> system
-     * App info page opened).
+     * v1.4.2: RESTORED from v1.4.0 — the v1.4.1 revert is undone.
+     * ROOT CAUSE (proved from AOSP source): the manifest never
+     * declared android.permission.REQUEST_DELETE_PACKAGES, which
+     * PackageInstallerService.uninstall() enforces for targetSdk >= P
+     * (throws SecurityException synchronously) and which
+     * UninstallerActivity also requires (it silently finishes without
+     * it). That is why v1.3.7 / v1.4.0 showed the failure toast with
+     * no dialog and no status callback. The FLAG_MUTABLE theory is
+     * REFUTED — uninstall() throws before any PendingIntent is used.
+     * The permission is now declared in the manifest (normal
+     * protection level, auto-granted at install), so this v1.4.0 code
+     * is correct as-is.
      *
-     * ACTION_DELETE and ACTION_UNINSTALL_PACKAGE are NOT used
-     * either: both silently did nothing on this TV (v1.3.4).
+     * v1.3.7: FIRST attempt is PackageInstaller's own API —
+     * `packageInstaller.uninstall(pkg, statusReceiver)` — with a
+     * dynamically-registered status receiver. The system answers with
+     * STATUS_PENDING_USER_ACTION + EXTRA_INTENT (the small confirmation
+     * dialog, which this code starts) and then a terminal status
+     * (STATUS_SUCCESS / STATUS_FAILURE_ABORTED / other failure).
      *
-     * Delegates to [openAppSettings]; signature unchanged so the
-     * tile menu, Apps grid menu, Settings menu and phone API all
-     * keep working with no changes.
+     * v1.3.4 ACTION_DELETE and ACTION_UNINSTALL_PACKAGE are NOT used:
+     * both silently did nothing on this Sharp Google TV — the intent
+     * resolved and startActivity() returned normally, but NO
+     * confirmation UI was ever presented, so the tap looked dead.
+     *
+     * TIMEOUT FALLBACK (~20 s): if NO status callback arrives at all
+     * (the dialog never appeared on this TV), the v1.3.6 Settings page
+     * is opened exactly once — see [openAppSettings]. A callback
+     * arriving at all cancels the timeout, so the fallback can never
+     * fire after the flow proved alive; a LATE callback after the
+     * fallback only toasts, never opens Settings again.
+     *
+     * v1.3.7.1: two fixes for the v1.3.7 field failure (no dialog AND
+     * no Settings page, 2026-12-06): the status PendingIntent is now
+     * FLAG_MUTABLE so the framework can fill in the status extras,
+     * and [openAppSettings] starts from the application context so
+     * the delayed fallback cannot throw on a stale Activity.
+     *
+     * Cancel (STATUS_FAILURE_ABORTED) and any other failure only toast
+     * — the user chose not to uninstall, so Settings is NOT opened.
+     *
+     * The receiver is registered on the APPLICATION context (this repo
+     * is also built with Activity contexts, which may die while the
+     * confirmation dialog is up) BEFORE uninstall() is called, so the
+     * first status callback can never be missed. Registration uses the
+     * same SDK-gated RECEIVER_NOT_EXPORTED pattern as MainActivity /
+     * AppsActivity: targetSdk 34 REQUIRES the export flag on API 33+
+     * (SecurityException without it), and the 3-arg overload needs
+     * API 26+. Toasts are posted to the main looper because this is
+     * also called from the phone-server thread (LauncherServer.mainCall
+     * runs it on the main thread, but falls back to the server thread
+     * if the main thread does not answer within 5 s).
      */
     fun requestUninstall(pkg: String) {
-        openAppSettings(pkg)
+        val appContext = context.applicationContext
+        val mainHandler = android.os.Handler(android.os.Looper.getMainLooper())
+        val state = UninstallState()
+        var receiver: BroadcastReceiver? = null
+        var timeoutRunnable: Runnable? = null
+
+        // Unregister exactly once, from any path — never throws
+        // (already-unregistered is swallowed).
+        fun unregisterQuietly() {
+            if (!state.registered) return
+            state.registered = false
+            try {
+                receiver?.let { appContext.unregisterReceiver(it) }
+            } catch (e: Exception) {
+            }
+        }
+
+        // A terminal status arrived: stop the timeout, drop the receiver.
+        fun settle() {
+            if (state.settled) return
+            state.settled = true
+            timeoutRunnable?.let { mainHandler.removeCallbacks(it) }
+            unregisterQuietly()
+        }
+
+        try {
+            // Timeout: no status callback within ~20 s means the system
+            // dialog never appeared — open the v1.3.6 Settings fallback
+            // exactly once. The receiver is deliberately NOT unregistered
+            // here: a late status callback must still be able to toast
+            // (success / cancelled / failed) — it just must never open
+            // Settings again (guarded by fallbackFired). Its lifetime
+            // is still bounded: if nothing ever arrives it is dropped
+            // after a further 60 s.
+            timeoutRunnable = Runnable {
+                if (state.settled || state.fallbackFired) return@Runnable
+                state.fallbackFired = true
+                openAppSettings(pkg)
+                mainHandler.postDelayed(
+                    { unregisterQuietly() },
+                    UNINSTALL_RECEIVER_GRACE_MS
+                )
+            }
+
+            // Local val (not the var above): passing the var would rely
+            // on a smart cast the compiler cannot prove, because the
+            // var is also read by unregisterQuietly().
+            val statusReceiverObj = object : BroadcastReceiver() {
+                override fun onReceive(c: Context, intent: Intent) {
+                    val status = intent.getIntExtra(
+                        PackageInstaller.EXTRA_STATUS,
+                        PackageInstaller.STATUS_FAILURE
+                    )
+                    when (status) {
+                        PackageInstaller.STATUS_SUCCESS -> {
+                            settle()
+                            toastOnMain(R.string.toast_uninstall_success)
+                        }
+                        PackageInstaller.STATUS_PENDING_USER_ACTION -> {
+                            // The flow is alive: cancel the timeout —
+                            // the confirmation dialog is the whole
+                            // point, and it may take a moment to appear.
+                            // NOT terminal: keep the receiver registered
+                            // for the final success / aborted result.
+                            timeoutRunnable?.let { mainHandler.removeCallbacks(it) }
+                            @Suppress("DEPRECATION")
+                            val confirm =
+                                intent.getParcelableExtra<Intent>(Intent.EXTRA_INTENT)
+                            if (confirm != null) {
+                                confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                try {
+                                    appContext.startActivity(confirm)
+                                } catch (e: Exception) {
+                                }
+                            } else {
+                                // The docs guarantee EXTRA_INTENT
+                                // accompanies this status; if it is
+                                // missing the flow is broken — report it
+                                // instead of hanging silently.
+                                settle()
+                                toastOnMain(R.string.toast_uninstall_failed)
+                            }
+                        }
+                        PackageInstaller.STATUS_FAILURE_ABORTED -> {
+                            // User cancelled the confirmation: respect
+                            // it — do NOT open Settings.
+                            settle()
+                            toastOnMain(R.string.toast_uninstall_cancelled)
+                        }
+                        else -> {
+                            // Any other failure: report it, do NOT open
+                            // Settings (only the timeout path does).
+                            settle()
+                            toastOnMain(R.string.toast_uninstall_failed)
+                        }
+                    }
+                }
+            }
+
+            // Register BEFORE calling uninstall(), so the first status
+            // callback can never be missed.
+            receiver = statusReceiverObj
+            val filter = IntentFilter(ACTION_UNINSTALL_STATUS + pkg)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                appContext.registerReceiver(
+                    statusReceiverObj, filter, Context.RECEIVER_NOT_EXPORTED
+                )
+            } else {
+                @Suppress("DEPRECATION")
+                appContext.registerReceiver(statusReceiverObj, filter)
+            }
+            state.registered = true
+
+            val statusIntent = Intent(ACTION_UNINSTALL_STATUS + pkg)
+                .setPackage(context.packageName)
+            // v1.3.7.1: FLAG_MUTABLE, not FLAG_IMMUTABLE. The framework
+            // delivers the status by filling EXTRA_STATUS / EXTRA_INTENT
+            // into this PendingIntent when it sends it — an immutable
+            // PendingIntent cannot be filled in, so on this Sharp TV the
+            // status callback NEVER arrived and the confirmation dialog
+            // never appeared (field failure v1.3.7, 2026-12-06). AOSP
+            // uses FLAG_MUTABLE for uninstall status receivers.
+            val statusReceiver = PendingIntent.getBroadcast(
+                appContext,
+                pkg.hashCode(),
+                statusIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE
+            ).intentSender
+
+            timeoutRunnable?.let { mainHandler.postDelayed(it, UNINSTALL_TIMEOUT_MS) }
+            context.packageManager.packageInstaller.uninstall(pkg, statusReceiver)
+        } catch (e: Exception) {
+            // Registration failed, uninstall() threw, or anything else
+            // before the flow started: stop the timeout (if posted),
+            // drop the receiver, report the failure. uninstall() is the
+            // last statement in the try, so a throw here can never
+            // cancel a flow that already started.
+            timeoutRunnable?.let { mainHandler.removeCallbacks(it) }
+            unregisterQuietly()
+            toastOnMain(R.string.toast_uninstall_failed)
+        }
     }
 
     /**
      * The system App info page intent for a package — the same page
-     * [requestUninstall] opens. Shared (v1.4.0): the Storage
+     * the uninstall fallback opens below. Shared (v1.4.0): the Storage
      * cleaner opens this page per app so the user can clear that app's
      * cache there, which this launcher cannot do itself. Built here so
      * both call sites use exactly the same intent.
@@ -325,15 +517,17 @@ class AppRepository(private val context: Context, private val prefs: Prefs) {
     ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
 
     /**
-     * Open the app's system App info page (v1.3.6 behavior, restored
-     * as the ONLY uninstall path in v1.4.1 — see [requestUninstall]).
-     * The page always shows Uninstall / Disable on Google TV. Also
-     * used by the v1.4.0 Storage cleaner per app (via
-     * [appSettingsIntent]).
+     * v1.3.6 Settings fallback, used ONLY by the uninstall timeout
+     * (v1.3.7): the app's Settings page always shows Uninstall /
+     * Disable on Google TV. Never called on cancel or failure.
      *
-     * Starts the intent from the APPLICATION context, not the repo's
-     * (possibly Activity) context, so it works even if the Activity
-     * that opened the menu is already destroyed.
+     * v1.3.7.1: starts the intent from the APPLICATION context, not
+     * the repo's (possibly Activity) context. The timeout fires ~20 s
+     * after the menu tap, by which time the Activity that opened the
+     * menu may be destroyed — starting from that stale context threw
+     * and the fallback silently failed on v1.3.7 (field failure
+     * 2026-12-06: "Could not open uninstall" toast). FLAG_ACTIVITY_NEW_TASK
+     * was already set; the context was the problem, not the flag.
      */
     private fun openAppSettings(pkg: String) {
         try {
@@ -359,6 +553,19 @@ class AppRepository(private val context: Context, private val prefs: Prefs) {
         Toast.makeText(context, context.getString(R.string.app_not_installed), Toast.LENGTH_SHORT).show()
 
     companion object {
+        // ---- Uninstall via PackageInstaller (v1.3.7) ----
+        /** No status callback within this long → the system dialog
+         * never appeared: open the v1.3.6 Settings fallback once. */
+        private const val UNINSTALL_TIMEOUT_MS = 20_000L
+        /** After the timeout fallback, keep the status receiver alive
+         * this long for a late callback (toast only), then drop it so
+         * a dead flow cannot leak a receiver. */
+        private const val UNINSTALL_RECEIVER_GRACE_MS = 60_000L
+        /** Status-broadcast action, suffixed with the package name so
+         * each uninstall attempt has its own action + requestCode. */
+        private const val ACTION_UNINSTALL_STATUS =
+            "com.sc.launcher.UNINSTALL_STATUS."
+
         // ---- loadAll() cache (v1.3.2, see the class doc) ----
         /** Process-wide cached loadAll() result (list + decoded icons). */
         @Volatile

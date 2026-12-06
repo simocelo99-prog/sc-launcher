@@ -606,7 +606,7 @@ class LauncherServer(
         }
         if (j.has("background")) {
             val b = j.optString("background", "")
-            if (b in listOf("neon", "cinematic", "black", "custom")) prefs.wallpaperLevel = b
+            if (b in listOf("neon", "cinematic", "black", "light", "custom")) prefs.wallpaperLevel = b
         }
         if (j.has("menuTransparency")) {
             prefs.menuTransparency = j.optInt("menuTransparency", prefs.menuTransparency)
@@ -665,7 +665,7 @@ class LauncherServer(
             }
         }
         val level = j.optString("level", "")
-        if (level in listOf("neon", "cinematic", "black")) {
+        if (level in listOf("neon", "cinematic", "black", "light")) {
             prefs.wallpaperLevel = level
             notifyChanged()
             return "200 OK" to JSONObject().put("ok", true)

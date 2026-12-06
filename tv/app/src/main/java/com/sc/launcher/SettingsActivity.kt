@@ -226,7 +226,8 @@ class SettingsActivity : AppCompatActivity() {
         for ((level, labelRes) in listOf(
             "neon" to R.string.wallpaper_neon,
             "cinematic" to R.string.wallpaper_cinematic,
-            "black" to R.string.wallpaper_black_lightest
+            "black" to R.string.wallpaper_black_lightest,
+            "light" to R.string.wallpaper_light
         )) {
             optionRow(getString(labelRes), prefs.wallpaperLevel == level) {
                 prefs.wallpaperLevel = level
@@ -330,6 +331,7 @@ class SettingsActivity : AppCompatActivity() {
             "neon" to R.string.wallpaper_neon,
             "cinematic" to R.string.background_cinematic,
             "black" to R.string.wallpaper_black,
+            "light" to R.string.wallpaper_light,
             "custom" to R.string.wallpaper_custom_option
         )) {
             optionRow(getString(labelRes), prefs.wallpaperLevel == level) {
@@ -444,7 +446,9 @@ class SettingsActivity : AppCompatActivity() {
         title(getString(R.string.settings_theme_store))
         note(getString(R.string.themes_note))
         for (theme in Themes.BUILTIN) {
-            val selected = prefs.themeId == theme.id
+            // Resolve via byId() so a pre-v1.4.2 stored id
+            // ("neon-blue" etc.) still highlights its theme.
+            val selected = Themes.byId(prefs.themeId)?.id == theme.id
             optionRow(
                 getString(R.string.theme_row_format, theme.name, theme.glow, theme.background, theme.iconShape),
                 selected

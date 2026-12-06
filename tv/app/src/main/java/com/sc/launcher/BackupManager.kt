@@ -95,7 +95,7 @@ object BackupManager {
             }
             if (j.has("wallpaperLevel")) {
                 val b = j.optString("wallpaperLevel", "")
-                if (b in listOf("neon", "cinematic", "black", "custom")) prefs.wallpaperLevel = b
+                if (b in listOf("neon", "cinematic", "black", "light", "custom")) prefs.wallpaperLevel = b
             }
             if (j.has("menuTransparency")) prefs.menuTransparency = j.optInt("menuTransparency", prefs.menuTransparency)
             if (j.has("city")) prefs.city = j.optString("city", prefs.city)

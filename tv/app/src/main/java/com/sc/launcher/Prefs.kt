@@ -150,7 +150,7 @@ class Prefs(context: Context) {
         set(v) = sp.edit().putString(KEY_DEFAULT_VIDEO, v).apply()
 
     // ---- Wallpaper / theme ----
-    /** "neon" | "cinematic" | "black" | "custom" */
+    /** "neon" | "cinematic" | "black" | "light" | "custom" */
     var wallpaperLevel: String
         get() = sp.getString(KEY_WALLPAPER, "neon") ?: "neon"
         set(v) = sp.edit().putString(KEY_WALLPAPER, v).apply()
@@ -234,9 +234,9 @@ class Prefs(context: Context) {
         else -> 1.0f
     }
 
-    /** Active theme id from the Theme Store (e.g. "neon-blue"). */
+    /** Active theme id from the Theme Store (e.g. "neon"). */
     var themeId: String
-        get() = sp.getString(KEY_THEME, "neon-blue") ?: "neon-blue"
+        get() = sp.getString(KEY_THEME, "neon") ?: "neon"
         set(v) = sp.edit().putString(KEY_THEME, v).apply()
 
     /** Screensaver idle timeout in minutes; 0 = off. Default 5. */

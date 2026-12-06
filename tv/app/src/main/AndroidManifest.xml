@@ -53,6 +53,17 @@
          system installer. On API 26+ the user must also grant
          "Install unknown apps" once (canRequestPackageInstalls). -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <!-- Uninstall (v1.4.2): PackageInstallerService.uninstall()
+         enforces REQUEST_DELETE_PACKAGES for targetSdk >= P (throws
+         SecurityException synchronously without it), and
+         UninstallerActivity silently finishes without it — that is
+         why v1.3.7 / v1.4.0 showed the failure toast with no dialog
+         and no status callback, and why v1.3.4's ACTION_DELETE
+         resolved but never showed any UI. Normal permission:
+         granted automatically at install (and on update install over
+         v1.4.1), no runtime request. FLauncher declares exactly this
+         one permission and uninstalls with plain ACTION_DELETE. -->
+    <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES" />
     <!-- Storage cleaner (v1.4.0): PACKAGE_USAGE_STATS is the gate for
          StorageStatsManager per-app sizes. It is NOT granted at install
          and never asked at runtime — the user grants it once in system

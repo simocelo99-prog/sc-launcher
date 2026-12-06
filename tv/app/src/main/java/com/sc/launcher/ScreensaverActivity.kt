@@ -22,8 +22,8 @@ import java.util.Locale
  *
  * Big clock + Gregorian date + Hijri date + REAL weather + next
  * prayer + countdown, over the user's current wallpaper. If the
- * current wallpaper is a built-in level (neon / cinematic / black)
- * it rotates through the three levels every 30 s; a custom
+ * current wallpaper is a built-in level (neon / cinematic / black /
+ * light) it rotates through the four levels every 30 s; a custom
  * phone-sent wallpaper stays put. ANY remote keypress exits
  * immediately.
  *
@@ -65,7 +65,7 @@ class ScreensaverActivity : AppCompatActivity() {
         override fun run() {
             // Rotate built-in wallpapers only; custom wallpaper stays.
             if (prefs.wallpaperLevel != "custom") {
-                val levels = listOf("neon", "cinematic", "black")
+                val levels = listOf("neon", "cinematic", "black", "light")
                 rotateIndex = (rotateIndex + 1) % levels.size
                 wallpaper.level = levels[rotateIndex]
             }
@@ -209,6 +209,7 @@ class ScreensaverActivity : AppCompatActivity() {
         rotateIndex = when (prefs.wallpaperLevel) {
             "cinematic" -> 1
             "black" -> 2
+            "light" -> 3
             else -> 0
         }
         handler.post(clockTick)
