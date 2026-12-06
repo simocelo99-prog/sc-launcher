@@ -86,8 +86,6 @@
     <string name="down">Down</string>
     <string name="left">Left</string>
     <string name="right">Right</string>
-    <string name="vol_down">Vol −</string>
-    <string name="vol_up">Vol +</string>
     <string name="mute">Mute</string>
     <string name="play_pause">Play / Pause</string>
     <string name="rewind">Rewind</string>
@@ -101,10 +99,12 @@
          real volume (older than TV v1.4.4) — a session-local estimate,
          never presented as the TV's real level. -->
     <string name="volume_level_estimate">Volume %1$d%% (estimate)</string>
-    <string name="remote_hint">Tap the D-pad to navigate • Long-press OK for options</string>
+    <!-- v1.4.8: the hint no longer promises a long-press on OK —
+         the phone remote has no long-press OK handler, so the old
+         wording was a false instruction. -->
+    <string name="remote_hint">Tap the D-pad to navigate</string>
     <string name="section_remote">Remote Control</string>
     <string name="section_quick_launch">Quick Launch</string>
-    <string name="section_number_pad">Number Pad</string>
     <string name="section_colors">Color Buttons</string>
     <string name="color_red">Red</string>
     <string name="color_green">Green</string>
@@ -143,10 +143,12 @@
     <string name="favorite">Favorite</string>
     <string name="lock">Lock</string>
     <string name="apps_empty">No apps found on the TV</string>
-    <string name="apps_hint">Tap an app to open it on the TV instantly. Long-press a row to edit. Drag rows to reorder.</string>
+    <string name="apps_hint">Tap an app to open it on the TV instantly. Tap the trash icon to uninstall an app — system apps can’t be uninstalled. Long-press a row to edit. Drag rows to reorder.</string>
     <string name="edit">Edit</string>
     <string name="done">Done</string>
-    <string name="edit_mode_hint">Edit mode: drag rows or use the arrows, star, hide, lock and uninstall buttons</string>
+    <!-- v1.4.8: uninstall is no longer edit-mode-only — the trash icon
+         sits on every row — so it is no longer listed here. -->
+    <string name="edit_mode_hint">Edit mode: drag rows or use the arrows, star, hide and lock buttons</string>
     <string name="launch">Launch</string>
     <string name="try_again">Try again</string>
     <string name="locked_app_title">%1$s is locked</string>
@@ -161,6 +163,16 @@
     <string name="uninstall_title">Uninstall %1$s?</string>
     <string name="uninstall_message">The TV will ask you to confirm the uninstall on the TV screen — confirm it there with the remote.</string>
     <string name="uninstall_sent">Uninstall requested — confirm it on the TV</string>
+    <!-- Visible uninstall (v1.4.8): the trash icon sits on every row.
+         The endpoint only confirms the TV accepted the request — the
+         real outcome is the TV’s own toast plus the app disappearing
+         from this list — so no string here ever claims success. -->
+    <string name="uninstall_failed">Could not send the uninstall request — check the connection and retry</string>
+    <string name="uninstall_system_tag">System</string>
+    <string name="uninstall_system_title">System app</string>
+    <string name="uninstall_system_message">%1$s came with the TV, so Android won’t let it be uninstalled. You can hide it from the home screen instead.</string>
+    <string name="uninstall_tv_too_old_title">Update the TV first</string>
+    <string name="uninstall_tv_too_old_message">Uninstalling from the phone needs TV version 1.4.2 or newer. Update the TV app first (on the TV: Settings → App updates), then try again.</string>
     <string name="launch_failed">Could not launch — is the TV reachable?</string>
     <string name="defaults_title">Default apps</string>
     <string name="default_iptv">Default IPTV player</string>

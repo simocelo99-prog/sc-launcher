@@ -270,6 +270,18 @@ class Prefs(context: Context) {
         get() = sp.getInt(KEY_MENU_ALPHA, 85).coerceIn(0, 100)
         set(v) = sp.edit().putInt(KEY_MENU_ALPHA, v.coerceIn(0, 100)).apply()
 
+    /**
+     * Bar & menu surface color (v1.4.8): the dock strip + sidebar
+     * panel. 0 = unset = the v1.4.7 look (dock_strip_bg drawable +
+     * #071233 sidebar); any other value is an opaque 0xFFRRGGBB
+     * color from Colors.PALETTE. New key with a safe default, so
+     * existing installs keep today's look — no migration needed.
+     * Separate from the accent/glow color and from the themes.
+     */
+    var barColor: Int
+        get() = sp.getInt(KEY_BAR_COLOR, Colors.DEFAULT)
+        set(v) = sp.edit().putInt(KEY_BAR_COLOR, v).apply()
+
     // ---- Modes ----
     var kidsMode: Boolean
         get() = sp.getBoolean(KEY_KIDS_MODE, false)
@@ -421,6 +433,7 @@ class Prefs(context: Context) {
         const val KEY_SECTION_ORDER = "section_order"
         const val KEY_CLOCK = "clock_style"
         const val KEY_MENU_ALPHA = "menu_transparency"
+        const val KEY_BAR_COLOR = "bar_color"
         const val KEY_KIDS_MODE = "kids_mode"
         const val KEY_KIDS_ALLOWED = "kids_allowed"
         const val KEY_KIDS_PIN = "kids_pin"

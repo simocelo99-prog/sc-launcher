@@ -16,6 +16,7 @@ import android.os.Looper
 import android.provider.Settings
 import android.view.KeyEvent
 import android.view.View
+import android.view.ViewGroup
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -83,6 +84,8 @@ class MainActivity : AppCompatActivity(), RemoteBus.Listener, LauncherServer.Lis
     private lateinit var dockRow: RecyclerView
     private lateinit var sidebar: LinearLayout
     private lateinit var sidebarOverlay: View
+    private lateinit var dockStrip: View
+    private lateinit var sidebarScroll: View
     private lateinit var overlayDim: View
     private lateinit var settingPill: View
     private lateinit var updateBadge: View
@@ -210,6 +213,20 @@ class MainActivity : AppCompatActivity(), RemoteBus.Listener, LauncherServer.Lis
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         if (event.action == KeyEvent.ACTION_DOWN) {
             resetIdleTimer()
+            // v1.4.8 MENU (see openFocusedTileOptions): KEYCODE_MENU
+            // is intercepted HERE, before super.dispatchKeyEvent —
+            // the only previous handler was Activity.onKeyDown, whose
+            // MENU branch fired only when the focused view itself
+            // carried an "app:" tag, and on the hardware path
+            // PhoneWindow then swallows the key silently (its
+            // onKeyDown returns true after a failed options-panel
+            // prepare, with no menu ever shown). Intercepting here
+            // covers the physical remote and the phone remote
+            // (dispatchSyntheticKey) identically, and the key never
+            // reaches the window's silent swallow.
+            if (event.keyCode == KeyEvent.KEYCODE_MENU) {
+                if (openFocusedTileOptions()) return true
+            }
             if (moveTarget == null) {
                 when (event.keyCode) {
                     KeyEvent.KEYCODE_DPAD_UP,
@@ -373,6 +390,8 @@ class MainActivity : AppCompatActivity(), RemoteBus.Listener, LauncherServer.Lis
         dockRow = findViewById(R.id.dockRow)
         sidebar = findViewById(R.id.sidebar)
         sidebarOverlay = findViewById(R.id.sidebarOverlay)
+        dockStrip = findViewById(R.id.dockStrip)
+        sidebarScroll = findViewById(R.id.sidebarScroll)
         overlayDim = findViewById(R.id.overlayDim)
         settingPill = findViewById(R.id.settingPill)
         updateBadge = findViewById(R.id.updateBadge)
@@ -455,7 +474,9 @@ class MainActivity : AppCompatActivity(), RemoteBus.Listener, LauncherServer.Lis
         findViewById<View>(R.id.navPrayer).setOnClickListener { openPrayerTimes() }
         findViewById<View>(R.id.navSettings).setOnClickListener { openSettings() }
         // v1.4.7 SYSTEM SETTINGS: the TV's own Android Settings app.
-        findViewById<View>(R.id.navSystem).setOnClickListener { openSystemSettings() }
+        // v1.4.8: a submenu of the main sections (see
+        // openSystemSettingsMenu), not a straight jump to the top level.
+        findViewById<View>(R.id.navSystem).setOnClickListener { openSystemSettingsMenu() }
         // v1.3.3 CLOSE ALL: one press closes every open app (see
         // closeAllApps) — the sidebar stays open, the kills run on a
         // background thread, and a toast reports how many were closed.
@@ -1013,9 +1034,17 @@ class MainActivity : AppCompatActivity(), RemoteBus.Listener, LauncherServer.Lis
         // BEST-EFFORT: some firmwares swallow a Home press while the
         // launcher is already foreground, so the second intent may
         // never arrive — the Quick Control row always works.
+        // v1.4.8: only a REAL Home press (ACTION_MAIN) counts for
+        // double-press. LauncherServer.bringLauncherToFront() (SOURCE
+        // switch from another app) starts MainActivity with a bare
+        // explicit intent (no action) — counting it as a Home press
+        // could misread a SOURCE press within 900 ms of a real Home
+        // press as a second Home press and jump to the previous app
+        // instead of switching inputs.
+        val isHomeIntent = intent?.action == Intent.ACTION_MAIN
         val now = AppSwitcher.nowUptimeMs()
-        val doublePress = now - lastHomeIntentAt <= AppSwitcher.DOUBLE_HOME_WINDOW_MS
-        lastHomeIntentAt = now
+        val doublePress = isHomeIntent && now - lastHomeIntentAt <= AppSwitcher.DOUBLE_HOME_WINDOW_MS
+        if (isHomeIntent) lastHomeIntentAt = now
         if (doublePress && moveTarget == null) {
             AppSwitcher.switchPrevious(this, repo, prefs)
             return
@@ -1242,6 +1271,51 @@ class MainActivity : AppCompatActivity(), RemoteBus.Listener, LauncherServer.Lis
         // v1.4.0 SEARCH: re-attach so the pill picks up accent / shape
         // / style edits, like the Setting pill above.
         FocusHelper.attach(searchPill, 16f)
+        // v1.4.8 BAR & MENU COLORS: the dock strip + sidebar panel
+        // follow prefs.barColor (default = the v1.4.7 XML surfaces).
+        // Runs last so the Kids-Mode exit tile (added just above) is
+        // included in the sidebar text flip.
+        applyBarColor()
+    }
+
+    /** v1.4.8 BAR & MENU COLORS: recolor the dock strip + sidebar
+     *  panel from prefs.barColor (see Colors.kt). A light color also
+     *  flips the sidebar's own text (logo + nav labels) to dark navy
+     *  so it stays readable; the gold ★ keeps its gold, and the
+     *  weather card keeps its own dark gradient. Dock tiles keep
+     *  their own dark tile_bg, so their white labels never flip. */
+    private fun applyBarColor() {
+        Colors.applyBarColor(this, dockStrip, sidebarScroll, prefs.barColor)
+        val light = prefs.barColor != Colors.DEFAULT && Colors.isLight(prefs.barColor)
+        val textColor = if (light) Colors.DARK_NAVY else Color.WHITE
+        // Logo: "SC" white + "Launcher" cyan on a dark panel; both
+        // dark navy on a light one.
+        findViewById<TextView>(R.id.logoSc)?.setTextColor(textColor)
+        findViewById<TextView>(R.id.logoLauncher)?.setTextColor(
+            if (light) textColor else Color.parseColor("#00D4FF")
+        )
+        for (id in sidebarIds) {
+            val item = findViewById<ViewGroup>(id) ?: continue
+            forEachTextView(item) { tv ->
+                if (tv.text.toString() == "★") return@forEachTextView // gold star stays gold
+                tv.setTextColor(textColor)
+            }
+        }
+        // Kids-Mode exit tile (dynamic, found by tag).
+        sidebar.findViewWithTag<ViewGroup>("exitKids")?.let { exit ->
+            forEachTextView(exit) { tv -> tv.setTextColor(textColor) }
+        }
+    }
+
+    /** Every TextView under [root], depth-first. */
+    private fun forEachTextView(root: ViewGroup, action: (TextView) -> Unit) {
+        for (i in 0 until root.childCount) {
+            val child = root.getChildAt(i)
+            when (child) {
+                is TextView -> action(child)
+                is ViewGroup -> forEachTextView(child, action)
+            }
+        }
     }
 
     /** Localized display name for a stored (English) city name. */
@@ -1693,6 +1767,45 @@ class MainActivity : AppCompatActivity(), RemoteBus.Listener, LauncherServer.Lis
         }
     }
 
+    /** v1.4.8 SYSTEM SETTINGS SUBMENU: the sidebar's "System
+     *  settings" entry now opens a D-pad-navigable menu of the main
+     *  system sections (NeonMenu — same remote-only pattern as the
+     *  tile menus: first entry focused, D-pad + OK + Back) instead
+     *  of jumping straight to the top-level Settings screen. "All
+     *  settings" is the old direct entry. Hidden in Kids Mode with
+     *  the rest of the sidebar, so system settings stay unreachable
+     *  from Kids Mode. */
+    private fun openSystemSettingsMenu() {
+        val entries = listOf(
+            R.string.system_wifi to Settings.ACTION_WIFI_SETTINGS,
+            R.string.system_display to Settings.ACTION_DISPLAY_SETTINGS,
+            R.string.system_sound to Settings.ACTION_SOUND_SETTINGS,
+            R.string.system_apps to Settings.ACTION_APPLICATION_SETTINGS,
+            R.string.system_storage to Settings.ACTION_INTERNAL_STORAGE_SETTINGS,
+            R.string.system_about to Settings.ACTION_DEVICE_INFO_SETTINGS,
+            R.string.system_accessibility to Settings.ACTION_ACCESSIBILITY_SETTINGS
+        ).map { (labelRes, action) ->
+            NeonMenu.Entry(getString(labelRes)) { openSystemSettingsScreen(action) }
+        } + NeonMenu.Entry(getString(R.string.system_all)) { openSystemSettings() }
+        NeonMenu.show(this, getString(R.string.system_settings), entries)
+    }
+
+    /** Open one system Settings screen by action; never crashes,
+     *  never silently does nothing (same guard as
+     *  openSystemSettings). */
+    private fun openSystemSettingsScreen(action: String) {
+        try {
+            val intent = Intent(action)
+            if (intent.resolveActivity(packageManager) == null) {
+                Toast.makeText(this, getString(R.string.toast_open_settings_failed), Toast.LENGTH_LONG).show()
+            } else {
+                startActivity(intent)
+            }
+        } catch (e: Exception) {
+            Toast.makeText(this, getString(R.string.toast_open_settings_failed), Toast.LENGTH_LONG).show()
+        }
+    }
+
     /** Favorites fast access: focus the dock's first tile. */
     private fun focusFavorites() {
         closeSidebarOverlay()
@@ -1971,6 +2084,65 @@ class MainActivity : AppCompatActivity(), RemoteBus.Listener, LauncherServer.Lis
 
     // ---------------- Context menu + move mode ----------------
 
+    /**
+     * v1.4.8 MENU: open the options menu for the currently focused
+     * dock tile — the SAME menu a long-press opens ([openTileMenu]).
+     *
+     * ROOT CAUSE (why MENU did nothing on home): the only previous
+     * handler was the KEYCODE_MENU branch in [onKeyDown], which read
+     * `window.decorView.findFocus()?.tag` directly — it fired only
+     * when the focused view itself was a dock tile root carrying an
+     * "app:<package>" tag. In every other home focus state (Setting
+     * pill, search pill, update badge/banner, sidebar item, the dock
+     * row itself, or no focus after a failed restore) the branch
+     * declined silently — and on the hardware path PhoneWindow then
+     * swallows the key with no visible effect (PhoneWindow.onKeyDown
+     * returns true after its options-panel prepare fails, because
+     * this launcher has no options menu). The phone path died the
+     * same way: dispatchSyntheticKey sends ACTION_DOWN only, which
+     * is enough for onKeyDown to fire (digits/arrows prove the path
+     * works) — the key simply never matched a tag.
+     *
+     * This helper is reached from [dispatchKeyEvent] (first stop for
+     * BOTH remotes, before the window can swallow the key) and from
+     * the [onKeyDown] fallback below, so the two paths cannot drift
+     * apart again. It resolves the tile by walking UP from the
+     * focused view to the first ancestor (or self) tagged "app:…",
+     * so focus landing on a tile child or the row still opens the
+     * right tile's menu.
+     *
+     * Guards (same as long-press): Kids Mode has no tile management
+     * ([openTileMenu] also refuses there); no menu during move mode
+     * (MENU must not fight a move); the activity window must have
+     * focus — the phone path calls dispatchKeyEvent directly and
+     * would otherwise reach here underneath a dialog, exactly as
+     * [handleDigitShortcut] guards. When no dock tile is focused
+     * (top bar, banner, sidebar) this returns false and the key is
+     * left alone — MENU never opens a menu for a non-tile.
+     * Inside Live TV / any other app this is NOT fixable on this TV
+     * (Sharp Android TV 11 / API 30 — no global key injection;
+     * AccessibilityService.dispatchKeyEvent needs API 33,
+     * performGlobalAction has no Menu action), so nothing here
+     * pretends to send MENU to another app.
+     */
+    private fun openFocusedTileOptions(): Boolean {
+        if (prefs.kidsMode) return false // no management inside Kids Mode
+        if (moveTarget != null) return false
+        if (!hasWindowFocus()) return false // a dialog owns the keys
+        var v: View? = window.decorView.findFocus()
+        while (v != null) {
+            val tag = v.tag as? String
+            if (tag != null && tag.startsWith("app:")) {
+                val pkg = tag.removePrefix("app:")
+                val app = repo.loadAll().firstOrNull { it.packageName == pkg } ?: return false
+                openTileMenu(app)
+                return true
+            }
+            v = v.parent as? View
+        }
+        return false
+    }
+
     fun openTileMenu(app: AppInfo) {
         if (prefs.kidsMode) return // no management inside Kids Mode
         val entries = mutableListOf<NeonMenu.Entry>()
@@ -2090,14 +2262,12 @@ class MainActivity : AppCompatActivity(), RemoteBus.Listener, LauncherServer.Lis
             if (handleDigitShortcut(keyCode - KeyEvent.KEYCODE_0)) return true
         }
         // MENU key opens the same context menu as long-press OK.
+        // Normally intercepted earlier in dispatchKeyEvent (see
+        // openFocusedTileOptions) — this is the fallback for any
+        // path that still reaches onKeyDown, same helper, same
+        // guards, so the two can never drift apart again.
         if (keyCode == KeyEvent.KEYCODE_MENU) {
-            val focused = window.decorView.findFocus()
-            val tag = focused?.tag as? String
-            if (tag != null && tag.startsWith("app:")) {
-                val pkg = tag.removePrefix("app:")
-                repo.loadAll().firstOrNull { it.packageName == pkg }?.let { openTileMenu(it) }
-                return true
-            }
+            if (openFocusedTileOptions()) return true
         }
         return super.onKeyDown(keyCode, event)
     }

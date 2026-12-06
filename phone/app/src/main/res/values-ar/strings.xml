@@ -91,8 +91,6 @@
     <string name="down">أسفل</string>
     <string name="left">يسار</string>
     <string name="right">يمين</string>
-    <string name="vol_down">صوت −</string>
-    <string name="vol_up">صوت +</string>
     <string name="mute">كتم</string>
     <string name="play_pause">تشغيل / إيقاف مؤقت</string>
     <string name="rewind">إرجاع</string>
@@ -106,10 +104,11 @@
          صوت حقيقي (أقدم من تلفاز v1.4.4) — تقدير محلي للجلسة، ولا يُعرض
          أبدًا على أنه مستوى التلفاز الحقيقي. -->
     <string name="volume_level_estimate">الصوت %1$d%% (تقديري)</string>
-    <string name="remote_hint">اضغط على لوحة الاتجاهات للتنقل • اضغط مطولًا على OK للخيارات</string>
+    <!-- v1.4.8: التلميح لم يعد يعد بضغطة مطولة على OK — ريموت الموبايل
+         ليس فيه ضغطة مطولة على OK، فكانت الصياغة القديمة تعليمًا غير صحيح. -->
+    <string name="remote_hint">اضغط على لوحة الاتجاهات للتنقل</string>
     <string name="section_remote">الريموت</string>
     <string name="section_quick_launch">فتح سريع</string>
-    <string name="section_number_pad">لوحة الأرقام</string>
     <string name="section_colors">الأزرار الملونة</string>
     <string name="color_red">أحمر</string>
     <string name="color_green">أخضر</string>
@@ -147,10 +146,12 @@
     <string name="favorite">مفضل</string>
     <string name="lock">قفل</string>
     <string name="apps_empty">لا توجد تطبيقات على التلفاز</string>
-    <string name="apps_hint">اضغط على أي تطبيق لفتحه على التلفاز فورًا. اضغط مطولًا على أي صف للتعديل. اسحب الصفوف لإعادة ترتيبها.</string>
+    <string name="apps_hint">اضغط على أي تطبيق لفتحه على التلفاز فورًا. واضغط على أيقونة سلة المهملات لإلغاء تثبيت تطبيق — تطبيقات النظام لا يمكن إلغاء تثبيتها. واضغط مطولًا على أي صف للتعديل. واسحب الصفوف لإعادة ترتيبها.</string>
     <string name="edit">تعديل</string>
     <string name="done">تم</string>
-    <string name="edit_mode_hint">وضع التعديل: اسحب الصفوف أو استخدم الأسهم وأزرار النجمة والإخفاء والقفل وإلغاء التثبيت</string>
+    <!-- v1.4.8: إلغاء التثبيت لم يعد داخل وضع التعديل فقط — أيقونة سلة
+         المهملات موجودة على كل صف — فلم تعد تُذكر هنا. -->
+    <string name="edit_mode_hint">وضع التعديل: اسحب الصفوف أو استخدم الأسهم وأزرار النجمة والإخفاء والقفل</string>
     <string name="launch">فتح</string>
     <string name="try_again">حاول مجددًا</string>
     <string name="locked_app_title">%1$s مقفل</string>
@@ -165,6 +166,16 @@
     <string name="uninstall_title">إلغاء تثبيت %1$s؟</string>
     <string name="uninstall_message">سيطلب منك التلفاز تأكيد إلغاء التثبيت على شاشته — أكّد هناك باستخدام الريموت.</string>
     <string name="uninstall_sent">تم إرسال طلب إلغاء التثبيت — أكّده على التلفاز</string>
+    <!-- إلغاء التثبيت الظاهر (v1.4.8): أيقونة سلة المهملات موجودة على
+         كل صف. نقطة النهاية تؤكد فقط أن التلفاز استلم الطلب — والنتيجة
+         الحقيقية هي رسالة التلفاز نفسه واختفاء التطبيق من هذه القائمة —
+         لذا لا توجد صياغة هنا تدّعي نجاحًا. -->
+    <string name="uninstall_failed">تعذّر إرسال طلب إلغاء التثبيت — تحقق من الاتصال وحاول مجددًا</string>
+    <string name="uninstall_system_tag">نظام</string>
+    <string name="uninstall_system_title">تطبيق نظام</string>
+    <string name="uninstall_system_message">%1$s من التطبيقات المثبتة مع التلفاز، لذا لا يسمح أندرويد بإلغاء تثبيته. يمكنك إخفاؤه من الشاشة الرئيسية بدلًا من ذلك.</string>
+    <string name="uninstall_tv_too_old_title">حدّث التلفاز أولًا</string>
+    <string name="uninstall_tv_too_old_message">إلغاء التثبيت من الموبايل يحتاج إصدار تلفاز 1.4.2 أو أحدث. حدّث تطبيق التلفاز أولًا (من التلفاز: الإعدادات ← تحديثات التطبيق)، ثم حاول مجددًا.</string>
     <string name="launch_failed">تعذّر الفتح — هل يمكن الوصول إلى التلفاز؟</string>
     <string name="defaults_title">التطبيقات الافتراضية</string>
     <string name="default_iptv">مشغّل IPTV الافتراضي</string>

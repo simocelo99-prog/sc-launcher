@@ -36,8 +36,13 @@ import java.util.Collections
  *    on the phone before it launches — same PIN as Kids Mode (default
  *    0000, changeable in Modes). A wrong PIN shows a clear error and the
  *    TV also prompts for the PIN on its own screen.
- *  - uninstall (TV shows the Android system confirmation dialog; the user
- *    confirms with the remote — the phone only sends the command).
+ *  - uninstall (v1.4.8): a VISIBLE red trash icon on every row —
+ *    no longer edit-mode-only. Tap -> system-app + TV-version gates
+ *    (see onUninstallTapped) -> phone confirmation dialog -> the TV
+ *    shows its own confirmation dialog on its screen (the user
+ *    confirms with the remote). The endpoint only confirms the TV
+ *    accepted the request; the real outcome is the TV's own toast
+ *    plus the app disappearing from this list on refresh.
  *  - default IPTV player / default video app pickers at the top.
  *
  * Icons (v1.3.8): the real icon from the TV (GET /api/apps/icon),
@@ -68,6 +73,61 @@ class AppsFragment : Fragment() {
     companion object {
         private const val PREFS_NAME = "sc_launcher_settings"
         private const val KEY_DEFAULTS_EXPANDED = "defaults_expanded"
+
+        /**
+         * Uninstall needs the TV's REQUEST_DELETE_PACKAGES flow
+         * (TV v1.4.2, versionCode 17). A TV older than that has no
+         * /api/apps/uninstall route at all, so the tap must be
+         * refused with an "update the TV first" message, never sent.
+         */
+        private const val MIN_TV_VERSION_CODE_FOR_UNINSTALL = 17
+
+        /**
+         * Delay before refreshing the list after an uninstall request
+         * is sent: the user still has to confirm on the TV screen
+         * with the remote, so an instant refresh would always show
+         * the app as still there. 8 s covers a quick confirm; a slow
+         * user just taps Refresh.
+         */
+        private const val UNINSTALL_REFRESH_DELAY_MS = 8000L
+
+        /**
+         * System-app gating (v1.4.8) — HEURISTIC ONLY, and deliberately
+         * narrow, because neither side of the API reports it:
+         *  - the phone's AppInfo (TvClient.kt) has no system flag, and
+         *  - the TV's GET /api/apps (LauncherServer.appsJson) emits
+         *    only package / label / order / hidden / favorite / locked.
+         * TvClient.kt is read-only for this round, so the exact fix —
+         * the TV emitting "system" from ApplicationInfo.FLAG_SYSTEM
+         * and the phone parsing it — is still open for the TV side.
+         * What IS certain on Android TV: AOSP packages (com.android.*)
+         * and TV system components (com.google.android.tv*) are
+         * system apps, plus the launcher / Play services packages
+         * below. Netflix, YouTube and Prime Video are DELIBERATELY
+         * NOT listed: on some TVs they are user-installed from the
+         * Play Store (uninstallable), on others preinstalled system
+         * apps — the phone cannot tell which, so the button stays and
+         * the TV itself refuses with its own toast if it is a system
+         * app. A wrongly hidden button would take uninstall away
+         * from a user-installed app; a wrongly shown one only costs
+         * one failed attempt with a clear TV-side message.
+         */
+        private val KNOWN_SYSTEM_PACKAGES = setOf(
+            "com.google.android.tvlauncher",
+            "com.google.android.leanbacklauncher",
+            "com.google.android.gms",
+            "com.google.android.gsf"
+        )
+        private val SYSTEM_PACKAGE_PREFIXES = listOf(
+            "com.android.",
+            "com.google.android.tv"
+        )
+    }
+
+    /** Best-effort system-app test — see KNOWN_SYSTEM_PACKAGES. */
+    private fun isSystemApp(packageName: String): Boolean {
+        if (packageName in KNOWN_SYSTEM_PACKAGES) return true
+        return SYSTEM_PACKAGE_PREFIXES.any { packageName.startsWith(it) }
     }
 
     private fun activity(): MainActivity = requireActivity() as MainActivity
@@ -413,6 +473,84 @@ class AppsFragment : Fragment() {
         }.start()
     }
 
+    /**
+     * VISIBLE UNINSTALL (v1.4.8) — the trash icon on every row.
+     * Gates, in order, before anything is sent:
+     *  1. System app (heuristic, see [isSystemApp]) -> an info dialog
+     *     explaining it cannot be uninstalled (hide it instead). The
+     *     request is never sent for a system app.
+     *  2. TV too old (versionCode < 17) -> an "update the TV first"
+     *     dialog. The version comes from the stored /api/ping value
+     *     (UpdateChecker.getLastKnownTvVersionCode); when it is
+     *     unknown or older than the gate, a LIVE ping is tried so a
+     *     TV updated since the last ping is not wrongly refused.
+     *     A ping that answers but reports no versionCode at all is an
+     *     old TV (fields added in TV v1.4.3) -> refused as too old.
+     *     A ping that FAILS is a connection problem, not a version
+     *     problem, so it reports the connection error instead.
+     *     KNOWN GAP: a TV on exactly v1.4.2 supports uninstall but its
+     *     ping carries no versionCode (fields added in v1.4.3), so it
+     *     is asked to update — a safe instruction, just unnecessary.
+     *  3. Otherwise -> the phone confirmation dialog ([confirmUninstall]).
+     */
+    private fun onUninstallTapped(app: AppInfo) {
+        if (isSystemApp(app.packageName)) {
+            showSystemAppInfo(app)
+            return
+        }
+        val client = activity().makeClient() ?: return
+        Thread {
+            try {
+                val code = resolveTvVersionCode(client)
+                activity().runOnUiThread {
+                    if (!isAdded) return@runOnUiThread
+                    if (code == null || code < MIN_TV_VERSION_CODE_FOR_UNINSTALL) {
+                        showTvTooOldForUninstall()
+                    } else {
+                        confirmUninstall(app)
+                    }
+                }
+            } catch (e: Exception) {
+                activity().handleApiError(e)
+                activity().showToast(getString(R.string.save_failed))
+            }
+        }.start()
+    }
+
+    /**
+     * The TV's installed versionCode, or null when the TV does not
+     * report one. Stored value first (>= gate returns at once — a TV
+     * never downgrades); otherwise a live ping, recorded for later
+     * via UpdateChecker.recordTvVersion, so the next tap is instant.
+     * Throws when the ping itself fails (unreachable TV).
+     */
+    private fun resolveTvVersionCode(client: TvClient): Int? {
+        val stored = UpdateChecker.getLastKnownTvVersionCode(requireContext())
+        if (stored >= MIN_TV_VERSION_CODE_FOR_UNINSTALL) return stored
+        val pingJson = client.ping()
+        UpdateChecker.recordTvVersion(requireContext(), pingJson)
+        val live = pingJson.optInt("versionCode", -1)
+        return if (live > 0) live else null
+    }
+
+    /** System app: no uninstall — explain why, and point at Hide. */
+    private fun showSystemAppInfo(app: AppInfo) {
+        AlertDialog.Builder(requireContext())
+            .setTitle(R.string.uninstall_system_title)
+            .setMessage(getString(R.string.uninstall_system_message, app.label))
+            .setPositiveButton(R.string.dialog_ok, null)
+            .show()
+    }
+
+    /** TV too old for phone uninstall — update the TV first. */
+    private fun showTvTooOldForUninstall() {
+        AlertDialog.Builder(requireContext())
+            .setTitle(R.string.uninstall_tv_too_old_title)
+            .setMessage(R.string.uninstall_tv_too_old_message)
+            .setPositiveButton(R.string.dialog_ok, null)
+            .show()
+    }
+
     private fun confirmUninstall(app: AppInfo) {
         AlertDialog.Builder(requireContext())
             .setTitle(getString(R.string.uninstall_title, app.label))
@@ -421,14 +559,29 @@ class AppsFragment : Fragment() {
                 val client = activity().makeClient() ?: return@setPositiveButton
                 Thread {
                     try {
-                        client.requestUninstall(app.packageName)
+                        // HONEST LIMIT: POST /api/apps/uninstall always
+                        // answers {"ok":true} (LauncherServer fires the
+                        // flow and returns at once), so `sent` only
+                        // means the TV server ACCEPTED the request — it
+                        // is NOT proof the app was uninstalled. The
+                        // real outcome is the TV's own toast (success /
+                        // cancelled / failed, from AppRepository) plus
+                        // the app disappearing from this list on the
+                        // delayed refresh below. The toast therefore
+                        // says "requested — confirm it on the TV" and
+                        // never claims success.
+                        val sent = client.requestUninstall(app.packageName)
+                        if (!sent) {
+                            activity().showToast(getString(R.string.uninstall_failed))
+                            return@Thread
+                        }
                         activity().showToast(getString(R.string.uninstall_sent))
                         // The list refreshes after the user confirms on the TV.
-                        Thread.sleep(1500)
+                        Thread.sleep(UNINSTALL_REFRESH_DELAY_MS)
                         refresh()
                     } catch (e: Exception) {
                         activity().handleApiError(e)
-                        activity().showToast(getString(R.string.save_failed))
+                        activity().showToast(getString(R.string.uninstall_failed))
                     }
                 }.start()
             }
@@ -462,7 +615,11 @@ class AppsFragment : Fragment() {
         private val hideButton: Button = view.findViewById(R.id.btn_hide)
         private val upButton: Button = view.findViewById(R.id.btn_up)
         private val downButton: Button = view.findViewById(R.id.btn_down)
-        private val uninstallButton: Button = view.findViewById(R.id.btn_uninstall)
+        // v1.4.8: uninstall is a VISIBLE trash icon on the main row
+        // (was an edit-mode-only text button in the edit row below).
+        private val uninstallButton: ImageButton = view.findViewById(R.id.btn_uninstall)
+        // System apps get this muted tag in the trash icon's place.
+        private val systemTag: TextView = view.findViewById(R.id.system_tag)
 
         fun bind(app: AppInfo) {
             labelText.text = app.label
@@ -501,7 +658,12 @@ class AppsFragment : Fragment() {
             val editVisible = if (editMode) View.VISIBLE else View.GONE
             upButton.visibility = editVisible
             downButton.visibility = editVisible
-            uninstallButton.visibility = editVisible
+            // v1.4.8: uninstall is ALWAYS visible — never gated on edit
+            // mode. System apps show the muted "System" tag instead of
+            // the trash icon (tap the tag for why it can't be removed).
+            val systemApp = isSystemApp(app.packageName)
+            uninstallButton.visibility = if (systemApp) View.GONE else View.VISIBLE
+            systemTag.visibility = if (systemApp) View.VISIBLE else View.GONE
 
             // Tap = launch, but only outside edit mode (in edit mode taps
             // must not fire a launch while the user is rearranging).
@@ -521,7 +683,8 @@ class AppsFragment : Fragment() {
             hideButton.setOnClickListener { toggleHidden(app) }
             upButton.setOnClickListener { moveApp(app, -1) }
             downButton.setOnClickListener { moveApp(app, 1) }
-            uninstallButton.setOnClickListener { confirmUninstall(app) }
+            uninstallButton.setOnClickListener { onUninstallTapped(app) }
+            systemTag.setOnClickListener { showSystemAppInfo(app) }
         }
     }
 }

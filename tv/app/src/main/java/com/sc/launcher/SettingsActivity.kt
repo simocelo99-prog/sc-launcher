@@ -64,6 +64,9 @@ class SettingsActivity : AppCompatActivity(), RemoteBus.Listener {
             "language" to getString(R.string.language_button),
             "wallpaper" to getString(R.string.wallpaper),
             "personalization" to getString(R.string.settings_personalization),
+            // v1.4.8 — Bar & menu colors: the dock strip + sidebar
+            // panel (separate from the glow/accent and the themes).
+            "colors" to getString(R.string.colors_title),
             "themes" to getString(R.string.settings_theme_store),
             "quick" to getString(R.string.quick_control),
             "screensaver" to getString(R.string.settings_screensaver),
@@ -175,6 +178,7 @@ class SettingsActivity : AppCompatActivity(), RemoteBus.Listener {
             "language" -> showLanguage()
             "wallpaper" -> showWallpaper()
             "personalization" -> showPersonalization()
+            "colors" -> showColors()
             "themes" -> showThemes()
             "quick" -> showQuickControlEntry()
             "screensaver" -> showScreensaver()
@@ -423,6 +427,32 @@ class SettingsActivity : AppCompatActivity(), RemoteBus.Listener {
             }
         }
         panelContent.addView(slider)
+    }
+
+    // ---------------- Bar & menu colors (v1.4.8) ----------------
+
+    /** Bar & menu surface colors: the dock strip + sidebar panel.
+     *  Separate from the glow/accent (Personalization) and from the
+     *  themes (Theme Store) — this recolors surfaces only, never the
+     *  accent. The Default row restores the exact v1.4.7 look; the
+     *  Dark Navy swatch is the same color as the dock today. Applies
+     *  live on home: MainActivity re-applies in
+     *  applyPersonalization() on resume. */
+    private fun showColors() {
+        title(getString(R.string.colors_title))
+        note(getString(R.string.colors_note))
+        optionRow(getString(R.string.colors_default), prefs.barColor == Colors.DEFAULT) {
+            prefs.barColor = Colors.DEFAULT
+            showSection("colors")
+        }
+        for (swatch in Colors.PALETTE) {
+            val color = Color.parseColor(swatch.hex)
+            val selected = prefs.barColor == color
+            optionRow("${getString(swatch.nameRes)}  (${swatch.hex})", selected) {
+                prefs.barColor = color
+                showSection("colors")
+            }
+        }
     }
 
     private fun transparencyBar(pct: Int): String {

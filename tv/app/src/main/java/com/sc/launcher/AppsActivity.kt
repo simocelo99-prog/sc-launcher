@@ -310,12 +310,21 @@ class AppsActivity : AppCompatActivity(), RemoteBus.Listener {
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
         if (keyCode == KeyEvent.KEYCODE_MENU) {
-            val focused = window.decorView.findFocus()
-            val tag = focused?.tag as? String
-            if (tag != null && tag.startsWith("app:")) {
-                val pkg = tag.removePrefix("app:")
-                apps.firstOrNull { it.packageName == pkg }?.let { openTileMenu(it) }
-                return true
+            // v1.4.8: walk UP from the focused view to the first
+            // ancestor/self tagged "app:…" — focus often sits on a
+            // tile child (icon/label) whose own tag is null, so
+            // reading only the focused view's tag (the old code)
+            // silently declined everywhere except the tile root.
+            // Same pattern as MainActivity.openFocusedTileOptions().
+            var view: View? = window.decorView.findFocus()
+            while (view != null) {
+                val tag = view.tag as? String
+                if (tag != null && tag.startsWith("app:")) {
+                    val pkg = tag.removePrefix("app:")
+                    apps.firstOrNull { it.packageName == pkg }?.let { openTileMenu(it) }
+                    return true
+                }
+                view = view.parent as? View
             }
         }
         return super.onKeyDown(keyCode, event)

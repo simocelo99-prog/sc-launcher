@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Send APK to TV (v1.4.8): pick one plain .apk on the phone and send
+  it to the TV over Wi-Fi; the TV opens the system installer.
+  Kept in its own file — do not merge into strings.xml.
+-->
+<resources>
+    <string name="tab_send_apk">Send APK</string>
+    <string name="send_apk_title">Send app to TV</string>
+    <string name="send_apk_description">Pick one .apk file on your phone — it is sent to the TV over Wi-Fi and the TV opens the installer. Only a single plain .apk works; split APKs and XAPK files are not supported. The TV will ask you to confirm Install once.</string>
+    <string name="send_apk_pick">Choose an APK file</string>
+    <string name="send_apk_not_connected">Connect to the TV first</string>
+    <string name="send_apk_not_apk">That is not a plain .apk file — split APKs and XAPK files are not supported</string>
+    <string name="send_apk_too_large">APK is too large (max 500 MB)</string>
+    <string name="send_apk_bad_file">The TV could not read that APK file</string>
+    <string name="send_apk_sending">Sending… %1$d%%</string>
+    <string name="send_apk_progress">%1$d%% • %2$s/%3$s MB • %4$s MB/s</string>
+    <string name="send_apk_progress_unknown">%1$s MB sent • %2$s MB/s</string>
+    <string name="send_apk_sent">Sent to the TV — confirm Install on the TV to install %1$s</string>
+    <string name="send_apk_sent_toast">Sent — confirm Install on the TV</string>
+    <string name="send_apk_failed">Couldn\'t send to the TV</string>
+    <string name="send_apk_tv_too_old">This TV does not support sending APKs yet — update the TV to 1.4.8 first</string>
+    <string name="send_apk_install_blocked">Install blocked — allow “Install unknown apps” for SC Launcher in the TV Settings, then send again</string>
+</resources>

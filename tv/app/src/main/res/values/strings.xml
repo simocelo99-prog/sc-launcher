@@ -317,6 +317,42 @@
     <string name="system_settings_note">The TV\'s own Android settings — picture, sound, network, apps and more. SC Launcher only shows its own settings; everything else lives here.</string>
     <string name="system_settings_open">📺  Open system settings</string>
 
+    <!-- System settings submenu (v1.4.8) — the sidebar's "System
+         settings" entry opens these sections of the TV's own
+         Android Settings app. -->
+    <string name="system_wifi">Wi-Fi &amp; network</string>
+    <string name="system_display">Display</string>
+    <string name="system_sound">Sound</string>
+    <string name="system_apps">Apps</string>
+    <string name="system_storage">Storage</string>
+    <string name="system_about">About TV</string>
+    <string name="system_accessibility">Accessibility</string>
+    <string name="system_all">All settings</string>
+
+    <!-- Bar & menu colors (v1.4.8) — the dock strip + sidebar panel.
+         Separate from the glow/accent (Personalization) and the
+         themes (Theme Store). -->
+    <string name="colors_title">Bar &amp; menu colors</string>
+    <string name="colors_note">Pick a color for the app bar (dock strip) and the sidebar menu. The glow color is separate — see Personalization.</string>
+    <string name="colors_default">Default (dark navy)</string>
+    <string name="color_neon">Neon</string>
+    <string name="color_luxury_gold">Luxury Gold</string>
+    <string name="color_crimson">Crimson</string>
+    <string name="color_emerald">Emerald</string>
+    <string name="color_ocean_blue">Ocean Blue</string>
+    <string name="color_royal_purple">Royal Purple</string>
+    <string name="color_sunset_orange">Sunset Orange</string>
+    <string name="color_light">Light</string>
+    <string name="color_red">Red</string>
+    <string name="color_pink">Pink</string>
+    <string name="color_orange">Orange</string>
+    <string name="color_yellow">Yellow</string>
+    <string name="color_lime">Lime</string>
+    <string name="color_teal">Teal</string>
+    <string name="color_cyan">Cyan</string>
+    <string name="color_white">White</string>
+    <string name="color_dark_navy">Dark Navy</string>
+
     <!-- Settings: switch launcher. -->
     <string name="switch_launcher_note">SC Launcher never sets itself as default silently. Use this to go back to your previous launcher at any time.</string>
     <string name="switch_launcher_open">🏠  Open system Home settings</string>

@@ -325,6 +325,42 @@
     <string name="system_settings_note">إعدادات أندرويد الخاصة بالتلفاز — الصورة والصوت والشبكة والتطبيقات وغيرها. يعرض SC Launcher إعداداته الخاصة فقط، وباقي الإعدادات موجودة هنا.</string>
     <string name="system_settings_open">📺  فتح إعدادات النظام</string>
 
+    <!-- System settings submenu (v1.4.8) — the sidebar's "System
+         settings" entry opens these sections of the TV's own
+         Android Settings app. -->
+    <string name="system_wifi">الواي فاي والشبكة</string>
+    <string name="system_display">الشاشة</string>
+    <string name="system_sound">الصوت</string>
+    <string name="system_apps">التطبيقات</string>
+    <string name="system_storage">التخزين</string>
+    <string name="system_about">حول التلفاز</string>
+    <string name="system_accessibility">إمكانية الوصول</string>
+    <string name="system_all">كل الإعدادات</string>
+
+    <!-- Bar & menu colors (v1.4.8) — the dock strip + sidebar panel.
+         Separate from the glow/accent (Personalization) and the
+         themes (Theme Store). -->
+    <string name="colors_title">ألوان الشريط والقوائم</string>
+    <string name="colors_note">اختر لونًا لشريط التطبيقات وقائمة الشريط الجانبي. لون التوهج منفصل — انظر «التخصيص».</string>
+    <string name="colors_default">الافتراضي (كحلي داكن)</string>
+    <string name="color_neon">نيون</string>
+    <string name="color_luxury_gold">ذهبي فاخر</string>
+    <string name="color_crimson">قرمزي</string>
+    <string name="color_emerald">زمردي</string>
+    <string name="color_ocean_blue">أزرق المحيط</string>
+    <string name="color_royal_purple">بنفسجي ملكي</string>
+    <string name="color_sunset_orange">برتقالي الغروب</string>
+    <string name="color_light">فاتح</string>
+    <string name="color_red">أحمر</string>
+    <string name="color_pink">وردي</string>
+    <string name="color_orange">برتقالي</string>
+    <string name="color_yellow">أصفر</string>
+    <string name="color_lime">ليموني</string>
+    <string name="color_teal">تركوازي</string>
+    <string name="color_cyan">سماوي</string>
+    <string name="color_white">أبيض</string>
+    <string name="color_dark_navy">كحلي داكن</string>
+
     <!-- Settings: switch launcher. -->
     <string name="switch_launcher_note">لا يضبط SC Launcher نفسه كافتراضي بصمت أبدًا. استخدم هذا للعودة إلى لانشرك السابق في أي وقت.</string>
     <string name="switch_launcher_open">🏠  فتح إعدادات الشاشة الرئيسية للنظام</string>

@@ -37,6 +37,14 @@ object BackupManager {
         j.put("iconStyle", prefs.iconStyle)
         j.put("fontSize", prefs.fontSize)
         j.put("themeId", prefs.themeId)
+        // v1.4.8: bar & menu surface color. DEFAULT (0 = unset) is
+        // stored as JSON null — a raw "#000000" would restore as
+        // opaque black (0xFF000000), not the v1.4.7 look.
+        j.put(
+            "barColor",
+            if (prefs.barColor == Colors.DEFAULT) JSONObject.NULL
+            else "#%06X".format(0xFFFFFF and prefs.barColor)
+        )
         j.put("sectionOrder", org.json.JSONArray(prefs.sectionOrder))
         j.put("clockStyle", prefs.clockStyle)
         j.put("wallpaperLevel", prefs.wallpaperLevel)
@@ -84,6 +92,16 @@ object BackupManager {
             if (j.has("themeId")) {
                 val t = j.optString("themeId", "")
                 if (Themes.byId(t) != null) prefs.themeId = t
+            }
+            if (j.has("barColor")) {
+                if (j.isNull("barColor")) {
+                    prefs.barColor = Colors.DEFAULT
+                } else {
+                    val c = j.optString("barColor", "")
+                    if (c.matches(Regex("#[0-9A-Fa-f]{6}"))) {
+                        prefs.barColor = Color.parseColor(c)
+                    }
+                }
             }
             if (j.has("sectionOrder")) {
                 val order = jsonStringList(j.optJSONArray("sectionOrder"))

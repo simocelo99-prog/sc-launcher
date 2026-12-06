@@ -127,7 +127,7 @@
         android:layout_height="0dp"
         android:layout_weight="1" />
 
-    <!-- Tab bar (scrollable so all seven tabs stay readable) -->
+    <!-- Tab bar (scrollable so all nine tabs stay readable) -->
     <HorizontalScrollView
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
@@ -248,6 +248,22 @@
                 android:paddingTop="8dp"
                 android:paddingBottom="8dp"
                 android:text="@string/tab_cast"
+                android:textColor="@color/text"
+                android:textSize="11sp" />
+
+            <!-- Send APK (v1.4.8): "Send app to TV" — one plain .apk
+                 over Wi-Fi. Upload-arrow icon (same as Backup). -->
+            <Button
+                android:id="@+id/tab_send_apk"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:background="@drawable/tab_button"
+                android:drawableTop="@drawable/ic_tab_backup"
+                android:drawablePadding="4dp"
+                android:minWidth="96dp"
+                android:paddingTop="8dp"
+                android:paddingBottom="8dp"
+                android:text="@string/tab_send_apk"
                 android:textColor="@color/text"
                 android:textSize="11sp" />
         </LinearLayout>

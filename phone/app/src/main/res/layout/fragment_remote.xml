@@ -3,9 +3,11 @@
      deep black, gold primary, blue neon secondary. Large circular
      D-pad with glowing radial-gold OK center; BACK / HOME / MENU /
      POWER / SOURCE as refined dark cards; volume -/+ plus a blue-neon
-     level bar; Quick-launch favorites row; PLAY/PAUSE + MUTE; number
-     pad, media keys, channel keys, color buttons, GUIDE / INFO / EXIT.
-     All glyphs are vector drawables — no emoji anywhere. -->
+     level bar; Quick-launch favorites row; PLAY/PAUSE + MUTE; media
+     keys, channel keys, color buttons, GUIDE / INFO / EXIT.
+     v1.4.8: the number pad is removed (digits do not work inside
+     Live TV on Android TV 11; PIN entry was always physical-remote
+     only). All glyphs are vector drawables — no emoji anywhere. -->
 <ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
@@ -410,149 +412,6 @@
                 android:textColor="@color/text"
                 android:textSize="10sp" />
         </LinearLayout>
-
-        <!-- Section: Number Pad -->
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="24dp"
-            android:gravity="center_vertical"
-            android:orientation="horizontal">
-
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:letterSpacing="0.3"
-                android:text="@string/section_number_pad"
-                android:textColor="@color/gold_light"
-                android:textSize="12sp" />
-
-            <View
-                android:layout_width="0dp"
-                android:layout_height="1dp"
-                android:layout_marginStart="12dp"
-                android:layout_weight="1"
-                android:background="#59D4AF37" />
-        </LinearLayout>
-
-        <GridLayout
-            android:id="@+id/numpad"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="12dp"
-            android:columnCount="3">
-
-            <Button
-                android:layout_width="0dp"
-                android:layout_height="56dp"
-                android:layout_columnWeight="1"
-                android:layout_gravity="fill_horizontal"
-                android:layout_margin="4dp"
-                android:background="@drawable/btn_luxury"
-                android:text="1"
-                android:textColor="@color/text"
-                android:textSize="20sp" />
-
-            <Button
-                android:layout_width="0dp"
-                android:layout_height="56dp"
-                android:layout_columnWeight="1"
-                android:layout_gravity="fill_horizontal"
-                android:layout_margin="4dp"
-                android:background="@drawable/btn_luxury"
-                android:text="2"
-                android:textColor="@color/text"
-                android:textSize="20sp" />
-
-            <Button
-                android:layout_width="0dp"
-                android:layout_height="56dp"
-                android:layout_columnWeight="1"
-                android:layout_gravity="fill_horizontal"
-                android:layout_margin="4dp"
-                android:background="@drawable/btn_luxury"
-                android:text="3"
-                android:textColor="@color/text"
-                android:textSize="20sp" />
-
-            <Button
-                android:layout_width="0dp"
-                android:layout_height="56dp"
-                android:layout_columnWeight="1"
-                android:layout_gravity="fill_horizontal"
-                android:layout_margin="4dp"
-                android:background="@drawable/btn_luxury"
-                android:text="4"
-                android:textColor="@color/text"
-                android:textSize="20sp" />
-
-            <Button
-                android:layout_width="0dp"
-                android:layout_height="56dp"
-                android:layout_columnWeight="1"
-                android:layout_gravity="fill_horizontal"
-                android:layout_margin="4dp"
-                android:background="@drawable/btn_luxury"
-                android:text="5"
-                android:textColor="@color/text"
-                android:textSize="20sp" />
-
-            <Button
-                android:layout_width="0dp"
-                android:layout_height="56dp"
-                android:layout_columnWeight="1"
-                android:layout_gravity="fill_horizontal"
-                android:layout_margin="4dp"
-                android:background="@drawable/btn_luxury"
-                android:text="6"
-                android:textColor="@color/text"
-                android:textSize="20sp" />
-
-            <Button
-                android:layout_width="0dp"
-                android:layout_height="56dp"
-                android:layout_columnWeight="1"
-                android:layout_gravity="fill_horizontal"
-                android:layout_margin="4dp"
-                android:background="@drawable/btn_luxury"
-                android:text="7"
-                android:textColor="@color/text"
-                android:textSize="20sp" />
-
-            <Button
-                android:layout_width="0dp"
-                android:layout_height="56dp"
-                android:layout_columnWeight="1"
-                android:layout_gravity="fill_horizontal"
-                android:layout_margin="4dp"
-                android:background="@drawable/btn_luxury"
-                android:text="8"
-                android:textColor="@color/text"
-                android:textSize="20sp" />
-
-            <Button
-                android:layout_width="0dp"
-                android:layout_height="56dp"
-                android:layout_columnWeight="1"
-                android:layout_gravity="fill_horizontal"
-                android:layout_margin="4dp"
-                android:background="@drawable/btn_luxury"
-                android:text="9"
-                android:textColor="@color/text"
-                android:textSize="20sp" />
-
-            <Button
-                android:layout_width="0dp"
-                android:layout_height="56dp"
-                android:layout_column="1"
-                android:layout_columnWeight="1"
-                android:layout_gravity="fill_horizontal"
-                android:layout_margin="4dp"
-                android:background="@drawable/btn_luxury"
-                android:text="0"
-                android:textColor="@color/text"
-                android:textSize="20sp" />
-        </GridLayout>
 
         <!-- Section: Color Buttons -->
         <LinearLayout

@@ -8,7 +8,6 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.Button
 import android.widget.EditText
-import android.widget.GridLayout
 import android.widget.ImageView
 import android.widget.ProgressBar
 import android.widget.TextView
@@ -22,13 +21,19 @@ import androidx.recyclerview.widget.RecyclerView
  * circular D-pad with glowing radial-gold OK, BACK / HOME / MENU /
  * POWER / SOURCE cards, volume -/+ with a blue-neon level bar,
  * Quick-launch favorites row (+ YouTube / Netflix), PLAY/PAUSE +
- * MUTE, number pad (PIN entry / channel numbers), transport keys,
- * channel up/down, 4 color buttons, GUIDE / INFO / EXIT.
+ * MUTE, transport keys, channel up/down, 4 color buttons,
+ * GUIDE / INFO / EXIT.
+ *
+ * v1.4.8: the number pad is GONE (digits do not work inside Live TV
+ * on Android TV 11 and the user finds them useless on home). The TV
+ * side still understands digit keys (v1.4.5 home shortcuts) but with
+ * no buttons they are unreachable from the phone. PIN entry is
+ * unaffected — it was always the physical remote only.
  *
  * Every key goes through the existing phone -> TV path
  * (POST /api/key) with the exact key names the TV understands
  * (see TvClient.sendKey / RemoteBus.keyCodeFor on the TV):
- * digits "0"-"9", "play_pause", "mute", "channel_up",
+ * "play_pause", "mute", "channel_up",
  * "channel_down", "red", "green", "yellow", "blue", "menu",
  * "guide", "info", "exit", "rewind", "fast_forward", "stop".
  *
@@ -133,19 +138,6 @@ class RemoteFragment : Fragment() {
         bindKey(view, R.id.btn_fast_forward, "fast_forward")
         bindKey(view, R.id.btn_channel_up, "channel_up")
         bindKey(view, R.id.btn_channel_down, "channel_down")
-
-        // Number pad: each button's text IS the digit key ("0"-"9").
-        val numpad = view.findViewById<GridLayout>(R.id.numpad)
-        for (i in 0 until numpad.childCount) {
-            val child = numpad.getChildAt(i)
-            if (child is Button) {
-                val digit = child.text.toString()
-                child.setOnClickListener { button ->
-                    button.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
-                    activity().sendKey(digit)
-                }
-            }
-        }
 
         // Color buttons.
         bindKey(view, R.id.btn_color_red, "red")

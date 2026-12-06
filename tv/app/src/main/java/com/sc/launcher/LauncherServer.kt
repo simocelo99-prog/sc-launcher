@@ -14,6 +14,7 @@ import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileOutputStream
 import java.io.InputStreamReader
+import java.io.OutputStream
 import java.net.DatagramPacket
 import java.net.DatagramSocket
 import java.net.InetAddress
@@ -90,8 +91,18 @@ class LauncherServer(
     private fun handle(socket: Socket) {
         try {
             socket.use { s ->
-                val reader = BufferedReader(InputStreamReader(s.getInputStream(), Charsets.UTF_8))
-                val requestLine = reader.readLine() ?: return
+                val rawIn = s.getInputStream()
+                // Headers are read byte-wise from the raw stream, NOT
+                // through a BufferedReader: a reader buffers up to
+                // 8 KB ahead, which would swallow the start of a
+                // binary body (POST /api/install-apk) into its char
+                // buffer where it could never be recovered. Reading
+                // byte-wise stops exactly at the end of the header
+                // block, so the body starts at the right byte for
+                // both paths below.
+                val headerText = readHeaderBlock(rawIn) ?: return
+                val headerLines = headerText.split("\r\n", "\n")
+                val requestLine = headerLines.firstOrNull() ?: return
                 val parts = requestLine.split(" ")
                 if (parts.size < 2) return
                 val method = parts[0]
@@ -99,17 +110,36 @@ class LauncherServer(
                 val path = rawTarget.substringBefore("?")
                 val query = rawTarget.substringAfter("?", "")
                 val headers = mutableMapOf<String, String>()
-                var line: String?
                 var contentLength = 0
-                while (reader.readLine().also { line = it } != null && line!!.isNotEmpty()) {
-                    val idx = line!!.indexOf(':')
+                for (line in headerLines.drop(1)) {
+                    val idx = line.indexOf(':')
                     if (idx > 0) {
-                        val name = line!!.substring(0, idx).trim().lowercase()
-                        val value = line!!.substring(idx + 1).trim()
+                        val name = line.substring(0, idx).trim().lowercase()
+                        val value = line.substring(idx + 1).trim()
                         headers[name] = value
                         if (name == "content-length") contentLength = value.toIntOrNull() ?: 0
                     }
                 }
+                val out = s.getOutputStream()
+                // Binary endpoint (v1.4.8): the raw APK body must never
+                // pass through a text reader — it would corrupt the
+                // bytes, and a whole APK cannot sit in memory anyway.
+                // Auth is the same X-SC-Token check as route() below.
+                if (method == "POST" && path == "/api/install-apk") {
+                    val token = prefs.phoneToken
+                    val supplied = headers["x-sc-token"]
+                    if (token == null || supplied == null || supplied != token) {
+                        writeJson(out, "401 Unauthorized",
+                            JSONObject().put("ok", false).put("error", "unauthorized"))
+                        return
+                    }
+                    val (status, payload) = ApkInstaller.installFromStream(
+                        context, rawIn, contentLength, headers
+                    )
+                    writeJson(out, status, payload)
+                    return
+                }
+                val reader = BufferedReader(InputStreamReader(rawIn, Charsets.UTF_8))
                 val bodyChars = CharArray(contentLength)
                 var read = 0
                 while (read < contentLength) {
@@ -119,7 +149,6 @@ class LauncherServer(
                 }
                 val body = String(bodyChars, 0, read)
                 val (status, payload) = route(method, path, query, headers, body)
-                val out = s.getOutputStream()
                 if (payload is ByteArray) {
                     // Binary response (currently only /api/apps/icon):
                     // raw PNG bytes, Content-Type image/png.
@@ -128,17 +157,46 @@ class LauncherServer(
                     out.write(head.toByteArray(Charsets.UTF_8))
                     out.write(payload)
                 } else {
-                    val bytes = payload.toString().toByteArray(Charsets.UTF_8)
-                    val head = "HTTP/1.1 $status\r\nContent-Type: application/json\r\n" +
-                        "Content-Length: ${bytes.size}\r\nConnection: close\r\n\r\n"
-                    out.write(head.toByteArray(Charsets.UTF_8))
-                    out.write(bytes)
+                    writeJson(out, status, payload)
                 }
                 out.flush()
             }
         } catch (e: Exception) {
             Log.e(TAG, "connection failed", e)
         }
+    }
+
+    /**
+     * Reads the HTTP request line + headers (up to the blank line)
+     * byte-wise from [input], so no body byte is ever buffered ahead
+     * of the body read. Returns the header block as UTF-8 text, or
+     * null when the stream ends or the block passes 16 KB (not a
+     * real request).
+     */
+    private fun readHeaderBlock(input: java.io.InputStream): String? {
+        val bytes = ByteArrayOutputStream()
+        var tail = 0 // low bits hold the last up-to-4 bytes read
+        while (bytes.size() <= 16 * 1024) {
+            val b = input.read()
+            if (b < 0) return null
+            bytes.write(b)
+            tail = (tail shl 8) or (b and 0xFF)
+            // Ends with "\r\n\r\n" or "\n\n": the header block is done.
+            if (tail == 0x0D0A0D0A || tail and 0xFFFF == 0x0A0A) {
+                return bytes.toString(Charsets.UTF_8.name())
+            }
+        }
+        return null
+    }
+
+    /** Writes one JSON response (status line + headers + body). */
+    private fun writeJson(out: OutputStream, status: String, payload: Any) {
+        val bytes = payload.toString().toByteArray(Charsets.UTF_8)
+        val head = "HTTP/1.1 $status\r\nContent-Type: application/json\r\n" +
+            "Content-Length: ${bytes.size}\r\nConnection: close\r\n\r\n"
+        out.write(head.toByteArray(Charsets.UTF_8))
+        out.write(bytes)
+        out.flush()
     }
 
     private fun route(
@@ -256,6 +314,10 @@ class LauncherServer(
                 // (begin / chunk / end) so a long video never sits
                 // whole in memory on either side. clear ends the
                 // session (viewer exits, files deleted).
+                // v1.4.8: POST /api/install-apk is NOT routed here —
+                // its body is raw APK bytes, so handle() streams it
+                // straight to ApkInstaller.installFromStream before
+                // any text reader touches it (see handle() above).
                 method == "POST" && path == "/api/cast" -> castPhoto(body)
                 method == "POST" && path == "/api/cast/begin" -> castBegin(body)
                 method == "POST" && path == "/api/cast/chunk" -> castChunk(body)
@@ -447,9 +509,29 @@ class LauncherServer(
                     .put("hidden", app.hidden)
                     .put("favorite", app.favorite)
                     .put("locked", app.locked)
+                    // v1.4.8: "system" — true when the app ships in the
+                    // system image (ApplicationInfo.FLAG_SYSTEM). The
+                    // phone uses this for exact system-app gating of
+                    // its Uninstall button (a future release — the
+                    // v1.2.9 phone ignores the field and keeps its
+                    // package-name heuristic). A failed lookup answers
+                    // false, never an exception: the endpoint must
+                    // never crash over one app.
+                    .put("system", isSystemApp(app.packageName))
             )
         }
         return arr
+    }
+
+    /** True when [pkg] is a system app (ships in the system image).
+     *  False on any lookup failure — never throws. */
+    private fun isSystemApp(pkg: String): Boolean {
+        return try {
+            val flags = context.packageManager.getApplicationInfo(pkg, 0).flags
+            (flags and android.content.pm.ApplicationInfo.FLAG_SYSTEM) != 0
+        } catch (e: Exception) {
+            false
+        }
     }
 
     /** First value of [name] in a raw URL query string ("a=1&b=2"), or null. */
@@ -542,16 +624,58 @@ class LauncherServer(
      *     toast, never the OSD toast for an OSD that never opened.
      *  2. Otherwise fire on the MAIN thread (mainCall) from the
      *     foreground launcher activity when it is resumed
-     *     (ServerHub.foregroundActivity), application context only
-     *     when the launcher is backgrounded. FLAG_ACTIVITY_NEW_TASK
-     *     is kept in both cases.
+     *     (ServerHub.foregroundActivity). FLAG_ACTIVITY_NEW_TASK
+     *     is kept.
      *  3. ok:true means the intent was fired at a resolved handler
-     *     (or the OSD fallback ran); a startActivity throw answers
-     *     {"ok": false, "error": "switch_failed"}.
+     *     (or the OSD fallback ran). v1.4.8: a startActivity throw
+     *     no longer answers {"ok": false, "error": "switch_failed"} —
+     *     it falls through to the OSD fallback below instead, so the
+     *     user still gets a chance to pick the input on the TV.
      * There is no Android API for a third-party app to read back
      * which input the TV is actually on, so a fired intent cannot be
      * verified from here — the field test on the Sharp decides
      * whether the activity-context fire actually switches.
+     *
+     * v1.4.8 — two changes, after SOURCE was still reported dead on
+     * home AND in Live TV:
+     *  A. FOREGROUND-FIRST (in-Live-TV case): step 2's "application
+     *     context only when the launcher is backgrounded" is GONE —
+     *     that fire is silently dropped on this Sharp AND is a
+     *     background activity start, which API 29+ blocks (a
+     *     foreground service is not exempt). When a handler exists
+     *     but the launcher is backgrounded, bringLauncherToFront()
+     *     brings MainActivity forward first and waits (bounded, on
+     *     the server thread) for it to resume, then the intent is
+     *     fired from the resumed activity exactly as on home. If the
+     *     bring-forward is blocked or times out, the intent is NOT
+     *     fired from the application context — instead the OSD
+     *     fallback runs, which (no listener) answers
+     *     tv_input_unavailable. The bring-forward is only attempted
+     *     when a handler exists: with no handler there is no
+     *     passthrough to fire, and yanking the user out of Live TV
+     *     just to attempt the OSD key would be worse than the
+     *     honest failure toast.
+     *  B. Every response now carries "handler": the resolved TV-app
+     *     package, or null when no TV app handles the passthrough
+     *     intent on this TV (the phone ignores unknown fields — it
+     *     reads only "ok" and "fallback"). This is the field-test
+     *     diagnostic: handler null + nothing switching means this
+     *     Sharp's TV app does not implement the AOSP passthrough
+     *     VIEW contract at all, and no fire from any context can
+     *     switch inputs on it; handler present + ok:true + nothing
+     *     switching means the fire itself is being dropped.
+     *  URI note (checked against AOSP TvContract, API 30):
+     *  buildChannelUriForPassthroughInput uses Uri.Builder
+     *  .appendPath, which percent-encodes the inputId, so an id
+     *  containing '/' does NOT produce a malformed multi-segment
+     *  URI — no Uri.encode fix is needed here.
+     *  OSD HONEST LIMIT (unchanged, still unproven): the OSD
+     *  fallback injects a SYNTHETIC KEYCODE_TV_INPUT into the
+     *  launcher's own window; only the physical INPUT button's key
+     *  travels the system input pipeline the firmware intercepts,
+     *  so the picker may never open even when the answer claims
+     *  tv_input_osd. The field test decides; if it never opens,
+     *  the OSD fallback should be retired, not re-worded.
      */
     private fun switchInput(body: String): Pair<String, Any> {
         val inputId = try {
@@ -595,29 +719,119 @@ class LauncherServer(
             // not the "pick on the TV" toast.
             return if (RemoteBus.dispatch("tv_input")) {
                 "200 OK" to JSONObject().put("ok", true).put("fallback", "tv_input_osd")
+                    .put("handler", JSONObject.NULL)
             } else {
                 "200 OK" to JSONObject().put("ok", false).put("error", "tv_input_unavailable")
+                    .put("handler", JSONObject.NULL)
             }
+        }
+        // v1.4.8: the resolved handler package, for the field test
+        // (see the KDoc above — the phone ignores this field).
+        val handlerPkg: Any = try {
+            handler.activityInfo?.packageName
+        } catch (e: Exception) {
+            null
+        } ?: JSONObject.NULL
+        // v1.4.8 FOREGROUND-FIRST: a handler exists but the launcher
+        // is backgrounded (user in Live TV) — bring it forward first
+        // so the intent can be fired from a resumed activity. The
+        // wait runs on this server thread, never inside mainCall:
+        // the main thread must stay free to run onResume, or the
+        // wait would deadlock. If the bring-forward is blocked or
+        // times out, the fire below is skipped (see there) and the
+        // OSD fallback answers instead — never the old
+        // application-context fire, which this Sharp drops silently.
+        if (ServerHub.foregroundActivity == null) {
+            bringLauncherToFront()
         }
         val fired = mainCall {
             try {
                 val activity = ServerHub.foregroundActivity
                 if (activity != null && !activity.isFinishing) {
                     activity.startActivity(intent)
+                    true
                 } else {
-                    context.startActivity(intent)
+                    // v1.4.8: NO application-context fire any more.
+                    // On this Sharp it is silently dropped (v1.4.4),
+                    // and on API 29+ it is a background activity
+                    // start, which the system blocks. Answering
+                    // ok:true for it was the old lie; the OSD
+                    // fallback below answers honestly instead.
+                    Log.w(TAG, "no foreground activity for input switch — not firing from app context")
+                    false
                 }
-                true
             } catch (e: Exception) {
                 Log.e(TAG, "input switch failed", e)
                 false
             }
         }
         return if (fired) {
-            "200 OK" to JSONObject().put("ok", true)
+            "200 OK" to JSONObject().put("ok", true).put("handler", handlerPkg)
         } else {
-            "200 OK" to JSONObject().put("ok", false).put("error", "switch_failed")
+            // v1.4.8: the passthrough could not be fired from a
+            // foreground activity (bring-to-front blocked/timed out,
+            // or the fire threw). Last resort is the TV's own
+            // source-picker OSD — same answer shape as the
+            // no-handler case above.
+            if (RemoteBus.dispatch("tv_input")) {
+                "200 OK" to JSONObject().put("ok", true).put("fallback", "tv_input_osd")
+                    .put("handler", handlerPkg)
+            } else {
+                "200 OK" to JSONObject().put("ok", false).put("error", "tv_input_unavailable")
+                    .put("handler", handlerPkg)
+            }
         }
+    }
+
+    /**
+     * v1.4.8 SOURCE (foreground-first, see switchInput): bring the
+     * launcher's MainActivity to the foreground so the passthrough
+     * intent can be fired from a resumed activity. Starts
+     * MainActivity with FLAG_ACTIVITY_NEW_TASK (singleTask brings
+     * the existing task forward, or creates it) and polls
+     * ServerHub.foregroundActivity — set in MainActivity.onResume —
+     * for up to 2 s. Runs on the SERVER thread: the main thread must
+     * stay free to run onResume, or the wait would deadlock. The
+     * phone's HTTP timeout is 5 s, so the 2 s poll cannot time the
+     * request out. Returns true when the launcher is foreground.
+     *
+     * HONEST LIMIT: on API 29+ a background activity start is
+     * banned and a foreground service is NOT exempt (this app has
+     * no SYSTEM_ALERT_WINDOW either), so the start is silently
+     * dropped unless an exemption applies (e.g. the launcher task
+     * sitting on the Recents screen). A false return here is
+     * therefore expected on this TV — switchInput then falls back
+     * to the OSD path instead of lying about a switch.
+     *
+     * NOTE: the bring-forward intent lands in MainActivity
+     * .onNewIntent, which today counts EVERY new intent as a Home
+     * press for its double-press quick-switch (900 ms window) — a
+     * companion fix there should only count real Home intents, so
+     * a SOURCE press can never be misread as a second Home press.
+     */
+    private fun bringLauncherToFront(): Boolean {
+        try {
+            context.startActivity(
+                android.content.Intent(context, MainActivity::class.java)
+                    .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+            )
+        } catch (e: Exception) {
+            Log.w(TAG, "bring launcher to front failed", e)
+            return false
+        }
+        val deadline = android.os.SystemClock.uptimeMillis() + 2000L
+        while (android.os.SystemClock.uptimeMillis() < deadline) {
+            val activity = ServerHub.foregroundActivity
+            if (activity != null && !activity.isFinishing) return true
+            try {
+                Thread.sleep(100)
+            } catch (e: InterruptedException) {
+                Thread.currentThread().interrupt()
+                return false
+            }
+        }
+        Log.w(TAG, "launcher did not come to foreground for input switch (BAL blocked?)")
+        return false
     }
 
     /**

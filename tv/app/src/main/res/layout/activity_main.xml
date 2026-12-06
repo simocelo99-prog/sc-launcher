@@ -284,6 +284,7 @@
 
         <!-- Dock background strip: frosted dark-navy panel behind the row. -->
         <LinearLayout
+            android:id="@+id/dockStrip"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:orientation="vertical"
@@ -331,6 +332,7 @@
              id=sidebar (MainActivity holds it as a LinearLayout and
              addView()s the Kids-Mode exit tile into it). -->
         <ScrollView
+            android:id="@+id/sidebarScroll"
             android:layout_width="@dimen/sidebar_width"
             android:layout_height="match_parent"
             android:background="#071233"
@@ -360,6 +362,7 @@
                     android:src="@drawable/ic_play_triangle"
                     android:contentDescription="@string/app_name" />
                 <TextView
+                    android:id="@+id/logoSc"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:text="SC"
@@ -368,6 +371,7 @@
                     android:textStyle="bold|italic"
                     android:layout_marginStart="4dp" />
                 <TextView
+                    android:id="@+id/logoLauncher"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:text="Launcher"

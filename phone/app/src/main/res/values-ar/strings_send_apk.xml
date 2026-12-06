@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Send APK to TV (v1.4.8): pick one plain .apk on the phone and send
+  it to the TV over Wi-Fi; the TV opens the system installer.
+  Kept in its own file — do not merge into strings.xml.
+-->
+<resources>
+    <string name="tab_send_apk">إرسال APK</string>
+    <string name="send_apk_title">أرسل تطبيق للشاشة</string>
+    <string name="send_apk_description">اختار ملف ‎.apk واحد من موبايلك — هيتبعت للشاشة عن طريق الواي فاي والشاشة هتفتح المثبّت. لازم يكون ملف ‎.apk عادي واحد بس؛ ملفات APK المقسّمة وملفات XAPK مش مدعومة. الشاشة هتطلب منك تأكيد التثبيت مرة واحدة.</string>
+    <string name="send_apk_pick">اختار ملف APK</string>
+    <string name="send_apk_not_connected">اتصل بالشاشة الأول</string>
+    <string name="send_apk_not_apk">ده مش ملف ‎.apk عادي — ملفات APK المقسّمة وملفات XAPK مش مدعومة</string>
+    <string name="send_apk_too_large">الملف كبير أوي (الحد الأقصى 500 ميجا)</string>
+    <string name="send_apk_bad_file">الشاشة مقدرتش تقرا ملف APK ده</string>
+    <string name="send_apk_sending">جارٍ الإرسال… %1$d٪</string>
+    <string name="send_apk_progress">%1$d٪ • %2$s/%3$s ميجا • %4$s ميجا/ث</string>
+    <string name="send_apk_progress_unknown">تم إرسال %1$s ميجا • %2$s ميجا/ث</string>
+    <string name="send_apk_sent">اتبعت للشاشة — أكّد التثبيت على الشاشة عشان تثبّت %1$s</string>
+    <string name="send_apk_sent_toast">اتبعت — أكّد التثبيت على الشاشة</string>
+    <string name="send_apk_failed">مقدرش يبعت للشاشة</string>
+    <string name="send_apk_tv_too_old">الشاشة دي لسه مش بتدعم إرسال التطبيقات — حدّث الشاشة لـ 1.4.8 الأول</string>
+    <string name="send_apk_install_blocked">التثبيت متعطّل — فعّل «تثبيت تطبيقات غير معروفة» لتطبيق SC Launcher من إعدادات الشاشة، وبعدين ابعت تاني</string>
+</resources>

@@ -3,18 +3,22 @@
      4–5 apps fit on one phone screen stacked vertically. Real TV
      icon, name + package, gold star (favorite, + gold card border)
      and gold padlock (locked) carry the state — no tag pills.
-     HIDE is a compact text button. The edit row (up / down /
-     uninstall) only shows in edit mode, so it never adds height
-     to normal rows. No emoji anywhere. -->
+     HIDE is a compact text button. v1.4.8: UNINSTALL is now a VISIBLE
+     red trash icon on every row (no longer edit-mode-only) — tapping
+     it asks for confirmation on the phone first, then the TV asks
+     again on its own screen. System apps get no trash icon: a small
+     muted "System" tag sits in its place instead (tap it for why).
+     The edit row (up / down) only shows in edit mode, so it never
+     adds height to normal rows. No emoji anywhere. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:layout_marginBottom="8dp"
     android:background="@drawable/bg_card_luxury"
     android:orientation="vertical"
-    android:paddingLeft="12dp"
+    android:paddingStart="12dp"
     android:paddingTop="12dp"
-    android:paddingRight="12dp"
+    android:paddingEnd="12dp"
     android:paddingBottom="12dp">
 
     <LinearLayout
@@ -93,6 +97,27 @@
             android:text="@string/hide"
             android:textColor="@color/text"
             android:textSize="11sp" />
+
+        <ImageButton
+            android:id="@+id/btn_uninstall"
+            android:layout_width="36dp"
+            android:layout_height="36dp"
+            android:layout_marginStart="6dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="@string/uninstall"
+            android:src="@drawable/ic_delete"
+            android:tint="@color/danger" />
+
+        <TextView
+            android:id="@+id/system_tag"
+            android:layout_width="wrap_content"
+            android:layout_height="36dp"
+            android:layout_marginStart="6dp"
+            android:gravity="center"
+            android:text="@string/uninstall_system_tag"
+            android:textColor="@color/muted"
+            android:textSize="11sp"
+            android:visibility="gone" />
     </LinearLayout>
 
     <LinearLayout
@@ -116,22 +141,11 @@
             android:id="@+id/btn_down"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:layout_marginHorizontal="4dp"
+            android:layout_marginStart="4dp"
             android:layout_weight="1"
             android:background="@drawable/btn_neon"
             android:text="@string/move_down"
             android:textColor="@color/text"
-            android:visibility="gone" />
-
-        <Button
-            android:id="@+id/btn_uninstall"
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_marginStart="4dp"
-            android:layout_weight="1"
-            android:background="@drawable/btn_neon"
-            android:text="@string/uninstall"
-            android:textColor="@color/danger"
             android:visibility="gone" />
     </LinearLayout>
 
