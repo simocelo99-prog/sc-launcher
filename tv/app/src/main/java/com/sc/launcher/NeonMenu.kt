@@ -2,7 +2,6 @@ package com.sc.launcher
 
 import android.app.AlertDialog
 import android.content.Context
-import android.graphics.Color
 import android.view.ViewGroup
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -23,13 +22,19 @@ object NeonMenu {
 
     fun show(context: Context, title: String, entries: List<Entry>) {
         if (entries.isEmpty()) return
+        // v1.4.10 (item 9): the dialog is a menu surface — its
+        // window takes the chosen bar color (or keeps card_bg when
+        // unset) and its text flips to dark on a light pick. The
+        // neon focus frame on the entries stays visible either way.
+        val barColor = Prefs(context).barColor
+        val textColor = Colors.menuTextColor(barColor)
         val container = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(32, 24, 32, 24)
         }
         val titleView = TextView(context).apply {
             text = title
-            setTextColor(Color.WHITE)
+            setTextColor(textColor)
             textSize = 24f
             setPadding(8, 0, 8, 20)
         }
@@ -38,13 +43,15 @@ object NeonMenu {
         val dialog = AlertDialog.Builder(context, android.R.style.Theme_Material_Dialog_NoActionBar)
             .setView(container)
             .create()
-        dialog.window?.setBackgroundDrawableResource(R.drawable.card_bg)
+        val barBg = Colors.menuSurfaceBackground(context, barColor, 24f)
+        if (barBg != null) dialog.window?.setBackgroundDrawable(barBg)
+        else dialog.window?.setBackgroundDrawableResource(R.drawable.card_bg)
 
         var first: TextView? = null
         for (entry in entries) {
             val row = TextView(context).apply {
                 text = entry.label
-                setTextColor(Color.WHITE)
+                setTextColor(textColor)
                 textSize = 20f
                 setPadding(24, 18, 24, 18)
                 isFocusable = true
@@ -54,7 +61,10 @@ object NeonMenu {
                     ViewGroup.LayoutParams.WRAP_CONTENT
                 )
             }
-            FocusHelper.attach(row, 12f)
+            // Same bar-colored row treatment as the Settings rows, so
+            // the entry fill matches the dialog window instead of
+            // snapping back to dark navy on focus change.
+            Colors.attachMenuRow(row, barColor, 12f)
             row.setOnClickListener { dialog.dismiss(); entry.onPick() }
             container.addView(row)
             if (first == null) first = row

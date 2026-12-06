@@ -29,15 +29,42 @@ package com.sc.launcher.remote
  * patternFor(POWER_ON) and patternFor(POWER_OFF) reproduce them
  * exactly (microsecond-for-microsecond after Pronto rounding).
  *
- * WAKE ORDER: the toggle first — it is the code the bundled remote
- * (GB326WJ7 / GB326WJN7) power key itself sends, so it is the code
- * the Sharp 4T is guaranteed to understand — then the discrete Power
- * ON (device 17), which some Sharp models ignore. The field test
- * cycles through [WAKE_CODES] if the first one does not wake the TV;
- * the code that works is remembered (see [IrPower]) and tried first
- * next time. Discrete Power OFF is bundled for completeness but is
- * NOT in the wake cycle — turning the TV off is the Device Admin
- * API's job (POST /api/power/off).
+ * WAKE ORDER (v1.4.10): the NECext POWER code first — the bundled
+ * remote (GB326WJN7) family speaks NECext, not the classic Sharp
+ * protocol, so the classic codes below could never wake these TVs
+ * (field failure 2026-12-06: "None of the IR codes worked"). The
+ * classic toggle / discrete-ON codes stay ONLY as later fallback
+ * sweep entries. The field test cycles through [WAKE_CODES] if the
+ * first one does not wake the TV; the code that works is remembered
+ * (see [IrPower]). Discrete Power OFF is bundled for completeness
+ * but is NOT in the wake cycle — turning the TV off is the Device
+ * Admin API's job (POST /api/power/off).
+ *
+ * NECext POWER (v1.4.10, first wake attempt):
+ *  - Protocol NECext, 38 kHz; address 0x7F00 (bytes 00 7F);
+ *    POWER command 0x0A (inverse 0xF5); full frame 00 7F 0A F5.
+ *  - Sources: Flipper-IRDB Sharp_Aquos_32BG3E.ir (POWER = NECext,
+ *    address 00 7F, command 0A F5) + an Egyptian TV-repair
+ *    technician's post (user code 007F, POWER 0AF5) — independent
+ *    corroboration. CAVEAT: the IR file is for a Sharp Aquos
+ *    32BG3E, not the exact 4T-C65FL6EX / 4T-C65DL6EX — same remote
+ *    family / platform, so a high-confidence candidate, NOT a
+ *    model-exact verified code. Field test decides.
+ *  - One code set covers BOTH models (same GB326 remote family);
+ *    no separate DL6EX code is needed. POWER is a toggle; this set
+ *    has no discrete on/off.
+ *  - Pattern: leader 9 ms mark + 4.5 ms space; bit mark 560 us,
+ *    0 = 560 us space, 1 = 1690 us space; 32 bits LSB-first per
+ *    byte; final 560 us mark + 40 ms gap. Copied verbatim from the
+ *    research file (see NECEXT_POWER_PATTERN); do not re-derive.
+ *  - NOT included: the unverified IRPlus "Sharp-GJ210" lead
+ *    (WINLIRC_NEC1 0xBD 0x807F) — a different model family.
+ *
+ * NECext BUTTON MAP (same address 00 7F, 38 kHz) — comment only,
+ * for future use; no behavior change (v1.4.10):
+ * POWER 0A/F5, MUTE 50/AF, VOL+ 1E/E1, VOL- 5F/A0, CH+ 1F/E0,
+ * CH- 5C/A3, Source 53/AC, Menu 57/A8, Up 5E/A1, Down 56/A9,
+ * Left 5B/A4, Right 58/A7, OK 5A/A5, Exit 4E/B1, Info 0B/F4.
  */
 object SharpIrCodes {
 
@@ -54,7 +81,16 @@ object SharpIrCodes {
         val id: String,
         val device: Int,
         val function: Int,
-        val description: String
+        val description: String,
+        /**
+         * Raw ConsumerIrManager pattern (microseconds) for codes that
+         * are NOT Sharp-protocol codes (the NECext code below) —
+         * transmitted verbatim by [patternFor]. Null for classic
+         * Sharp (device, function) codes. device/function are unused
+         * (-1) when this is set. Never compared for equality, so the
+         * array's reference equality is irrelevant here.
+         */
+        val rawPattern: IntArray? = null
     )
 
     /** The bundled remote's own power key: toggle (JP1 Sharp:01:022). */
@@ -81,16 +117,60 @@ object SharpIrCodes {
         description = "Power OFF (discrete)"
     )
 
-    /** Wake cycle order: toggle first, then discrete ON. */
-    val WAKE_CODES: List<IrCode> = listOf(POWER_TOGGLE, POWER_ON)
+    /**
+     * NECext POWER pattern (v1.4.10) — ConsumerIrManager.transmit()
+     * microseconds at 38,000 Hz, copied VERBATIM from the research
+     * file (~/workspace/goals/sc-launcher/hidden_files/
+     * ir-power-code-fl6ex-dl6ex.md). 68 elements: leader 9000/4500,
+     * 32 bits (560 mark + 560/1690 space, LSB-first per byte:
+     * 00 7F 0A F5), final 560 mark + 40000 gap. Do not re-derive.
+     */
+    val NECEXT_POWER_PATTERN: IntArray = intArrayOf(
+        9000, 4500,
+        // Byte 0x00: 0,0,0,0,0,0,0,0
+        560, 560, 560, 560, 560, 560, 560, 560,
+        560, 560, 560, 560, 560, 560, 560, 560,
+        // Byte 0x7F: 1,1,1,1,1,1,1,0
+        560, 1690, 560, 1690, 560, 1690, 560, 1690,
+        560, 1690, 560, 1690, 560, 1690, 560, 560,
+        // Byte 0x0A: 0,1,0,1,0,0,0,0
+        560, 560, 560, 1690, 560, 560, 560, 1690,
+        560, 560, 560, 560, 560, 560, 560, 560,
+        // Byte 0xF5: 1,0,1,0,1,1,1,1
+        560, 1690, 560, 560, 560, 1690, 560, 560,
+        560, 1690, 560, 1690, 560, 1690, 560, 1690,
+        // Final mark + gap
+        560, 40000
+    )
+
+    /**
+     * NECext POWER toggle (v1.4.10, FIRST wake attempt) for the
+     * GB326WJN7 remote family (Sharp 4T-C65FL6EX + 4T-C65DL6EX).
+     * Not a Sharp-protocol code — device/function are unused (-1);
+     * the raw pattern above is transmitted verbatim.
+     */
+    val POWER_NECEXT = IrCode(
+        id = "power_necext",
+        device = -1,
+        function = -1,
+        description = "Power toggle (NECext, GB326 remote family)",
+        rawPattern = NECEXT_POWER_PATTERN
+    )
+
+    /** Wake cycle order: NECext first, then the classic Sharp codes
+     *  ONLY as fallbacks (they never woke these TVs — see header). */
+    val WAKE_CODES: List<IrCode> = listOf(POWER_NECEXT, POWER_TOGGLE, POWER_ON)
 
     /**
      * Build the ConsumerIrManager pattern (microseconds, alternating
      * on/off starting with on) for one code: the 15-bit frame, then
      * its inverted repeat, each followed by a trailing mark + gap.
      * For POWER_ON this reproduces the published Pronto hex exactly.
+     * A code with a raw pattern (POWER_NECEXT) is returned verbatim
+     * (a fresh copy) — it is never re-encoded.
      */
     fun patternFor(code: IrCode): IntArray {
+        code.rawPattern?.let { return it.copyOf() }
         val bits = frameBits(code.device, code.function)
         val out = ArrayList<Int>(64)
         appendFrame(out, bits)

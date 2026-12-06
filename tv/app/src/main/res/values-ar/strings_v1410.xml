@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- v1.4.10 strings (Arabic) — parallel to values/strings_v1410.xml. -->
+
+    <!-- ألوان عصرية لشريط القوائم (البند 4) — وتُستخدم أيضاً كألوان توهج (البند 11). -->
+    <string name="color_deep_crimson">قرمزي داكن</string>
+    <string name="color_rose">زهري</string>
+    <string name="color_coral">مرجاني</string>
+    <string name="color_mint">نعناعي</string>
+    <string name="color_turquoise">فيروزي</string>
+    <string name="color_indigo">نيلي</string>
+    <string name="color_violet">بنفسجي فاتح</string>
+    <string name="color_lavender">لافندر</string>
+    <string name="color_peach">خوخي</string>
+    <string name="color_sky">سماوي فاتح</string>
+    <string name="color_fuchsia">فوشيا</string>
+    <string name="color_slate">رمادي مزرق</string>
+
+    <!-- رمز PIN مستقل لخزنة التطبيقات المخفية (البند 7). -->
+    <string name="vault_change_pin">🔑  تغيير رمز PIN للتطبيقات المخفية</string>
+    <string name="pin_enter_current_vault">أدخل رمز PIN الحالي للخزنة</string>
+    <string name="pin_enter_new_vault">أدخل رمز PIN جديد للخزنة</string>
+    <string name="pin_confirm_new_vault">أكّد رمز PIN الجديد للخزنة</string>
+    <string name="pin_vault_changed">تم تغيير رمز PIN للخزنة</string>
+    <string name="pin_mismatch">رمزا PIN غير متطابقين — حاول مرة أخرى</string>
+
+    <!-- صف اختيار السمة بدون رمز اللون (البند 11): الاسم، الخلفية، الشكل. -->
+    <string name="theme_row_v1410">%1$s  —  %2$s، %3$s</string>
+</resources>

@@ -534,7 +534,10 @@ class BluetoothQuickConnect(
         return TextView(activity).apply {
             text = mark + "🎧  " + item.name + "  —  " + stateText(item.state)
             textSize = 20f * scale
-            setTextColor(android.graphics.Color.WHITE)
+            // v1.4.10 (item 9): Bluetooth rows are menu surfaces too —
+            // bar fill + dark text on a light pick, like the other
+            // Quick Control rows.
+            setTextColor(Colors.menuTextColor(Prefs(activity).barColor))
             setPadding(24, 18, 24, 18)
             isFocusable = true
             isFocusableInTouchMode = true
@@ -543,7 +546,7 @@ class BluetoothQuickConnect(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT
             ).apply { bottomMargin = 8 }
-            FocusHelper.attach(this, 12f)
+            Colors.attachMenuRow(this, Prefs(activity).barColor, 12f)
             setOnClickListener { toggle(item) }
         }
     }
@@ -562,7 +565,8 @@ class BluetoothQuickConnect(
         TextView(activity).apply {
             text = label
             textSize = 20f * scale
-            setTextColor(android.graphics.Color.WHITE)
+            // v1.4.10 (item 9): menu surface, as deviceRow above.
+            setTextColor(Colors.menuTextColor(Prefs(activity).barColor))
             setPadding(24, 18, 24, 18)
             isFocusable = true
             isFocusableInTouchMode = true
@@ -570,7 +574,7 @@ class BluetoothQuickConnect(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT
             ).apply { bottomMargin = 8 }
-            FocusHelper.attach(this, 12f)
+            Colors.attachMenuRow(this, Prefs(activity).barColor, 12f)
             setOnClickListener { onClick() }
         }
 

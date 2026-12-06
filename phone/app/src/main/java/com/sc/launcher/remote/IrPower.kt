@@ -9,13 +9,18 @@ import android.hardware.ConsumerIrManager
  * The user's phone (RedMagic 11 Pro) has an IR blaster, so the POWER
  * button can WAKE the TV as well as put it to sleep:
  *  - TV awake/reachable -> POST /api/power/off (Device Admin lockNow).
- *  - TV asleep/unreachable -> transmit a Sharp power IR code.
+ *  - TV asleep/unreachable -> transmit a power IR code: NECext first
+ *    (v1.4.10, the GB326 remote family's real protocol), then the
+ *    classic Sharp codes only as fallbacks (see SharpIrCodes).
  *
  * The emitter is checked at runtime with hasIrEmitter(): a phone
  * without a blaster simply reports so (see the RemoteFragment wake
  * flow) and the POWER button keeps its Device-Admin-only behavior.
- * The working variant is remembered in SharedPreferences so the next
- * wake starts with the code that worked last time.
+ * The working variant is remembered in SharedPreferences (see
+ * [saveVariantIndex]) as the record of what worked — but a fresh
+ * wake cycle still always starts with the NECext code
+ * (WAKE_CODES[0], v1.4.10); the remembered index does not change
+ * the next cycle's starting code.
  */
 object IrPower {
 
@@ -34,9 +39,10 @@ object IrPower {
     }
 
     /**
-     * Transmit one Sharp power code at 38 kHz. False when there is no
-     * IR emitter or the transmit threw — the caller shows the
-     * no-emitter message, never a dead button.
+     * Transmit one wake power code at 38 kHz — the NECext raw pattern
+     * or a classic Sharp code (see SharpIrCodes.patternFor). False
+     * when there is no IR emitter or the transmit threw — the caller
+     * shows the no-emitter message, never a dead button.
      */
     fun transmit(context: Context, code: SharpIrCodes.IrCode): Boolean {
         val ir = context.getSystemService(Context.CONSUMER_IR_SERVICE)
@@ -53,14 +59,19 @@ object IrPower {
         }
     }
 
-    /** Index into [SharpIrCodes.WAKE_CODES] that worked last time. */
+    /**
+     * Index into [SharpIrCodes.WAKE_CODES] that worked last time.
+     * Kept as the record of what worked; RemoteFragment.startIrWake
+     * does NOT read this — a fresh wake cycle always starts at
+     * WAKE_CODES[0] (NECext, v1.4.10).
+     */
     fun savedVariantIndex(context: Context): Int {
         val index = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .getInt(KEY_VARIANT, 0)
         return index.coerceIn(0, SharpIrCodes.WAKE_CODES.size - 1)
     }
 
-    /** Remember the variant that woke the TV, so it is tried first. */
+    /** Remember the variant that woke the TV (record of what worked). */
     fun saveVariantIndex(context: Context, index: Int) {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
             .putInt(KEY_VARIANT, index.coerceIn(0, SharpIrCodes.WAKE_CODES.size - 1))

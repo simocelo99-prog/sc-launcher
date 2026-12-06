@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- v1.4.10 strings. All new strings for this release live here (EN + AR
+         in parallel in values-ar/strings_v1410.xml) — values/strings.xml is
+         owned by another worker this release. -->
+
+    <!-- Modern bar & menu colors (item 4) — also used as glow colors (item 11).
+         "Deep Crimson" is the classic crimson #DC143C; plain "Crimson" is
+         already the theme crimson #E63946 (R.string.color_crimson), so the
+         new swatch carries its own name instead of duplicating the label. -->
+    <string name="color_deep_crimson">Deep Crimson</string>
+    <string name="color_rose">Rose</string>
+    <string name="color_coral">Coral</string>
+    <string name="color_mint">Mint</string>
+    <string name="color_turquoise">Turquoise</string>
+    <string name="color_indigo">Indigo</string>
+    <string name="color_violet">Violet</string>
+    <string name="color_lavender">Lavender</string>
+    <string name="color_peach">Peach</string>
+    <string name="color_sky">Sky</string>
+    <string name="color_fuchsia">Fuchsia</string>
+    <string name="color_slate">Slate</string>
+
+    <!-- Independent Hidden-apps vault PIN (item 7). -->
+    <string name="vault_change_pin">🔑  Change hidden apps PIN</string>
+    <string name="pin_enter_current_vault">Enter current vault PIN</string>
+    <string name="pin_enter_new_vault">Enter new vault PIN</string>
+    <string name="pin_confirm_new_vault">Confirm new vault PIN</string>
+    <string name="pin_vault_changed">Vault PIN changed</string>
+    <string name="pin_mismatch">PINs do not match — try again</string>
+
+    <!-- Theme picker row without the hex (item 11): name, background, shape. -->
+    <string name="theme_row_v1410">%1$s  —  %2$s, %3$s</string>
+</resources>

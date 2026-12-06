@@ -60,6 +60,9 @@ object BackupManager {
         j.put("kidsMode", prefs.kidsMode)
         j.put("kidsAllowed", org.json.JSONArray(prefs.kidsAllowed.toList()))
         j.put("kidsPin", prefs.kidsPin)
+        // v1.4.10 (item 7): the vault PIN is independent of kidsPin —
+        // export it next to kidsPin so a restore keeps the vault locked.
+        j.put("vaultPin", prefs.vaultPin)
         j.put("performanceMode", prefs.performanceMode)
         j.put("screensaverTimeoutMin", prefs.screensaverTimeoutMin)
         return j
@@ -143,6 +146,11 @@ object BackupManager {
             if (j.has("kidsPin")) {
                 val pin = j.optString("kidsPin", "")
                 if (pin.matches(Regex("\\d{4}"))) prefs.kidsPin = pin
+            }
+            // v1.4.10 (item 7): restore the vault PIN next to kidsPin.
+            if (j.has("vaultPin")) {
+                val pin = j.optString("vaultPin", "")
+                if (pin.matches(Regex("\\d{4}"))) prefs.vaultPin = pin
             }
             if (j.has("performanceMode")) prefs.performanceMode = j.optBoolean("performanceMode", false)
             if (j.has("screensaverTimeoutMin")) prefs.screensaverTimeoutMin = j.optInt("screensaverTimeoutMin", prefs.screensaverTimeoutMin)

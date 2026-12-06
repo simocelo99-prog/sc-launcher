@@ -8,8 +8,18 @@ import android.view.View
 /**
  * Bar & menu surface colors (v1.4.8) — SEPARATE from the 8 built-in
  * themes (Themes.kt), which drive the accent / glow / focus frame.
- * This picker recolors TWO surfaces only: the dock strip (app bar)
- * and the sidebar/menu panel. Layout is untouched.
+ * This picker recolors the dock strip (app bar) and the sidebar/menu
+ * panel. Layout is untouched.
+ *
+ * v1.4.10: the chosen color ALSO recolors every menu surface — the
+ * Settings panel + option rows, the NeonMenu dialogs, and the
+ * sub-screen rows (Quick Control, Device Info, Prayer Times, Storage
+ * Cleaner, App Search) and the update dialog. The helpers below
+ * ([menuTextColor], [menuMutedTextColor], [menuGoldTextColor],
+ * [menuSurfaceBackground], [attachMenuRow]) are the single place
+ * that decides how a menu surface looks for a picked color, so every
+ * screen stays consistent. Dock tiles keep tile_bg and the weather
+ * card keeps card_bg — only menu/surface backgrounds are recolored.
  *
  * DEFAULT (0 = unset) is the v1.4.7 look: the dock keeps its
  * @drawable/dock_strip_bg and the sidebar keeps its #071233 panel,
@@ -23,6 +33,8 @@ import android.view.View
  * dark navy so it stays readable (see MainActivity.applyBarColor);
  * dock tiles keep their own dark tile_bg, and the weather card keeps
  * its own dark card_bg, so their white text never needs flipping.
+ * The same rule applies to every v1.4.10 menu surface: light pick
+ * -> dark text ([menuTextColor] / [isLight]).
  */
 object Colors {
 
@@ -38,11 +50,15 @@ object Colors {
     data class Swatch(val hex: String, val nameRes: Int)
 
     /**
-     * 17 swatches: the 8 theme accent colors (Themes.kt BUILTIN
-     * glows) + 8 named colors + the current dark navy. (The spec
-     * said 16 but enumerated 17 — 8 + 8 + dark navy — and the navy
-     * swatch is what lets the user get the original look back, so
-     * all 17 are kept.)
+     * 29 swatches (v1.4.10): the 8 theme accent colors (Themes.kt
+     * BUILTIN glows) + 8 named colors + the current dark navy +
+     * 12 modern colors. "Deep Crimson" is the classic crimson
+     * #DC143C — plain "Crimson" is already the theme crimson
+     * #E63946, so the new swatch carries its own name instead of
+     * duplicating the label. Every hex is distinct from the other
+     * swatches. Backup/restore stores the hex string (see
+     * BackupManager), so new colors survive a backup round-trip
+     * exactly like the original 17.
      */
     val PALETTE = listOf(
         // 8 theme accent colors.
@@ -64,7 +80,43 @@ object Colors {
         Swatch("#06B6D4", R.string.color_cyan),
         Swatch("#FFFFFF", R.string.color_white),
         // The current dark navy, so the original look stays pickable.
-        Swatch("#0A1A33", R.string.color_dark_navy)
+        Swatch("#0A1A33", R.string.color_dark_navy),
+        // 12 modern colors (v1.4.10).
+        Swatch("#DC143C", R.string.color_deep_crimson),
+        Swatch("#F43F5E", R.string.color_rose),
+        Swatch("#FF7F50", R.string.color_coral),
+        Swatch("#34D399", R.string.color_mint),
+        Swatch("#40E0D0", R.string.color_turquoise),
+        Swatch("#6366F1", R.string.color_indigo),
+        Swatch("#A855F7", R.string.color_violet),
+        Swatch("#C4B5FD", R.string.color_lavender),
+        Swatch("#FFDAB9", R.string.color_peach),
+        Swatch("#38BDF8", R.string.color_sky),
+        Swatch("#D946EF", R.string.color_fuchsia),
+        Swatch("#475569", R.string.color_slate)
+    )
+
+    /**
+     * The same 12 modern colors as glow (accent) choices (v1.4.10,
+     * item 11) — the Personalization "Lighting / glow color" picker
+     * shows these next to its original 6 glows. Names come from the
+     * same color_* strings as the bar palette, so one color has one
+     * name everywhere. The hex is the data; the label shown is the
+     * name only (no "(#…)" suffix — see SettingsActivity).
+     */
+    val MODERN_GLOWS = listOf(
+        Swatch("#DC143C", R.string.color_deep_crimson),
+        Swatch("#F43F5E", R.string.color_rose),
+        Swatch("#FF7F50", R.string.color_coral),
+        Swatch("#34D399", R.string.color_mint),
+        Swatch("#40E0D0", R.string.color_turquoise),
+        Swatch("#6366F1", R.string.color_indigo),
+        Swatch("#A855F7", R.string.color_violet),
+        Swatch("#C4B5FD", R.string.color_lavender),
+        Swatch("#FFDAB9", R.string.color_peach),
+        Swatch("#38BDF8", R.string.color_sky),
+        Swatch("#D946EF", R.string.color_fuchsia),
+        Swatch("#475569", R.string.color_slate)
     )
 
     /** True when white text on [color] is unreadable (WCAG luminance). */
@@ -103,5 +155,106 @@ object Colors {
             cornerRadius = 24 * density
         }
         sidebarScroll.setBackgroundColor(color)
+    }
+
+    // ---- Menu surfaces (v1.4.10, item 9) ----
+    // Every menu surface that a picked bar color recolors reads its
+    // colors from here, so the Settings panel, the NeonMenu dialogs,
+    // the sub-screen rows and the update dialog all match. DEFAULT
+    // returns the exact v1.4.9 values (white / #B8C4E0 / gold), so
+    // the unset look is pixel-identical to before. Text flips to dark
+    // ONLY where it sits on the bar-colored surface — text that sits
+    // on the wallpaper keeps its dark-background colors (callers must
+    // not apply these to wallpaper text).
+
+    /** Main text on a bar-colored surface: white, or dark navy on a light pick. */
+    fun menuTextColor(color: Int): Int =
+        if (color == DEFAULT || !isLight(color)) Color.WHITE else 0xFF0A1A33.toInt()
+
+    /** Secondary text on a bar-colored surface: #B8C4E0, or dark slate on a light pick. */
+    fun menuMutedTextColor(color: Int): Int =
+        if (color == DEFAULT || !isLight(color)) Color.parseColor("#B8C4E0")
+        else Color.parseColor("#334155")
+
+    /** Gold accent text on a bar-colored surface: gold, or dark amber on a light pick
+     *  (gold on a pale surface is unreadable). */
+    fun menuGoldTextColor(color: Int): Int =
+        if (color != DEFAULT && isLight(color)) Color.parseColor("#92400E")
+        else Color.parseColor("#D4AF37")
+
+    /**
+     * A rounded surface background in the bar color, or null when
+     * unset (caller keeps its XML drawable then). [radiusDp] matches
+     * the surface it replaces: 24dp for panels/cards, 12dp for rows.
+     */
+    fun menuSurfaceBackground(context: Context, color: Int, radiusDp: Float = 12f): GradientDrawable? {
+        if (color == DEFAULT) return null
+        val density = context.resources.displayMetrics.density
+        return GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            setColor(color)
+            cornerRadius = radiusDp * density
+        }
+    }
+
+    /**
+     * The focus frame for a menu row sitting on the chosen bar color.
+     * Mirrors [FocusHelper.attach] exactly (same accent stroke, same
+     * flat-style and Performance Mode rules, same 60 ms scale-up) but
+     * uses [barColor] as the row's base fill, so the focus listener
+     * never snaps the row back to dark navy — [FocusHelper.attach]
+     * hardcodes its unfocused fill to 0xFF101F4A, which is why a
+     * plain background set on a FocusHelper row is lost the first
+     * time focus moves through it. DEFAULT delegates to
+     * [FocusHelper.attach] unchanged (the row keeps tile_bg /
+     * card_bg until focus moves, exactly as today). The initial
+     * background is set at once, so the row is colored even before
+     * it ever gains focus.
+     */
+    fun attachMenuRow(view: View, barColor: Int, baseRadiusDp: Float = 12f) {
+        if (barColor == DEFAULT) {
+            FocusHelper.attach(view, baseRadiusDp)
+            return
+        }
+        val density = view.resources.displayMetrics.density
+        val radius = when (FocusHelper.iconShape) {
+            "square" -> 4f * density
+            "circle" -> 100f * density
+            else -> baseRadiusDp * density
+        }
+        val flat = FocusHelper.iconStyle == "flat"
+        val focusedBg = GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = radius
+            // Darkened bar color so the focused row still reads as
+            // focused against its unfocused neighbours, plus the
+            // neon accent stroke.
+            setColor(darken(barColor, 0.82f))
+            setStroke(((if (flat) 2 else 4) * density).toInt(), FocusHelper.accent)
+        }
+        val unfocusedBg = GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = radius
+            setColor(barColor)
+            setStroke((1 * density).toInt(), 0xFF1E2F5E.toInt())
+        }
+        view.background = unfocusedBg
+        view.onFocusChangeListener = View.OnFocusChangeListener { v, focused ->
+            v.background = if (focused) focusedBg else unfocusedBg
+            if (!FocusHelper.performanceMode && !flat) {
+                v.animate().scaleX(if (focused) 1.06f else 1f)
+                    .scaleY(if (focused) 1.06f else 1f)
+                    .setDuration(60).start()
+            } else {
+                v.scaleX = 1f; v.scaleY = 1f
+            }
+        }
+    }
+
+    private fun darken(color: Int, factor: Float): Int {
+        val r = (Color.red(color) * factor).toInt().coerceIn(0, 255)
+        val g = (Color.green(color) * factor).toInt().coerceIn(0, 255)
+        val b = (Color.blue(color) * factor).toInt().coerceIn(0, 255)
+        return Color.rgb(r, g, b)
     }
 }

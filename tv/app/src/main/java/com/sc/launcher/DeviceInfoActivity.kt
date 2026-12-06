@@ -2,7 +2,6 @@ package com.sc.launcher
 
 import android.app.ActivityManager
 import android.content.Context
-import android.graphics.Color
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.net.wifi.WifiManager
@@ -33,6 +32,7 @@ import androidx.appcompat.app.AppCompatActivity
  */
 class DeviceInfoActivity : AppCompatActivity(), RemoteBus.Listener {
 
+    private lateinit var prefs: Prefs
     private lateinit var rows: LinearLayout
 
     // ---- Internet speed test (v1.4.0) — SPEED TEST HOOK ----
@@ -62,14 +62,15 @@ class DeviceInfoActivity : AppCompatActivity(), RemoteBus.Listener {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_device_info)
-        FocusHelper.accent = Prefs(this).accentColor
-        FocusHelper.iconShape = Prefs(this).iconShape
-        FocusHelper.iconStyle = Prefs(this).iconStyle
-        FocusHelper.performanceMode = Prefs(this).performanceMode
+        prefs = Prefs(this)
+        FocusHelper.accent = prefs.accentColor
+        FocusHelper.iconShape = prefs.iconShape
+        FocusHelper.iconStyle = prefs.iconStyle
+        FocusHelper.performanceMode = prefs.performanceMode
         findViewById<WallpaperView>(R.id.wallpaper).apply {
-            level = Prefs(this@DeviceInfoActivity).wallpaperLevel
-            accent = Prefs(this@DeviceInfoActivity).accentColor
-            staticOnly = Prefs(this@DeviceInfoActivity).performanceMode
+            level = prefs.wallpaperLevel
+            accent = prefs.accentColor
+            staticOnly = prefs.performanceMode
         }
         rows = findViewById(R.id.infoRows)
         val refresh = findViewById<View>(R.id.refreshBtn)
@@ -159,7 +160,24 @@ class DeviceInfoActivity : AppCompatActivity(), RemoteBus.Listener {
         val row = LayoutInflater.from(this).inflate(R.layout.item_info_row, rows, false)
         row.findViewById<TextView>(R.id.infoLabel).text = label
         row.findViewById<TextView>(R.id.infoValue).text = value
+        styleInfoRow(row)
         rows.addView(row)
+    }
+
+    /**
+     * v1.4.10 (item 9): an info row is a menu surface — its card
+     * background takes the bar color and its label/value flip to dark
+     * on a light pick. Unset keeps the XML card_bg and its colors
+     * exactly (menuSurfaceBackground returns null; the menu colors
+     * return the same white / #B8C4E0 the XML uses).
+     */
+    private fun styleInfoRow(row: View) {
+        val bar = Colors.menuSurfaceBackground(this, prefs.barColor, 24f)
+        if (bar != null) row.background = bar
+        row.findViewById<TextView>(R.id.infoLabel)
+            ?.setTextColor(Colors.menuMutedTextColor(prefs.barColor))
+        row.findViewById<TextView>(R.id.infoValue)
+            ?.setTextColor(Colors.menuTextColor(prefs.barColor))
     }
 
     // ---- Internet speed test (v1.4.0) — SPEED TEST HOOK ----
@@ -167,23 +185,27 @@ class DeviceInfoActivity : AppCompatActivity(), RemoteBus.Listener {
     // live Mbps / last result / plain failure message), result rows for
     // the last real download/upload figures, and one focusable action
     // row — Start, then Cancel while a test runs, then Test again.
-    // The action row is a normal focusable view with FocusHelper.attach,
-    // so it is reachable by D-pad with the Neon focus frame, like the
-    // Refresh button. Layout uses start/end only, so Arabic gets full
-    // RTL mirroring via TvLocale (attachBaseContext) — no left/right.
+    // The action row is a normal focusable view with the Neon focus
+    // frame (v1.4.10: Colors.attachMenuRow, so the bar color survives
+    // focus changes), so it is reachable by D-pad, like the Refresh
+    // button. Layout uses start/end only, so Arabic gets full RTL
+    // mirroring via TvLocale (attachBaseContext) — no left/right.
     private fun addSpeedTestSection() {
         val statusRow = LayoutInflater.from(this).inflate(R.layout.item_info_row, rows, false)
         statusRow.findViewById<TextView>(R.id.infoLabel).text = getString(R.string.speedtest_title)
         val statusValue = statusRow.findViewById<TextView>(R.id.infoValue)
         statusValue.text = speedStatusText()
         speedStatusValue = statusValue
+        styleInfoRow(statusRow)
         rows.addView(statusRow)
         lastDownloadMbps?.let { addRow(getString(R.string.speedtest_download), SpeedTest.formatMbps(it)) }
         lastUploadMbps?.let { addRow(getString(R.string.speedtest_upload), SpeedTest.formatMbps(it)) }
 
         val label = TextView(this).apply {
             text = speedActionText()
-            setTextColor(Color.WHITE)
+            // v1.4.10 (item 9): the action row is a menu surface —
+            // dark text on a light pick (white when unset).
+            setTextColor(Colors.menuTextColor(prefs.barColor))
             textSize = 20f
         }
         val action = LinearLayout(this).apply {
@@ -200,7 +222,9 @@ class DeviceInfoActivity : AppCompatActivity(), RemoteBus.Listener {
             addView(label)
         }
         speedActionRow = action
-        FocusHelper.attach(action, 12f)
+        // Bar-colored fill when set (FocusHelper would snap it back
+        // to dark navy on focus change); tile_bg when unset.
+        Colors.attachMenuRow(action, prefs.barColor, 12f)
         action.setOnClickListener {
             if (speedRunning) speedTest?.cancel() else startSpeedTest()
         }

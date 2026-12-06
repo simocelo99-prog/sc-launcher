@@ -2,6 +2,7 @@ package com.sc.launcher
 
 import android.content.Context
 import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.view.Gravity
 import android.view.KeyEvent
@@ -165,7 +166,7 @@ class PrayerTimesActivity : AppCompatActivity(), RemoteBus.Listener {
         val retry = TextView(this).apply {
             text = getString(R.string.prayer_retry)
             textSize = 20f * prefs.fontScale()
-            setTextColor(Color.WHITE)
+            setTextColor(Colors.menuTextColor(prefs.barColor))
             gravity = Gravity.CENTER
             setPadding(24, 18, 24, 18)
             isFocusable = true
@@ -175,7 +176,7 @@ class PrayerTimesActivity : AppCompatActivity(), RemoteBus.Listener {
                 ViewGroup.LayoutParams.WRAP_CONTENT
             )
         }
-        FocusHelper.attach(retry, 12f)
+        Colors.attachMenuRow(retry, prefs.barColor, 12f)
         retry.setOnClickListener {
             showLoading()
             PrayerTimes.load(this) { result ->
@@ -203,6 +204,19 @@ class PrayerTimesActivity : AppCompatActivity(), RemoteBus.Listener {
         }
         val (nextKey, nextIsTomorrow) = PrayerTimes.nextPrayer(day)
         val scale = prefs.fontScale()
+        val barColor = prefs.barColor
+        // v1.4.10 (item 5): the old row gave the name a weight-1
+        // full-width view — in the English UI the Arabic name
+        // right-aligned inside that wide view and ran straight into
+        // the time ("الشروق06:37 AM", field photo). The row is now
+        // name (wrap content) + spacer (weight 1) + badge pill (next
+        // prayer only) + time (wrap content): the name hugs one end,
+        // the time hugs the other, and the spacer is the guaranteed
+        // gap, in both languages and both layout directions.
+        // v1.4.10 (item 9): the row is a menu surface — bar-colored
+        // fill, dark text on a light pick. The header and the
+        // loading/unavailable texts sit on the wallpaper, so they
+        // keep their dark-background colors.
         var firstFocusable: View? = null
         for (key in PrayerTimes.DISPLAY_KEYS) {
             val raw = day.time(key) ?: continue
@@ -218,24 +232,52 @@ class PrayerTimesActivity : AppCompatActivity(), RemoteBus.Listener {
                     ViewGroup.LayoutParams.WRAP_CONTENT
                 ).apply { bottomMargin = 8 }
             }
-            FocusHelper.attach(row, 12f)
-            val nameColor = if (isNext) prefs.accentColor else Color.WHITE
+            Colors.attachMenuRow(row, barColor, 12f)
+            val nameColor = if (isNext) prefs.accentColor else Colors.menuTextColor(barColor)
             row.addView(TextView(this).apply {
                 text = prayerName(key)
                 textSize = 22f * scale
                 setTextColor(nameColor)
                 setTypeface(typeface, if (isNext) android.graphics.Typeface.BOLD else android.graphics.Typeface.NORMAL)
-                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                gravity = Gravity.START
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                )
+            })
+            // Spacer — the guaranteed gap between name and time.
+            row.addView(View(this).apply {
+                layoutParams = LinearLayout.LayoutParams(0, 0, 1f)
             })
             if (isNext) {
+                // "Next prayer" is a separate pill badge now — gold
+                // text on a translucent gold pill, with margins on
+                // both sides — never jammed between name and time.
+                // Dark amber text on a light bar pick (gold on pale
+                // is unreadable); bright gold otherwise, as before.
+                val density = resources.displayMetrics.density
+                val badgeText = if (barColor != Colors.DEFAULT && Colors.isLight(barColor))
+                    Color.parseColor("#92400E") else Color.parseColor("#FFC107")
                 row.addView(TextView(this).apply {
                     text = getString(
                         if (nextIsTomorrow) R.string.prayer_next_tomorrow
                         else R.string.prayer_next
                     )
                     textSize = 16f * scale
-                    setTextColor(Color.parseColor("#FFC107"))
-                    setPadding(0, 0, 24, 0)
+                    setTextColor(badgeText)
+                    setPadding((16 * density).toInt(), (6 * density).toInt(), (16 * density).toInt(), (6 * density).toInt())
+                    background = GradientDrawable().apply {
+                        shape = GradientDrawable.RECTANGLE
+                        setColor(Color.argb(0x33, 0xFF, 0xC1, 0x07))
+                        cornerRadius = 20 * density
+                    }
+                    layoutParams = LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT
+                    ).apply {
+                        marginStart = (24 * density).toInt()
+                        marginEnd = (24 * density).toInt()
+                    }
                 })
             }
             row.addView(TextView(this).apply {
@@ -243,6 +285,7 @@ class PrayerTimesActivity : AppCompatActivity(), RemoteBus.Listener {
                 textSize = 22f * scale
                 setTextColor(nameColor)
                 setTypeface(typeface, if (isNext) android.graphics.Typeface.BOLD else android.graphics.Typeface.NORMAL)
+                gravity = Gravity.END
             })
             panel.addView(row)
             if (firstFocusable == null) firstFocusable = row

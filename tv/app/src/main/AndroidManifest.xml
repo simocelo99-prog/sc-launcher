@@ -109,6 +109,14 @@
                 android:host="android.media.tv"
                 android:pathPrefix="/passthrough" />
         </intent>
+        <!-- Default IPTV/video picker (v1.4.10): lets
+             queryIntentActivities() see ACTION_VIEW video/* handlers,
+             so the picker lists every video player (including
+             icon-less ones), not only launcher apps. -->
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:mimeType="video/*" />
+        </intent>
     </queries>
 
     <application

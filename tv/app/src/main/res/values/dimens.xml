@@ -7,7 +7,13 @@
     <dimen name="sidebar_width">250dp</dimen>
     <dimen name="content_margin_start">36dp</dimen>
     <dimen name="quick_tile_w">150dp</dimen>
-    <dimen name="quick_tile_h">104dp</dimen>
+    <!-- v1.4.10: 104dp -> 116dp — the dock icons grew (medium 52->64dp,
+         large 64->76dp, see MainActivity.dockIconPx): the icon sits in
+         a weight-1 FrameLayout of tile - 16dp padding - ~20dp label,
+         so 116dp leaves ~80dp for it and even the 76dp "large" icon
+         fits with no clipping. Tile WIDTH (and the per-row count)
+         is unchanged. -->
+    <dimen name="quick_tile_h">116dp</dimen>
     <dimen name="dock_tile_spacing">12dp</dimen>
     <dimen name="dock_margin_side">16dp</dimen>
     <dimen name="app_tile">120dp</dimen>

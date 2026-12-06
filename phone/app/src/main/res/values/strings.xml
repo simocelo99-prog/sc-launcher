@@ -1,7 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">SC Launcher Remote</string>
-    <string name="app_version">1.2.5</string>
+    <!-- Leading LRM (v1.4.10 bidi fix): forces the Latin brand name
+         LTR wherever the system renders it (launcher label), so
+         Arabic mode never shows it word-swapped as
+         "Remote Launcher SC". Invisible; no Kotlin code reads this
+         string for comparison. -->
+    <string name="app_name">\u200ESC Launcher Remote</string>
+    <string name="app_version">1.2.11</string>
     <!-- Premium Edition branding shown under the app name in the header. -->
     <string name="premium_edition">Remote • Premium</string>
     <string name="about_title">About SC Launcher Remote</string>

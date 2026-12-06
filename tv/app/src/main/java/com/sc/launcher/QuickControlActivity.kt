@@ -213,7 +213,10 @@ class QuickControlActivity : AppCompatActivity(), RemoteBus.Listener {
         volumeRow = TextView(this).apply {
             text = volumeText()
             textSize = 20f * scale
-            setTextColor(android.graphics.Color.WHITE)
+            // v1.4.10 (item 9): the row is a menu surface — bar fill
+            // + dark text on a light pick. The header above sits on
+            // the wallpaper and keeps its colors.
+            setTextColor(Colors.menuTextColor(prefs.barColor))
             gravity = Gravity.CENTER
             setPadding(24, 18, 24, 18)
             isFocusable = true
@@ -223,7 +226,7 @@ class QuickControlActivity : AppCompatActivity(), RemoteBus.Listener {
                 ViewGroup.LayoutParams.WRAP_CONTENT
             ).apply { bottomMargin = 8 }
         }
-        FocusHelper.attach(volumeRow, 12f)
+        Colors.attachMenuRow(volumeRow, prefs.barColor, 12f)
         volumeRow.setOnKeyListener { _, keyCode, event ->
             if (event.action != KeyEvent.ACTION_DOWN) return@setOnKeyListener false
             when (keyCode) {
@@ -245,7 +248,8 @@ class QuickControlActivity : AppCompatActivity(), RemoteBus.Listener {
         brightnessRow = TextView(this).apply {
             text = brightnessText()
             textSize = 20f * scale
-            setTextColor(android.graphics.Color.WHITE)
+            // v1.4.10 (item 9): menu surface, as the volume row above.
+            setTextColor(Colors.menuTextColor(prefs.barColor))
             gravity = Gravity.CENTER
             setPadding(24, 18, 24, 18)
             isFocusable = true
@@ -255,7 +259,7 @@ class QuickControlActivity : AppCompatActivity(), RemoteBus.Listener {
                 ViewGroup.LayoutParams.WRAP_CONTENT
             ).apply { bottomMargin = 8 }
         }
-        FocusHelper.attach(brightnessRow, 12f)
+        Colors.attachMenuRow(brightnessRow, prefs.barColor, 12f)
         if (brightnessWritable()) {
             brightnessRow.setOnKeyListener { _, keyCode, event ->
                 if (event.action != KeyEvent.ACTION_DOWN) return@setOnKeyListener false
@@ -388,7 +392,8 @@ class QuickControlActivity : AppCompatActivity(), RemoteBus.Listener {
         SleepTimer.rearmIfNeeded(this)
         sleepRow = TextView(this).apply {
             textSize = 20f * prefs.fontScale()
-            setTextColor(android.graphics.Color.WHITE)
+            // v1.4.10 (item 9): menu surface, as the volume row above.
+            setTextColor(Colors.menuTextColor(prefs.barColor))
             gravity = Gravity.CENTER
             setPadding(24, 18, 24, 18)
             isFocusable = true
@@ -398,7 +403,7 @@ class QuickControlActivity : AppCompatActivity(), RemoteBus.Listener {
                 ViewGroup.LayoutParams.WRAP_CONTENT
             ).apply { bottomMargin = 8 }
         }
-        FocusHelper.attach(sleepRow, 12f)
+        Colors.attachMenuRow(sleepRow, prefs.barColor, 12f)
         SleepTimer.bindCountdownRow(sleepRow)
         sleepRow.setOnClickListener { showSleepTimerMenu() }
         panel.addView(sleepRow)
@@ -446,7 +451,9 @@ class QuickControlActivity : AppCompatActivity(), RemoteBus.Listener {
         val row = TextView(this).apply {
             text = (if (selected) "✓  " else "") + label
             textSize = 20f * prefs.fontScale()
-            setTextColor(android.graphics.Color.WHITE)
+            // v1.4.10 (item 9): menu surface — bar fill + dark text
+            // on a light pick (white when unset, exactly as before).
+            setTextColor(Colors.menuTextColor(prefs.barColor))
             setPadding(24, 18, 24, 18)
             isFocusable = true
             isFocusableInTouchMode = true
@@ -455,7 +462,7 @@ class QuickControlActivity : AppCompatActivity(), RemoteBus.Listener {
                 ViewGroup.LayoutParams.WRAP_CONTENT
             ).apply { bottomMargin = 8 }
         }
-        FocusHelper.attach(row, 12f)
+        Colors.attachMenuRow(row, prefs.barColor, 12f)
         row.setOnClickListener { onClick() }
         panel.addView(row)
         return row

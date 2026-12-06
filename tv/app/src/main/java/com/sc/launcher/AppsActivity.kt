@@ -4,6 +4,8 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.os.Bundle
 import android.view.KeyEvent
@@ -214,9 +216,11 @@ class AppsActivity : AppCompatActivity(), RemoteBus.Listener {
             repo.loadAll().filter { it.packageName in prefs.kidsAllowed && !it.hidden }
         } else repo.loadVisible()
         val fontScale = prefs.fontScale()
-        if (gridAdapter == null || gridFontScale != fontScale) {
+        if (gridAdapter == null || gridFontScale != fontScale ||
+            gridAdapter!!.barColor != prefs.barColor
+        ) {
             gridFontScale = fontScale
-            gridAdapter = GridAdapter(apps, fontScale, ::launchNow, ::openTileMenu)
+            gridAdapter = GridAdapter(apps, fontScale, ::launchNow, ::openTileMenu, prefs.barColor)
             grid.adapter = gridAdapter
         } else {
             gridAdapter!!.updateItems(apps)
@@ -334,7 +338,9 @@ class AppsActivity : AppCompatActivity(), RemoteBus.Listener {
         private var items: List<AppInfo>,
         private val fontScale: Float,
         private val onClick: (AppInfo) -> Unit,
-        private val onLongPress: (AppInfo) -> Unit
+        private val onLongPress: (AppInfo) -> Unit,
+        /** Chosen bar color (Prefs.barColor); DEFAULT = the XML tile_bg. */
+        var barColor: Int
     ) : RecyclerView.Adapter<GridAdapter.VH>() {
         /** Cached child views — no findViewById / Prefs lookup per bind. */
         class VH(val view: View) : RecyclerView.ViewHolder(view) {
@@ -342,6 +348,8 @@ class AppsActivity : AppCompatActivity(), RemoteBus.Listener {
             val label: TextView = view.findViewById(R.id.gridLabel)
             val fav: TextView = view.findViewById(R.id.gridFav)
             val lock: TextView = view.findViewById(R.id.gridLock)
+            /** v1.4.10 bar tint (null when barColor is DEFAULT). */
+            var tint: GradientDrawable? = null
             var app: AppInfo? = null
         }
         /** Update the list in place — the adapter (and its holders) live on. */
@@ -357,6 +365,37 @@ class AppsActivity : AppCompatActivity(), RemoteBus.Listener {
             // v1.4.9 GRID FIX: rounded-rectangle tiles like the home
             // dock — never circles, whatever the icon-shape setting.
             FocusHelper.attach(v, forceRounded = true)
+            // v1.4.10 BAR COLOR: the grid tiles follow prefs.barColor
+            // like the dock strip (see Colors.applyBarColor — same
+            // 0xCC alpha, 1dp #2A3A6B stroke, 20dp corners).
+            // FocusHelper owns the focus swap and paints its own dark
+            // unfocused fill, so the bar tint is chained onto its
+            // listener: focused keeps the accent glow, unfocused shows
+            // the bar color. One drawable per holder — never shared
+            // across views. A light bar color also flips the label to
+            // dark navy so it stays readable (Colors.menuTextColor);
+            // the gold ★ and the 🔒 keep their own colors.
+            if (barColor != Colors.DEFAULT) {
+                val density = parent.context.resources.displayMetrics.density
+                h.tint = GradientDrawable().apply {
+                    shape = GradientDrawable.RECTANGLE
+                    setColor(
+                        Color.argb(
+                            0xCC, Color.red(barColor),
+                            Color.green(barColor), Color.blue(barColor)
+                        )
+                    )
+                    setStroke((1 * density).toInt(), Color.parseColor("#2A3A6B"))
+                    cornerRadius = 20 * density
+                }
+                h.label.setTextColor(Colors.menuTextColor(barColor))
+                v.background = h.tint
+                val prevListener = v.onFocusChangeListener
+                v.onFocusChangeListener = View.OnFocusChangeListener { view, focused ->
+                    prevListener?.onFocusChange(view, focused)
+                    if (!focused) view.background = h.tint
+                }
+            }
             v.setOnClickListener { h.app?.let { onClick(it) } }
             v.setOnLongClickListener { h.app?.let { onLongPress(it) }; true }
             return h
@@ -369,6 +408,9 @@ class AppsActivity : AppCompatActivity(), RemoteBus.Listener {
             h.label.text = app.label
             h.fav.visibility = if (app.favorite) View.VISIBLE else View.GONE
             h.lock.visibility = if (app.locked) View.VISIBLE else View.GONE
+            // v1.4.10: a recycled holder can still carry the focused
+            // glow while unfocused — re-assert the bar tint.
+            if (h.tint != null && !h.view.hasFocus()) h.view.background = h.tint
             h.view.tag = "app:${app.packageName}"
         }
     }

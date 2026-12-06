@@ -30,6 +30,7 @@ import androidx.appcompat.app.AppCompatActivity
  */
 class StorageCleanerActivity : AppCompatActivity(), RemoteBus.Listener {
 
+    private lateinit var prefs: Prefs
     private lateinit var rows: LinearLayout
     private lateinit var repo: AppRepository
     private var clearingOwnCache = false
@@ -45,7 +46,7 @@ class StorageCleanerActivity : AppCompatActivity(), RemoteBus.Listener {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_storage_cleaner)
-        val prefs = Prefs(this)
+        prefs = Prefs(this)
         FocusHelper.accent = prefs.accentColor
         FocusHelper.iconShape = prefs.iconShape
         FocusHelper.iconStyle = prefs.iconStyle
@@ -236,6 +237,14 @@ class StorageCleanerActivity : AppCompatActivity(), RemoteBus.Listener {
         row.findViewById<TextView>(R.id.infoLabel).text = label
         val valueView = row.findViewById<TextView>(R.id.infoValue)
         valueView.text = value
+        // v1.4.10 (item 9): menu surface — bar-colored card, dark
+        // text on a light pick (XML card_bg + white / #B8C4E0 when
+        // unset, exactly as before).
+        val bar = Colors.menuSurfaceBackground(this, prefs.barColor, 24f)
+        if (bar != null) row.background = bar
+        row.findViewById<TextView>(R.id.infoLabel)
+            .setTextColor(Colors.menuMutedTextColor(prefs.barColor))
+        valueView.setTextColor(Colors.menuTextColor(prefs.barColor))
         rows.addView(row)
         return valueView
     }
@@ -245,7 +254,9 @@ class StorageCleanerActivity : AppCompatActivity(), RemoteBus.Listener {
         val row = TextView(this).apply {
             text = label
             textSize = 20f
-            setTextColor(android.graphics.Color.WHITE)
+            // v1.4.10 (item 9): menu surface — bar fill + dark text
+            // on a light pick (white when unset, as before).
+            setTextColor(Colors.menuTextColor(prefs.barColor))
             setPadding(24, 18, 24, 18)
             isFocusable = true
             isFocusableInTouchMode = true
@@ -254,7 +265,7 @@ class StorageCleanerActivity : AppCompatActivity(), RemoteBus.Listener {
                 ViewGroup.LayoutParams.WRAP_CONTENT
             ).apply { bottomMargin = 8 }
         }
-        FocusHelper.attach(row, 12f)
+        Colors.attachMenuRow(row, prefs.barColor, 12f)
         row.setOnClickListener { onClick() }
         rows.addView(row)
         return row
@@ -267,9 +278,14 @@ class StorageCleanerActivity : AppCompatActivity(), RemoteBus.Listener {
         val row = LayoutInflater.from(this).inflate(R.layout.item_manage_app, rows, false)
         val info = repo.loadAll().firstOrNull { it.packageName == app.packageName }
         row.findViewById<ImageView>(R.id.manageIcon).setImageDrawable(info?.icon)
-        row.findViewById<TextView>(R.id.manageLabel).text = app.label
-        row.findViewById<TextView>(R.id.manageStatus).text =
-            if (app.measured) {
+        // v1.4.10 (item 9): menu surface — label/status flip to dark
+        // on a light pick (white / #B8C4E0 when unset, as the XML).
+        row.findViewById<TextView>(R.id.manageLabel).apply {
+            text = app.label
+            setTextColor(Colors.menuTextColor(prefs.barColor))
+        }
+        row.findViewById<TextView>(R.id.manageStatus).apply {
+            text = if (app.measured) {
                 getString(
                     R.string.storage_app_sizes,
                     StorageCleaner.formatMb(app.cacheBytes),
@@ -278,7 +294,9 @@ class StorageCleanerActivity : AppCompatActivity(), RemoteBus.Listener {
             } else {
                 getString(R.string.device_unavailable)
             }
-        FocusHelper.attach(row, 12f)
+            setTextColor(Colors.menuMutedTextColor(prefs.barColor))
+        }
+        Colors.attachMenuRow(row, prefs.barColor, 12f)
         row.setOnClickListener {
             try {
                 startActivity(repo.appSettingsIntent(app.packageName))

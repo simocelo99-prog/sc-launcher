@@ -3,7 +3,6 @@ package com.sc.launcher
 import android.app.Activity
 import android.app.AlertDialog
 import android.content.Intent
-import android.graphics.Color
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
@@ -71,6 +70,13 @@ object UpdateDialog {
         if (activity.isFinishing) return
         downloadCancelled = false
         val density = activity.resources.displayMetrics.density
+        // v1.4.10 (item 9): the dialog is a menu surface — window and
+        // text take the chosen bar color (dark text on a light pick);
+        // unset keeps the exact v1.4.9 colors below.
+        val barColor = Prefs(activity).barColor
+        val textColor = Colors.menuTextColor(barColor)
+        val mutedColor = Colors.menuMutedTextColor(barColor)
+        val goldColor = Colors.menuGoldTextColor(barColor)
 
         // COMPACT (v1.3.2): tight, even spacing and a notes area sized
         // to its content — the old fixed 320dp notes box left a big
@@ -82,13 +88,13 @@ object UpdateDialog {
         }
         container.addView(TextView(activity).apply {
             text = activity.getString(R.string.updates_available_title)
-            setTextColor(Color.WHITE)
+            setTextColor(textColor)
             textSize = 24f
             setPadding(8, 0, 8, 4)
         })
         container.addView(TextView(activity).apply {
             text = activity.getString(R.string.updates_available_version, info.versionName)
-            setTextColor(Color.parseColor("#D4AF37"))
+            setTextColor(goldColor)
             textSize = 20f
             setPadding(8, 0, 8, 12)
         })
@@ -96,13 +102,13 @@ object UpdateDialog {
         if (info.notes.isNotBlank()) {
             container.addView(TextView(activity).apply {
                 text = activity.getString(R.string.updates_release_notes)
-                setTextColor(Color.parseColor("#B8C4E0"))
+                setTextColor(mutedColor)
                 textSize = 16f
                 setPadding(8, 0, 8, 2)
             })
             val notesText = TextView(activity).apply {
                 text = info.notes
-                setTextColor(Color.WHITE)
+                setTextColor(textColor)
                 textSize = 17f
                 setPadding(8, 0, 8, 8)
             }
@@ -134,7 +140,7 @@ object UpdateDialog {
         // Honest limit — always visible, never hidden (kept short).
         container.addView(TextView(activity).apply {
             text = activity.getString(R.string.updates_honest_limit)
-            setTextColor(Color.parseColor("#B8C4E0"))
+            setTextColor(mutedColor)
             textSize = 16f
             setPadding(8, 4, 8, 8)
         })
@@ -147,7 +153,7 @@ object UpdateDialog {
         }
         val progressText = TextView(activity).apply {
             text = activity.getString(R.string.updates_downloading, 0)
-            setTextColor(Color.WHITE)
+            setTextColor(textColor)
             textSize = 18f
             setPadding(0, 0, 0, 12)
         }
@@ -173,7 +179,7 @@ object UpdateDialog {
         }
         val laterButton = TextView(activity).apply {
             text = activity.getString(R.string.updates_later_button)
-            setTextColor(Color.WHITE)
+            setTextColor(textColor)
             textSize = 20f
             setPadding(24, 14, 24, 14)
             isFocusable = true
@@ -182,7 +188,7 @@ object UpdateDialog {
         FocusHelper.attach(laterButton, 12f)
         val updateButton = TextView(activity).apply {
             text = activity.getString(R.string.updates_update_button)
-            setTextColor(Color.parseColor("#D4AF37"))
+            setTextColor(goldColor)
             textSize = 20f
             setPadding(24, 14, 24, 14)
             isFocusable = true
@@ -200,7 +206,9 @@ object UpdateDialog {
         val dialog = AlertDialog.Builder(activity, android.R.style.Theme_Material_Dialog_NoActionBar)
             .setView(container)
             .create()
-        dialog.window?.setBackgroundDrawableResource(R.drawable.card_bg)
+        val barBg = Colors.menuSurfaceBackground(activity, barColor, 24f)
+        if (barBg != null) dialog.window?.setBackgroundDrawable(barBg)
+        else dialog.window?.setBackgroundDrawableResource(R.drawable.card_bg)
         dialog.setOnDismissListener {
             downloadCancelled = true
             onDismiss?.invoke()
@@ -340,19 +348,25 @@ object UpdateDialog {
 
     /** One-time "Install unknown apps" step: explain, then open system settings. */
     private fun showUnknownSourcesDialog(activity: Activity) {
+        // v1.4.10 (item 9): same bar-colored menu-surface treatment
+        // as showAvailable above.
+        val barColor = Prefs(activity).barColor
+        val textColor = Colors.menuTextColor(barColor)
+        val mutedColor = Colors.menuMutedTextColor(barColor)
+        val goldColor = Colors.menuGoldTextColor(barColor)
         val container = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(32, 24, 32, 24)
         }
         container.addView(TextView(activity).apply {
             text = activity.getString(R.string.updates_unknown_sources_title)
-            setTextColor(Color.WHITE)
+            setTextColor(textColor)
             textSize = 26f
             setPadding(8, 0, 8, 12)
         })
         container.addView(TextView(activity).apply {
             text = activity.getString(R.string.updates_unknown_sources_note)
-            setTextColor(Color.parseColor("#B8C4E0"))
+            setTextColor(mutedColor)
             textSize = 18f
             setPadding(8, 0, 8, 16)
         })
@@ -362,7 +376,7 @@ object UpdateDialog {
         }
         val cancelButton = TextView(activity).apply {
             text = activity.getString(R.string.cancel)
-            setTextColor(Color.WHITE)
+            setTextColor(textColor)
             textSize = 20f
             setPadding(32, 18, 32, 18)
             isFocusable = true
@@ -372,7 +386,7 @@ object UpdateDialog {
         val density = activity.resources.displayMetrics.density
         val openButton = TextView(activity).apply {
             text = activity.getString(R.string.updates_open_settings)
-            setTextColor(Color.parseColor("#D4AF37"))
+            setTextColor(goldColor)
             textSize = 20f
             setPadding(32, 18, 32, 18)
             isFocusable = true
@@ -390,7 +404,9 @@ object UpdateDialog {
         val dialog = AlertDialog.Builder(activity, android.R.style.Theme_Material_Dialog_NoActionBar)
             .setView(container)
             .create()
-        dialog.window?.setBackgroundDrawableResource(R.drawable.card_bg)
+        val barBg = Colors.menuSurfaceBackground(activity, barColor, 24f)
+        if (barBg != null) dialog.window?.setBackgroundDrawable(barBg)
+        else dialog.window?.setBackgroundDrawableResource(R.drawable.card_bg)
         cancelButton.setOnClickListener { dialog.dismiss() }
         openButton.setOnClickListener {
             dialog.dismiss()

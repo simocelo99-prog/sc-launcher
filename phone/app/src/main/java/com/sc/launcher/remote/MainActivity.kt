@@ -142,7 +142,13 @@ class MainActivity : AppCompatActivity() {
 
         // Luxury header (v1.3.8, mock): "SC Launcher" with "Launcher"
         // in gold, over the luxury logo.
+        // v1.4.10 bidi fix: the brand name is Latin, so it is forced
+        // LTR — in Arabic mode the RTL paragraph direction used to
+        // render it word-swapped as "Launcher SC". (The same
+        // textDirection is set on the TextView in activity_main.xml;
+        // this line keeps the fix next to the code that sets the text.)
         val headerTitle = findViewById<TextView>(R.id.header_title)
+        headerTitle.textDirection = View.TEXT_DIRECTION_LTR
         val headerText = "SC Launcher"
         val headerSpannable = SpannableString(headerText)
         headerSpannable.setSpan(

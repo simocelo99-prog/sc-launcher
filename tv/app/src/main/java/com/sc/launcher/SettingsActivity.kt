@@ -102,7 +102,7 @@ class SettingsActivity : AppCompatActivity(), RemoteBus.Listener {
         panelContent = findViewById(R.id.panelContent)
         menuList = findViewById(R.id.menuList)
         menuList.layoutManager = LinearLayoutManager(this)
-        menuList.adapter = MenuAdapter(sections) { key ->
+        menuList.adapter = MenuAdapter(sections, prefs.barColor) { key ->
             currentSection = key
             showSection(key)
         }
@@ -172,8 +172,27 @@ class SettingsActivity : AppCompatActivity(), RemoteBus.Listener {
 
     // ---------------- Panel builders ----------------
 
+    /**
+     * v1.4.10 (item 9): the Settings panel is a menu surface — it
+     * takes the chosen bar color (or keeps card_bg when unset).
+     * Runs at the top of showSection(), so picking a color in the
+     * Colors section recolors the panel at once, and onResume
+     * re-applies it after returning from a sub-screen.
+     */
+    private fun applyPanelBarColor() {
+        val panel = findViewById<View>(R.id.panel)
+        val bar = Colors.menuSurfaceBackground(this, prefs.barColor, 24f)
+        if (bar != null) panel.background = bar
+        else panel.setBackgroundResource(R.drawable.card_bg)
+    }
+
     private fun showSection(key: String) {
         panelContent.removeAllViews()
+        applyPanelBarColor()
+        // v1.4.10 (item 9): the left menu is a menu surface too — its
+        // rows take the bar color live when the user picks one in the
+        // Colors section (the adapter is built once in onCreate).
+        (menuList.adapter as? MenuAdapter)?.updateBarColor(prefs.barColor)
         when (key) {
             "language" -> showLanguage()
             "wallpaper" -> showWallpaper()
@@ -214,11 +233,16 @@ class SettingsActivity : AppCompatActivity(), RemoteBus.Listener {
     /** Scale a base text size by the user's font-size setting. */
     private fun fs(base: Float) = base * prefs.fontScale()
 
+    // v1.4.10 (item 9): titles and notes sit ON the panel, so when
+    // the panel takes the bar color their text flips to dark on a
+    // light pick (Colors.menuTextColor / menuMutedTextColor). The
+    // helpers return the exact v1.4.9 colors when unset, so the
+    // default look is unchanged.
     private fun title(text: String) {
         panelContent.addView(TextView(this).apply {
             this.text = text
             textSize = fs(26f)
-            setTextColor(Color.WHITE)
+            setTextColor(Colors.menuTextColor(prefs.barColor))
             setPadding(0, 0, 0, 20)
         })
     }
@@ -227,17 +251,23 @@ class SettingsActivity : AppCompatActivity(), RemoteBus.Listener {
         panelContent.addView(TextView(this).apply {
             this.text = text
             textSize = fs(16f)
-            setTextColor(Color.parseColor("#B8C4E0"))
+            setTextColor(Colors.menuMutedTextColor(prefs.barColor))
             setPadding(0, 0, 0, 16)
         })
     }
 
-    /** A focusable option row with the Neon focus frame. */
+    /**
+     * A focusable option row with the Neon focus frame.
+     * v1.4.10 (item 9): the row is a menu surface — its fill is the
+     * bar color ([Colors.attachMenuRow] mirrors FocusHelper.attach
+     * but keeps the bar color as the base fill instead of snapping
+     * back to dark navy) and its text flips to dark on a light pick.
+     */
     private fun optionRow(label: String, selected: Boolean = false, onClick: () -> Unit): TextView {
         val row = TextView(this).apply {
             text = (if (selected) "✓  " else "     ") + label
             textSize = fs(20f)
-            setTextColor(Color.WHITE)
+            setTextColor(Colors.menuTextColor(prefs.barColor))
             setPadding(24, 18, 24, 18)
             isFocusable = true
             isFocusableInTouchMode = true
@@ -246,7 +276,7 @@ class SettingsActivity : AppCompatActivity(), RemoteBus.Listener {
                 ViewGroup.LayoutParams.WRAP_CONTENT
             ).apply { bottomMargin = 8 }
         }
-        FocusHelper.attach(row, 12f)
+        Colors.attachMenuRow(row, prefs.barColor, 12f)
         row.setOnClickListener { onClick() }
         panelContent.addView(row)
         return row
@@ -300,16 +330,21 @@ class SettingsActivity : AppCompatActivity(), RemoteBus.Listener {
 
     private fun showPersonalization() {
         title(getString(R.string.settings_personalization))
-        // (a) Glow colour.
+        // (a) Glow colour — names ONLY (v1.4.10, item 11): the hex
+        // stays in the data (Prefs.accentColor), never in the label.
+        // The original 6 glows plus the 12 modern colors (same set
+        // as the Bar & menu colors palette — Crimson #DC143C first
+        // among them). The Themes picker does NOT gain new themes:
+        // a theme drives glow + background + icon shape together.
         note(getString(R.string.glow_title))
         val swatches = listOf(
             "#1E90FF" to R.string.glow_neon_blue, "#00D4FF" to R.string.glow_cyan,
             "#8B5CF6" to R.string.glow_purple, "#EC4899" to R.string.glow_pink,
             "#22C55E" to R.string.glow_green, "#D4AF37" to R.string.glow_gold
-        )
+        ) + Colors.MODERN_GLOWS.map { it.hex to it.nameRes }
         for ((hex, nameRes) in swatches) {
             val selected = "#%06X".format(0xFFFFFF and prefs.accentColor) == hex
-            optionRow("${getString(nameRes)}  ($hex)", selected) {
+            optionRow(getString(nameRes), selected) {
                 prefs.accentColor = Color.parseColor(hex)
                 FocusHelper.accent = prefs.accentColor
                 showSection("personalization")
@@ -400,7 +435,7 @@ class SettingsActivity : AppCompatActivity(), RemoteBus.Listener {
         val slider = TextView(this).apply {
             text = transparencyBar(prefs.menuTransparency)
             textSize = 22f
-            setTextColor(Color.WHITE)
+            setTextColor(Colors.menuTextColor(prefs.barColor))
             gravity = Gravity.CENTER
             setPadding(24, 18, 24, 18)
             isFocusable = true
@@ -410,7 +445,7 @@ class SettingsActivity : AppCompatActivity(), RemoteBus.Listener {
                 ViewGroup.LayoutParams.WRAP_CONTENT
             )
         }
-        FocusHelper.attach(slider, 12f)
+        Colors.attachMenuRow(slider, prefs.barColor, 12f)
         slider.setOnKeyListener { _, keyCode, _ ->
             when (keyCode) {
                 KeyEvent.KEYCODE_DPAD_LEFT -> {
@@ -448,7 +483,9 @@ class SettingsActivity : AppCompatActivity(), RemoteBus.Listener {
         for (swatch in Colors.PALETTE) {
             val color = Color.parseColor(swatch.hex)
             val selected = prefs.barColor == color
-            optionRow("${getString(swatch.nameRes)}  (${swatch.hex})", selected) {
+            // v1.4.10 (item 11): name only — the hex stays in the
+            // data (Prefs.barColor), never in the label.
+            optionRow(getString(swatch.nameRes), selected) {
                 prefs.barColor = color
                 showSection("colors")
             }
@@ -531,8 +568,27 @@ class SettingsActivity : AppCompatActivity(), RemoteBus.Listener {
             // Resolve via byId() so a pre-v1.4.2 stored id
             // ("neon-blue" etc.) still highlights its theme.
             val selected = Themes.byId(prefs.themeId)?.id == theme.id
+            // v1.4.10 (item 11): name only for the color — the old
+            // format printed the glow hex ("glow #22B8FF"). The
+            // background and icon shape are kept (they are part of
+            // what a theme is); the 8 themes themselves are unchanged.
+            val backgroundLabel = getString(
+                when (theme.background) {
+                    "cinematic" -> R.string.background_cinematic
+                    "black" -> R.string.wallpaper_black
+                    "light" -> R.string.wallpaper_light
+                    else -> R.string.wallpaper_neon
+                }
+            )
+            val shapeLabel = getString(
+                when (theme.iconShape) {
+                    "square" -> R.string.icon_square
+                    "circle" -> R.string.icon_circle
+                    else -> R.string.icon_rounded
+                }
+            )
             optionRow(
-                getString(R.string.theme_row_format, theme.name, theme.glow, theme.background, theme.iconShape),
+                getString(R.string.theme_row_v1410, theme.name, backgroundLabel, shapeLabel),
                 selected
             ) {
                 Themes.apply(prefs, theme.id)
@@ -653,7 +709,21 @@ class SettingsActivity : AppCompatActivity(), RemoteBus.Listener {
     // installed package (no hardcoded version string to go stale).
     private fun showAbout() {
         title(getString(R.string.settings_about))
-        note(getString(R.string.app_name))
+        // v1.4.10 (item 8, BIDI): "SC Launcher – Premium Edition" is
+        // pure Latin brand text — in Arabic mode the en-dash splits
+        // it into two LTR runs and the RTL paragraph reorders them
+        // ("Premium Edition – SC Launcher"). Force LTR on this note
+        // so the brand name always reads in its own order. The
+        // developer / contact lines are single LTR runs (a name, an
+        // email address) and do not flip, so they keep the normal
+        // note() treatment.
+        panelContent.addView(TextView(this).apply {
+            text = getString(R.string.app_name)
+            textSize = fs(16f)
+            setTextColor(Colors.menuMutedTextColor(prefs.barColor))
+            textDirection = View.TEXT_DIRECTION_LTR
+            setPadding(0, 0, 0, 16)
+        })
         val (_, name) = UpdateChecker.installedVersion(this)
         note(getString(R.string.about_version, name))
         note(getString(R.string.about_developer))
@@ -663,14 +733,23 @@ class SettingsActivity : AppCompatActivity(), RemoteBus.Listener {
     private fun showDefaults() {
         title(getString(R.string.settings_default_apps))
         note(getString(R.string.defaults_tv_note))
+        // v1.4.10 (item 1): the IPTV picker lists EVERY video-capable
+        // app — all launcher apps UNION every ACTION_VIEW video/*
+        // handler — not just the hardcoded isIptvApp() list, which
+        // only ever showed PLAYSTOP while real players (NOVA,
+        // LiveTV, MBC Shahid, Yango Play, …) were installed. The
+        // current default is marked ✓. The stored default is what
+        // the sidebar IPTV item opens (MainActivity.openIptv reads
+        // prefs.defaultIptv first) and what AppRepository.launchIptv
+        // uses — both already respect it, so no call-site fix was
+        // needed; only the picker was too narrow.
         val iptvLabel = prefs.defaultIptv?.let { pkg ->
             repo.loadAll().firstOrNull { it.packageName == pkg }?.label ?: pkg
         } ?: getString(R.string.defaults_not_set)
         optionRow(getString(R.string.defaults_iptv_row, iptvLabel), false) {
-            val candidates = repo.loadAll()
-                .filter { AppRepository.isIptvApp(it.packageName) }
+            val candidates = repo.loadVideoCapableApps()
             val entries = candidates.map { app ->
-                NeonMenu.Entry(app.label) {
+                NeonMenu.Entry((if (prefs.defaultIptv == app.packageName) "✓  " else "") + app.label) {
                     prefs.defaultIptv = app.packageName; showSection("defaults")
                 }
             } + NeonMenu.Entry(getString(R.string.menu_clear_default)) {
@@ -682,8 +761,11 @@ class SettingsActivity : AppCompatActivity(), RemoteBus.Listener {
             repo.loadAll().firstOrNull { it.packageName == pkg }?.label ?: pkg
         } ?: getString(R.string.defaults_not_set)
         optionRow(getString(R.string.defaults_video_row, videoLabel), false) {
-            val entries = repo.loadAll().map { app ->
-                NeonMenu.Entry(app.label) {
+            // The video picker already listed all launcher apps; it
+            // now uses the same broadened list (icon-less video
+            // handlers included) and marks the current default ✓.
+            val entries = repo.loadVideoCapableApps().map { app ->
+                NeonMenu.Entry((if (prefs.defaultVideo == app.packageName) "✓  " else "") + app.label) {
                     prefs.defaultVideo = app.packageName; showSection("defaults")
                 }
             } + NeonMenu.Entry(getString(R.string.menu_clear_default)) {
@@ -699,7 +781,9 @@ class SettingsActivity : AppCompatActivity(), RemoteBus.Listener {
         val codeView = TextView(this).apply {
             text = prefs.pairingCode.chunked(2).joinToString("  ")
             textSize = 56f
-            setTextColor(Color.parseColor("#D4AF37"))
+            // v1.4.10 (item 9): the code sits on the bar-colored
+            // panel — gold turns dark amber on a light pick.
+            setTextColor(Colors.menuGoldTextColor(prefs.barColor))
             gravity = Gravity.CENTER
             setPadding(0, 16, 0, 16)
         }
@@ -782,7 +866,8 @@ class SettingsActivity : AppCompatActivity(), RemoteBus.Listener {
         // user moved on cannot write into another section).
         val statusView = TextView(this).apply {
             textSize = fs(16f)
-            setTextColor(Color.parseColor("#B8C4E0"))
+            // v1.4.10 (item 9): sits on the bar-colored panel.
+            setTextColor(Colors.menuMutedTextColor(prefs.barColor))
             setPadding(0, 0, 0, 16)
         }
         panelContent.addView(statusView)
@@ -832,12 +917,21 @@ class SettingsActivity : AppCompatActivity(), RemoteBus.Listener {
         }
         panelContent.addView(list)
         val all = repo.loadVisible()
-        list.adapter = KidsCheckAdapter(all, prefs.kidsAllowed) { pkg, allowed ->
+        list.adapter = KidsCheckAdapter(all, prefs.kidsAllowed, prefs.barColor) { pkg, allowed ->
             prefs.kidsAllowed = if (allowed) prefs.kidsAllowed + pkg else prefs.kidsAllowed - pkg
         }
         optionRow(getString(R.string.kids_change_pin), false) {
             startActivity(Intent(this, KidsPinActivity::class.java)
                 .putExtra("mode", "change"))
+        }
+        // v1.4.10 (item 7): the Hidden-apps vault PIN is independent
+        // of the Kids / per-app lock PIN above. Changing it verifies
+        // the current vault PIN, then asks for the new 4-digit PIN
+        // twice (KidsPinActivity "change_vault" mode) — the Kids Mode
+        // exit and per-app lock PINs are untouched by that flow.
+        optionRow(getString(R.string.vault_change_pin), false) {
+            startActivity(Intent(this, KidsPinActivity::class.java)
+                .putExtra("mode", "change_vault"))
         }
     }
 
@@ -971,13 +1065,23 @@ class SettingsActivity : AppCompatActivity(), RemoteBus.Listener {
 
     private class MenuAdapter(
         private val items: List<Pair<String, String>>,
+        // v1.4.10 (item 9): the left menu rows are menu surfaces —
+        // bar-colored fill + dark text on a light pick, kept live via
+        // updateBarColor() (called from showSection()).
+        private var barColor: Int,
         private val onPick: (String) -> Unit
     ) : RecyclerView.Adapter<MenuAdapter.VH>() {
         class VH(val view: View) : RecyclerView.ViewHolder(view)
+
+        fun updateBarColor(color: Int) {
+            if (barColor == color) return
+            barColor = color
+            notifyDataSetChanged()
+        }
+
         override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): VH {
             val tv = TextView(parent.context).apply {
                 textSize = 22f
-                setTextColor(Color.WHITE)
                 setPadding(24, 20, 24, 20)
                 isFocusable = true
                 isFocusableInTouchMode = true
@@ -986,13 +1090,15 @@ class SettingsActivity : AppCompatActivity(), RemoteBus.Listener {
                     ViewGroup.LayoutParams.WRAP_CONTENT
                 ).apply { bottomMargin = 8 }
             }
-            FocusHelper.attach(tv, 12f)
             return VH(tv)
         }
         override fun getItemCount() = items.size
         override fun onBindViewHolder(h: VH, position: Int) {
-            (h.view as TextView).text = items[position].second
-            h.view.setOnClickListener { onPick(items[position].first) }
+            val tv = h.view as TextView
+            tv.text = items[position].second
+            tv.setTextColor(Colors.menuTextColor(barColor))
+            Colors.attachMenuRow(tv, barColor, 12f)
+            tv.setOnClickListener { onPick(items[position].first) }
         }
     }
 
@@ -1011,7 +1117,13 @@ class SettingsActivity : AppCompatActivity(), RemoteBus.Listener {
         override fun onBindViewHolder(h: VH, position: Int) {
             val app = items[position]
             h.view.findViewById<ImageView>(R.id.manageIcon).setImageDrawable(app.icon)
-            h.view.findViewById<TextView>(R.id.manageLabel).text = app.label
+            h.view.findViewById<TextView>(R.id.manageLabel).apply {
+                text = app.label
+                // v1.4.10 (item 9): the row is a menu surface — label
+                // flips to dark on a light pick (white when unset,
+                // exactly as before).
+                setTextColor(Colors.menuTextColor(prefs.barColor))
+            }
             val ctx = h.view.context
             val status = buildList {
                 if (app.hidden) add(ctx.getString(R.string.hidden))
@@ -1020,8 +1132,11 @@ class SettingsActivity : AppCompatActivity(), RemoteBus.Listener {
                 if (app.packageName == prefs.defaultIptv) add(ctx.getString(R.string.status_default_iptv))
                 if (app.packageName == prefs.defaultVideo) add(ctx.getString(R.string.status_default_video))
             }.joinToString(" • ").ifEmpty { ctx.getString(R.string.shown) }
-            h.view.findViewById<TextView>(R.id.manageStatus).text = status
-            FocusHelper.attach(h.view, 12f)
+            h.view.findViewById<TextView>(R.id.manageStatus).apply {
+                text = status
+                setTextColor(Colors.menuMutedTextColor(prefs.barColor))
+            }
+            Colors.attachMenuRow(h.view, prefs.barColor, 12f)
             h.view.setOnClickListener { onPick(app) }
         }
     }
@@ -1029,13 +1144,16 @@ class SettingsActivity : AppCompatActivity(), RemoteBus.Listener {
     private class KidsCheckAdapter(
         private val items: List<AppInfo>,
         private var allowed: Set<String>,
+        // v1.4.10 (item 9): the rows are menu surfaces (see
+        // MenuAdapter) — rebuilt on every showKids(), so the color
+        // passed here is always current.
+        private val barColor: Int,
         private val onToggle: (String, Boolean) -> Unit
     ) : RecyclerView.Adapter<KidsCheckAdapter.VH>() {
         class VH(val view: View) : RecyclerView.ViewHolder(view)
         override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): VH {
             val tv = TextView(parent.context).apply {
                 textSize = 20f
-                setTextColor(Color.WHITE)
                 setPadding(24, 18, 24, 18)
                 isFocusable = true
                 isFocusableInTouchMode = true
@@ -1044,14 +1162,17 @@ class SettingsActivity : AppCompatActivity(), RemoteBus.Listener {
                     ViewGroup.LayoutParams.WRAP_CONTENT
                 ).apply { bottomMargin = 8 }
             }
-            FocusHelper.attach(tv, 12f)
             return VH(tv)
         }
         override fun getItemCount() = items.size
         override fun onBindViewHolder(h: VH, position: Int) {
             val app = items[position]
             val checked = app.packageName in allowed
-            (h.view as TextView).text = (if (checked) "☑  " else "☐  ") + app.label
+            (h.view as TextView).apply {
+                text = (if (checked) "☑  " else "☐  ") + app.label
+                setTextColor(Colors.menuTextColor(barColor))
+            }
+            Colors.attachMenuRow(h.view, barColor, 12f)
             h.view.setOnClickListener {
                 val now = !(app.packageName in allowed)
                 allowed = if (now) allowed + app.packageName else allowed - app.packageName

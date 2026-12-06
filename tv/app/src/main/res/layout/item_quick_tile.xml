@@ -1,5 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Quick Access / favorites tile: big icon area + label underneath. -->
+<!-- Quick Access / favorites tile: big icon area + label underneath.
+     v1.4.10: the XML icon default is 64dp (was 52dp) to match the new
+     medium icon size — the runtime size still comes from
+     MainActivity.dockIconPx() (small 48 / medium 64 / large 76dp). -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="@dimen/quick_tile_w"
     android:layout_height="@dimen/quick_tile_h"
@@ -16,8 +19,8 @@
         android:layout_weight="1">
         <ImageView
             android:id="@+id/tileIcon"
-            android:layout_width="52dp"
-            android:layout_height="52dp"
+            android:layout_width="64dp"
+            android:layout_height="64dp"
             android:layout_gravity="center"
             android:scaleType="fitCenter" />
         <TextView

@@ -53,7 +53,8 @@ import androidx.recyclerview.widget.RecyclerView
  *
  * POWER works both ways: TV reachable -> POST /api/power/off
  * (Device Admin lockNow()); TV unreachable -> IR wake from the
- * phone's blaster (Sharp power codes, see SharpIrCodes / IrPower).
+ * phone's blaster (NECext power first, classic Sharp codes only as
+ * fallbacks, see SharpIrCodes / IrPower).
  *
  * Volume level: the TV's REAL volume when it reports one (GET
  * /api/volume, falling back to GET /api/ping — STREAM_MUSIC on the
@@ -333,8 +334,9 @@ class RemoteFragment : Fragment() {
      * POWER, both ways:
      *  - TV reachable -> POST /api/power/off (Device Admin lockNow());
      *    ok = nothing further (the TV screen goes off).
-     *  - TV unreachable -> IR wake (Sharp power codes from the phone's
-     *    blaster); the admin_inactive guidance is shown ONCE per session.
+     *  - TV unreachable -> IR wake (NECext power first, classic
+     *    Sharp codes only as fallbacks, from the phone's blaster);
+     *    the admin_inactive guidance is shown ONCE per session.
      */
     private fun onPowerButton() {
         val client = activity().makeClient()
@@ -389,10 +391,15 @@ class RemoteFragment : Fragment() {
     }
 
     /**
-     * IR wake: the TV is asleep (API unreachable), so transmit a Sharp
-     * power code from the phone's IR blaster. Starts with the variant
-     * that worked last time; if the TV still does not answer, the user
-     * is offered the next variant, until all are tried.
+     * IR wake: the TV is asleep (API unreachable), so transmit a power
+     * code from the phone's IR blaster. v1.4.10: EVERY fresh wake cycle
+     * starts with the NECext code (WAKE_CODES[0]) — the GB326 remote
+     * family's real protocol; the classic Sharp codes proved dead on
+     * these TVs (field failure 2026-12-06, "None of the IR codes
+     * worked"). If the TV still does not answer, the user is offered
+     * the next variant, until all are tried. A success is still
+     * remembered (see attemptIrWake), but it does NOT change the next
+     * cycle's starting code — NECext is always first.
      */
     private fun startIrWake() {
         if (irWakeInProgress) return // A wake cycle is already running.
@@ -407,7 +414,7 @@ class RemoteFragment : Fragment() {
         }
         irWakeInProgress = true
         irWakeAttemptsLeft = SharpIrCodes.WAKE_CODES.size
-        irWakeIndex = IrPower.savedVariantIndex(requireContext())
+        irWakeIndex = 0 // NECext first on every fresh wake cycle (v1.4.10).
         activity().showToast(getString(R.string.ir_aim_hint))
         attemptIrWake()
     }

@@ -295,6 +295,26 @@ class Prefs(context: Context) {
         get() = sp.getString(KEY_KIDS_PIN, "0000") ?: "0000"
         set(v) = sp.edit().putString(KEY_KIDS_PIN, v).apply()
 
+    /**
+     * Hidden-apps vault PIN (v1.4.10) — INDEPENDENT of [kidsPin].
+     * The vault shipped in v1.4.9 sharing the master/Kids PIN; the
+     * vault password is now its own 4-digit PIN (default "0000"),
+     * checked by KidsPinActivity "vault" mode and changed from
+     * Settings > Kids Mode ("Change hidden apps PIN", KidsPinActivity
+     * "change_vault" mode: current vault PIN, then the new PIN
+     * twice). The Kids Mode exit PIN and the per-app lock PIN are
+     * still [kidsPin] — untouched.
+     *
+     * NOTE: BackupManager does not export this key yet (it is not
+     * part of this release's file set) — a backup restore leaves the
+     * vault PIN at its default "0000" while kidsPin restores. The
+     * backup owner needs one line: export/import "vaultPin" next to
+     * "kidsPin".
+     */
+    var vaultPin: String
+        get() = sp.getString(KEY_VAULT_PIN, "0000") ?: "0000"
+        set(v) = sp.edit().putString(KEY_VAULT_PIN, v).apply()
+
     var performanceMode: Boolean
         get() = sp.getBoolean(KEY_PERF_MODE, false)
         set(v) = sp.edit().putBoolean(KEY_PERF_MODE, v).apply()
@@ -437,6 +457,7 @@ class Prefs(context: Context) {
         const val KEY_KIDS_MODE = "kids_mode"
         const val KEY_KIDS_ALLOWED = "kids_allowed"
         const val KEY_KIDS_PIN = "kids_pin"
+        const val KEY_VAULT_PIN = "vault_pin"
         const val KEY_PERF_MODE = "performance_mode"
         const val KEY_GAME_MODE_ACTIVE = "game_mode_active"
         const val KEY_GAME_MODE_PREV_PERF = "game_mode_prev_perf"

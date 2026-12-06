@@ -27,10 +27,12 @@
         android:background="@drawable/bottom_scrim" />
 
     <!-- ============ TOP BAR ============ -->
-    <!-- v1.4.9: layoutDirection="ltr" pins the info cluster to the
-         PHYSICAL right edge in both languages (in RTL the spacer
-         would otherwise push it to the left); the Setting / update /
-         Search pills stay at the physical left. -->
+    <!-- v1.4.9: layoutDirection="ltr" keeps the Setting / update /
+         Search pills at the PHYSICAL left in both languages. v1.4.10:
+         the info cluster no longer lives here at all — it is a direct
+         child of the root FrameLayout with absolute "top|right"
+         gravity (see topInfoCluster below), so no spacer or
+         start/end attribute can ever flip it to the left in RTL. -->
     <LinearLayout
         android:id="@+id/topBar"
         android:layout_width="match_parent"
@@ -140,26 +142,33 @@
         </LinearLayout>
 
         <View android:layout_width="0dp" android:layout_height="1dp" android:layout_weight="1" />
+    </LinearLayout>
 
-        <!-- v1.4.9 INFO CLUSTER: clock + date + Hijri + next-prayer
-             countdown + weather, ALL together at the far TOP-RIGHT,
-             away from the wallpaper's center/faces — BLACK text on a
-             subtle light scrim pill (top_info_pill_bg), so it reads
-             on ANY wallpaper. Nothing removed, only repositioned +
-             recolored + tidied. The pill sits after the weight-1
-             spacer, so it stays glued to the right edge; the top bar
-             is LTR (see above), so it never mirrors to the left in
-             Arabic. -->
-        <LinearLayout
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:orientation="horizontal"
-            android:gravity="center_vertical"
-            android:background="@drawable/top_info_pill_bg"
-            android:paddingStart="18dp"
-            android:paddingEnd="18dp"
-            android:paddingTop="10dp"
-            android:paddingBottom="10dp">
+    <!-- v1.4.10 INFO CLUSTER (was inside the top bar in v1.4.9): clock
+         + date + Hijri + next-prayer countdown + weather, ALL together.
+         It is now a DIRECT child of the root FrameLayout with the
+         ABSOLUTE gravity "top|right" (never start/end, never a
+         direction-dependent spacer), so it sits at the PHYSICAL
+         top-right in BOTH LTR and RTL. SMALL, TIGHT pill: wrap_content
+         both ways with only 12dp/8dp padding hugging the text — the
+         v1.4.9 pill was ~450dp wide and covered the wallpaper faces
+         (field photo 199136). Text shrunk a little too (clock 40->32sp,
+         date 18->15sp, temp 34->28sp) so the pill itself is smaller.
+         Black text on the light pill, unchanged. Nothing removed. -->
+    <LinearLayout
+        android:id="@+id/topInfoCluster"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="top|right"
+        android:layout_marginTop="28dp"
+        android:layout_marginRight="48dp"
+        android:orientation="horizontal"
+        android:gravity="center_vertical"
+        android:background="@drawable/top_info_pill_bg"
+        android:paddingLeft="12dp"
+        android:paddingRight="12dp"
+        android:paddingTop="8dp"
+        android:paddingBottom="8dp">
         <!-- Live clock + date | weather (top-right). -->
         <LinearLayout
             android:layout_width="wrap_content"
@@ -172,7 +181,7 @@
                 android:layout_height="wrap_content"
                 android:text="08:45 PM"
                 android:textColor="#111111"
-                android:textSize="40sp"
+                android:textSize="32sp"
                 android:textStyle="bold" />
             <TextView
                 android:id="@+id/clockDate"
@@ -180,7 +189,7 @@
                 android:layout_height="wrap_content"
                 android:text="Tuesday, December 03"
                 android:textColor="#444444"
-                android:textSize="18sp" />
+                android:textSize="15sp" />
             <!-- v1.4.0 HIJRI DATE: "١٤ جمادى الآخرة ١٤٤٧هـ" / "14 Jumada
                  al-Akhirah 1447H" directly under the Gregorian date —
                  non-focusable display only (see HijriDateDisplay);
@@ -192,7 +201,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:textColor="#444444"
-                android:textSize="16sp"
+                android:textSize="14sp"
                 android:visibility="gone" />
             <!-- v1.4.0 NEXT-PRAYER COUNTDOWN: "المغرب بعد 1:24" under
                  the date — non-focusable display only (see
@@ -203,34 +212,34 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:textColor="#8A6D00"
-                android:textSize="16sp"
+                android:textSize="14sp"
                 android:visibility="gone" />
         </LinearLayout>
         <View
             android:layout_width="1dp"
-            android:layout_height="56dp"
+            android:layout_height="44dp"
             android:background="#9AA0A6"
-            android:layout_marginStart="16dp"
-            android:layout_marginEnd="16dp" />
+            android:layout_marginLeft="10dp"
+            android:layout_marginRight="10dp" />
         <TextView
             android:id="@+id/topWeatherIcon"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:text="☀"
             android:textColor="#FFC107"
-            android:textSize="36sp" />
+            android:textSize="28sp" />
         <LinearLayout
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:orientation="vertical"
-            android:layout_marginStart="10dp">
+            android:layout_marginLeft="8dp">
             <TextView
                 android:id="@+id/topWeatherTemp"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="—"
                 android:textColor="#111111"
-                android:textSize="34sp"
+                android:textSize="28sp"
                 android:textStyle="bold" />
             <TextView
                 android:id="@+id/topWeatherCity"
@@ -238,15 +247,14 @@
                 android:layout_height="wrap_content"
                 android:text="@string/city_cairo"
                 android:textColor="#444444"
-                android:textSize="16sp" />
-        </LinearLayout>
+                android:textSize="14sp" />
         </LinearLayout>
     </LinearLayout>
 
     <!-- v1.4.3 UPDATE BANNER: small gold-accented notification card,
          top-center BELOW the top bar (marginTop clears the top bar:
-         28dp top padding + clock/date lines, ~150dp tall at most with
-         the Hijri + countdown lines showing). GONE until the periodic
+         28dp top margin + ~106dp pill at most with the Hijri +
+         countdown lines showing). GONE until the periodic
          re-check finds an update — the launch check shows the full
          dialog instead, so the two never stack. One short line + ⬆,
          same pill style and Neon frame as the update badge. Focusable:
@@ -347,7 +355,7 @@
             android:background="#80000000" />
 
         <!-- v1.3.4: the sidebar column is wrapped in a ScrollView — the
-             fixed-height column (~776dp of items) is taller than the
+             fixed-height column (~1070dp of items) is taller than the
              ~540dp viewport on a 1080p TV, so Quick Control and the
              weather card were laid out below the screen and
              unreachable. fillViewport keeps the weight spacer pinning
@@ -369,8 +377,8 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:orientation="vertical"
-            android:paddingStart="20dp"
-            android:paddingEnd="20dp"
+            android:paddingStart="12dp"
+            android:paddingEnd="12dp"
             android:paddingTop="28dp"
             android:paddingBottom="16dp">
 
@@ -378,10 +386,17 @@
                  icon, @mipmap/ic_launcher) next to the "SC Launcher"
                  title — replaces the blue play triangle. Sized 40dp
                  + title shrunk (32sp/22sp) so the header fits the
-                 narrower 250dp sidebar; title text unchanged EN+AR. -->
+                 narrower 250dp sidebar; title text unchanged EN+AR.
+                 v1.4.10 BIDI FIX: layoutDirection="ltr" forces the
+                 logo + "SC" + "Launcher" to lay out left-to-right in
+                 BOTH languages — in Arabic the row used to mirror and
+                 read "Launcher SC" (field photo 199121). textDirection
+                 is also "ltr" on both title parts, so the Latin words
+                 themselves can never be reordered by RTL bidi. -->
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
+                android:layoutDirection="ltr"
                 android:orientation="horizontal"
                 android:gravity="center_vertical"
                 android:paddingStart="8dp">
@@ -395,6 +410,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:text="SC"
+                    android:textDirection="ltr"
                     android:textColor="@color/white"
                     android:textSize="32sp"
                     android:textStyle="bold|italic"
@@ -404,86 +420,114 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:text="Launcher"
+                    android:textDirection="ltr"
                     android:textColor="@color/accent_cyan"
                     android:textSize="22sp"
                     android:textStyle="bold|italic"
                     android:layout_marginStart="2dp" />
             </LinearLayout>
 
+            <!-- v1.4.10 NAV SIZING (field photo 199121: "System
+                 settings" wrapped at 26sp, same in Arabic): every nav
+                 label is now 17sp, icons 24sp, label margin 10dp, and
+                 each row overrides the NavItem style padding to
+                 12dp/8dp; the sidebar itself is padded 12dp/side.
+                 Available label width = 250 - 24 (sidebar padding)
+                 - 20 (row padding) - 24 (icon) - 10 (margin) = 172dp.
+                 Longest labels at 17sp: "System settings" ~133dp,
+                 "التطبيقات المخفية" ~150dp, "تحديثات التطبيق" ~150dp
+                 — all fit on ONE line (maxLines="1" + ellipsize is
+                 only a structural backstop). -->
             <LinearLayout
                 android:id="@+id/navHome"
                 style="@style/NavItem"
+                android:paddingStart="12dp"
+                android:paddingEnd="8dp"
                 android:layout_marginTop="36dp">
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:text="⌂"
                     android:textColor="@color/white"
-                    android:textSize="30sp" />
+                    android:textSize="24sp" />
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:text="@string/home"
                     android:textColor="@color/white"
-                    android:textSize="26sp"
-                    android:layout_marginStart="20dp" />
+                    android:textSize="17sp"
+                    android:maxLines="1"
+                    android:ellipsize="end"
+                    android:layout_marginStart="10dp" />
             </LinearLayout>
 
             <LinearLayout
                 android:id="@+id/navIptv"
                 style="@style/NavItem"
+                android:paddingStart="12dp"
+                android:paddingEnd="8dp"
                 android:layout_marginTop="12dp">
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:text="▣"
                     android:textColor="@color/white"
-                    android:textSize="30sp" />
+                    android:textSize="24sp" />
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:text="@string/iptv"
                     android:textColor="@color/white"
-                    android:textSize="26sp"
-                    android:layout_marginStart="20dp" />
+                    android:textSize="17sp"
+                    android:maxLines="1"
+                    android:ellipsize="end"
+                    android:layout_marginStart="10dp" />
             </LinearLayout>
 
             <LinearLayout
                 android:id="@+id/navApps"
                 style="@style/NavItem"
+                android:paddingStart="12dp"
+                android:paddingEnd="8dp"
                 android:layout_marginTop="12dp">
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:text="▦"
                     android:textColor="@color/white"
-                    android:textSize="30sp" />
+                    android:textSize="24sp" />
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:text="@string/apps"
                     android:textColor="@color/white"
-                    android:textSize="26sp"
-                    android:layout_marginStart="20dp" />
+                    android:textSize="17sp"
+                    android:maxLines="1"
+                    android:ellipsize="end"
+                    android:layout_marginStart="10dp" />
             </LinearLayout>
 
             <LinearLayout
                 android:id="@+id/navSettings"
                 style="@style/NavItem"
+                android:paddingStart="12dp"
+                android:paddingEnd="8dp"
                 android:layout_marginTop="12dp">
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:text="⚙"
                     android:textColor="@color/white"
-                    android:textSize="30sp" />
+                    android:textSize="24sp" />
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:text="@string/settings"
                     android:textColor="@color/white"
-                    android:textSize="26sp"
-                    android:layout_marginStart="20dp" />
+                    android:textSize="17sp"
+                    android:maxLines="1"
+                    android:ellipsize="end"
+                    android:layout_marginStart="10dp" />
             </LinearLayout>
 
             <!-- v1.4.7 SYSTEM SETTINGS: the TV's own Android Settings
@@ -491,20 +535,24 @@
             <LinearLayout
                 android:id="@+id/navSystem"
                 style="@style/NavItem"
+                android:paddingStart="12dp"
+                android:paddingEnd="8dp"
                 android:layout_marginTop="12dp">
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:text="📺"
                     android:textColor="@color/white"
-                    android:textSize="30sp" />
+                    android:textSize="24sp" />
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:text="@string/system_settings"
                     android:textColor="@color/white"
-                    android:textSize="26sp"
-                    android:layout_marginStart="20dp" />
+                    android:textSize="17sp"
+                    android:maxLines="1"
+                    android:ellipsize="end"
+                    android:layout_marginStart="10dp" />
             </LinearLayout>
 
             <!-- v1.4.9 HIDDEN APPS (replaces Favorites in this slot):
@@ -514,39 +562,114 @@
             <LinearLayout
                 android:id="@+id/navHidden"
                 style="@style/NavItem"
+                android:paddingStart="12dp"
+                android:paddingEnd="8dp"
                 android:layout_marginTop="12dp">
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:text="🔒"
                     android:textColor="@color/white"
-                    android:textSize="30sp" />
+                    android:textSize="24sp" />
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:text="@string/hidden_apps"
                     android:textColor="@color/white"
-                    android:textSize="26sp"
-                    android:layout_marginStart="20dp" />
+                    android:textSize="17sp"
+                    android:maxLines="1"
+                    android:ellipsize="end"
+                    android:layout_marginStart="10dp" />
+            </LinearLayout>
+
+            <!-- v1.4.10 APP UPDATES: same update flow as Settings >
+                 App updates — tapping opens the update dialog for the
+                 pending version, or runs a manual check when none is
+                 known (MainActivity.openUpdateFromSidebar). The gold
+                 dot (navUpdateDot, GONE until an update is known)
+                 mirrors the top-bar update badge exactly
+                 (MainActivity.syncSidebarUpdateDot — same state, no
+                 second network check). Hidden in Kids Mode. -->
+            <LinearLayout
+                android:id="@+id/navUpdate"
+                style="@style/NavItem"
+                android:paddingStart="12dp"
+                android:paddingEnd="8dp"
+                android:layout_marginTop="12dp">
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="⬆"
+                    android:textColor="@color/white"
+                    android:textSize="24sp" />
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/nav_update"
+                    android:textColor="@color/white"
+                    android:textSize="17sp"
+                    android:maxLines="1"
+                    android:ellipsize="end"
+                    android:layout_marginStart="10dp" />
+                <TextView
+                    android:id="@+id/navUpdateDot"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="●"
+                    android:textColor="@color/gold"
+                    android:textSize="12sp"
+                    android:layout_marginStart="6dp"
+                    android:visibility="gone" />
+            </LinearLayout>
+
+            <!-- v1.4.10 ABOUT: short About dialog (title + version +
+                 Developer + Contact only — the same 4 lines as
+                 Settings > About, built in
+                 MainActivity.openAboutDialog). Hidden in Kids Mode. -->
+            <LinearLayout
+                android:id="@+id/navAbout"
+                style="@style/NavItem"
+                android:paddingStart="12dp"
+                android:paddingEnd="8dp"
+                android:layout_marginTop="12dp">
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="ℹ"
+                    android:textColor="@color/white"
+                    android:textSize="24sp" />
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/settings_about"
+                    android:textColor="@color/white"
+                    android:textSize="17sp"
+                    android:maxLines="1"
+                    android:ellipsize="end"
+                    android:layout_marginStart="10dp" />
             </LinearLayout>
 
             <LinearLayout
                 android:id="@+id/navQuick"
                 style="@style/NavItem"
+                android:paddingStart="12dp"
+                android:paddingEnd="8dp"
                 android:layout_marginTop="12dp">
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:text="⚡"
                     android:textColor="@color/white"
-                    android:textSize="30sp" />
+                    android:textSize="24sp" />
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:text="@string/quick_control"
                     android:textColor="@color/white"
-                    android:textSize="26sp"
-                    android:layout_marginStart="20dp" />
+                    android:textSize="17sp"
+                    android:maxLines="1"
+                    android:ellipsize="end"
+                    android:layout_marginStart="10dp" />
             </LinearLayout>
 
             <!-- v1.3.8 PRAYER TIMES: today's times for Cairo (Aladhan
@@ -554,20 +677,24 @@
             <LinearLayout
                 android:id="@+id/navPrayer"
                 style="@style/NavItem"
+                android:paddingStart="12dp"
+                android:paddingEnd="8dp"
                 android:layout_marginTop="12dp">
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:text="🕌"
                     android:textColor="@color/white"
-                    android:textSize="30sp" />
+                    android:textSize="24sp" />
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:text="@string/prayer_times"
                     android:textColor="@color/white"
-                    android:textSize="26sp"
-                    android:layout_marginStart="20dp" />
+                    android:textSize="17sp"
+                    android:maxLines="1"
+                    android:ellipsize="end"
+                    android:layout_marginStart="10dp" />
             </LinearLayout>
 
             <View

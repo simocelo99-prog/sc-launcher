@@ -349,7 +349,8 @@ class MainActivity : AppCompatActivity(), RemoteBus.Listener, LauncherServer.Lis
 
     private val sidebarIds = setOf(
         R.id.navHome, R.id.navIptv, R.id.navApps,
-        R.id.navHidden, R.id.navQuick, R.id.navSettings,
+        R.id.navHidden, R.id.navUpdate, R.id.navAbout,
+        R.id.navQuick, R.id.navSettings,
         R.id.navPrayer, R.id.navSystem
     )
 
@@ -471,6 +472,10 @@ class MainActivity : AppCompatActivity(), RemoteBus.Listener, LauncherServer.Lis
         // v1.4.9 HIDDEN APPS: PIN-gated vault (see openHiddenApps) —
         // replaces the Favorites entry in this slot.
         findViewById<View>(R.id.navHidden).setOnClickListener { openHiddenApps() }
+        // v1.4.10 APP UPDATES + ABOUT (see openUpdateFromSidebar /
+        // openAboutDialog below). Both hidden in Kids Mode.
+        findViewById<View>(R.id.navUpdate).setOnClickListener { openUpdateFromSidebar() }
+        findViewById<View>(R.id.navAbout).setOnClickListener { openAboutDialog() }
         findViewById<View>(R.id.navQuick).setOnClickListener { openQuickControl() }
         // v1.3.8 PRAYER TIMES: opens the Cairo prayer-times panel.
         findViewById<View>(R.id.navPrayer).setOnClickListener { openPrayerTimes() }
@@ -618,6 +623,7 @@ class MainActivity : AppCompatActivity(), RemoteBus.Listener, LauncherServer.Lis
                 // can badge again.
                 pendingUpdate = null
                 updateBadge.visibility = View.GONE
+                syncSidebarUpdateDot()
                 prefs.lastShownUpdateCode = 0
                 prefs.dismissedUpdateCode = 0
                 // v1.4.3: same for the banner — hide it and clear its
@@ -647,6 +653,16 @@ class MainActivity : AppCompatActivity(), RemoteBus.Listener, LauncherServer.Lis
             prefs.lastShownUpdateCode = code
         }
         updateBadge.visibility = View.VISIBLE
+        syncSidebarUpdateDot()
+    }
+
+    /** v1.4.10: the gold dot on the sidebar "App updates" item
+     *  mirrors the top-bar update badge EXACTLY — same state, no
+     *  second network check. Called everywhere the badge visibility
+     *  changes, so the two can never disagree. */
+    private fun syncSidebarUpdateDot() {
+        findViewById<View>(R.id.navUpdateDot)?.visibility =
+            if (updateBadge.visibility == View.VISIBLE) View.VISIBLE else View.GONE
     }
 
     /** "Later" in the update dialog: hide the badge and remember this
@@ -655,6 +671,7 @@ class MainActivity : AppCompatActivity(), RemoteBus.Listener, LauncherServer.Lis
      * back to the dialog (see UpdateDialog.onLater). */
     private fun dismissUpdateBadge(code: Int) {
         updateBadge.visibility = View.GONE
+        syncSidebarUpdateDot()
         // v1.4.3: "Later" also hides the banner — the user said no to
         // this version, so neither the badge nor the banner may
         // re-announce it (the dismissed code already blocks the badge;
@@ -1487,6 +1504,8 @@ class MainActivity : AppCompatActivity(), RemoteBus.Listener, LauncherServer.Lis
         findViewById<View>(R.id.navIptv).visibility = View.GONE
         findViewById<View>(R.id.navApps).visibility = View.GONE
         findViewById<View>(R.id.navHidden).visibility = View.GONE
+        findViewById<View>(R.id.navUpdate).visibility = View.GONE // v1.4.10
+        findViewById<View>(R.id.navAbout).visibility = View.GONE // v1.4.10
         findViewById<View>(R.id.navQuick).visibility = View.GONE
         findViewById<View>(R.id.navPrayer).visibility = View.GONE
         findViewById<View>(R.id.navSettings).visibility = View.GONE
@@ -1501,7 +1520,7 @@ class MainActivity : AppCompatActivity(), RemoteBus.Listener, LauncherServer.Lis
                 tag = "exitKids"
                 orientation = LinearLayout.HORIZONTAL
                 gravity = android.view.Gravity.CENTER_VERTICAL
-                setPadding(24, 0, 16, 0)
+                setPadding(12, 0, 8, 0) // v1.4.10: matches the nav rows
                 layoutParams = LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT, 72
                 ).apply { topMargin = 12 }
@@ -1510,19 +1529,22 @@ class MainActivity : AppCompatActivity(), RemoteBus.Listener, LauncherServer.Lis
                 isFocusableInTouchMode = true
             }
             val lock = TextView(this).apply {
-                text = "🔒"; textSize = 28f
+                text = "🔒"; textSize = 24f // v1.4.10: matches the nav icons
             }
             val label = TextView(this).apply {
-                text = getString(R.string.exit_kids_mode); textSize = 22f
+                // v1.4.10: 17sp like every other nav label, so the
+                // exit label fits on one line too (was 22sp).
+                text = getString(R.string.exit_kids_mode); textSize = 17f
                 setTextColor(Color.WHITE)
-                setPadding(20, 0, 0, 0)
+                setPadding(10, 0, 0, 0)
             }
             exit.addView(lock); exit.addView(label)
             FocusHelper.attach(exit)
             exit.setOnClickListener {
                 startActivity(Intent(this, KidsPinActivity::class.java))
             }
-            sidebar.addView(exit, 4) // after the four nav items
+            sidebar.addView(exit, 4) // right after Home visually —
+                // the items between are GONE in Kids Mode
         }
     }
 
@@ -1530,6 +1552,8 @@ class MainActivity : AppCompatActivity(), RemoteBus.Listener, LauncherServer.Lis
         findViewById<View>(R.id.navIptv).visibility = View.VISIBLE
         findViewById<View>(R.id.navApps).visibility = View.VISIBLE
         findViewById<View>(R.id.navHidden).visibility = View.VISIBLE
+        findViewById<View>(R.id.navUpdate).visibility = View.VISIBLE // v1.4.10
+        findViewById<View>(R.id.navAbout).visibility = View.VISIBLE // v1.4.10
         findViewById<View>(R.id.navQuick).visibility = View.VISIBLE
         findViewById<View>(R.id.navPrayer).visibility = View.VISIBLE
         findViewById<View>(R.id.navSettings).visibility = View.VISIBLE
@@ -1541,6 +1565,7 @@ class MainActivity : AppCompatActivity(), RemoteBus.Listener, LauncherServer.Lis
         updateBadge.visibility =
             if (pending != null && pending.versionCode != prefs.dismissedUpdateCode) View.VISIBLE
             else View.GONE
+        syncSidebarUpdateDot() // v1.4.10: dot mirrors the restored badge
         sidebar.findViewWithTag<View>("exitKids")?.let { sidebar.removeView(it) }
     }
 
@@ -1574,13 +1599,15 @@ class MainActivity : AppCompatActivity(), RemoteBus.Listener, LauncherServer.Lis
     // ---------------- Dock ----------------
 
     /** Icon size (px) for dock tiles, from the Personalization setting.
-     *  v1.3: the dock tiles are small, so the medium default is 52dp
-     *  (was 68dp on the old 220×150dp tiles). */
+     *  v1.4.10: the dock icons grew — medium (the default) is 64dp
+     *  (was 52dp), small 48dp (was 40dp), large 76dp (was 64dp).
+     *  The tile is 150x116dp, so the icon's weight-1 FrameLayout is
+     *  ~80dp tall and even the 76dp icon fits with no clipping. */
     private fun dockIconPx(): Int {
         val iconSizeDp = when (prefs.iconSize) {
-            "small" -> 40
-            "large" -> 64
-            else -> 52
+            "small" -> 48
+            "large" -> 76
+            else -> 64
         }
         return (iconSizeDp * resources.displayMetrics.density).toInt()
     }
@@ -1694,8 +1721,15 @@ class MainActivity : AppCompatActivity(), RemoteBus.Listener, LauncherServer.Lis
         // Resolve the IPTV target first so a locked IPTV player is gated too.
         val target = prefs.defaultIptv?.takeIf { repo.isInstalled(it) }
             ?: AppRepository.KNOWN_IPTV_PACKAGES.firstOrNull { repo.isInstalled(it) }
+            ?: repo.loadAll().firstOrNull { AppRepository.isIptvApp(it.packageName) }?.packageName
         if (target == null) {
-            Toast.makeText(this, getString(R.string.no_iptv_player), Toast.LENGTH_LONG).show()
+            // v1.4.10: no default and no recognized IPTV player — open
+            // the Default apps picker (which now lists every video
+            // player) so he picks one once, instead of a dead-end toast.
+            closeSidebarOverlay()
+            startActivity(
+                Intent(this, SettingsActivity::class.java).putExtra("section", "defaults")
+            )
             return
         }
         if (prefs.isLocked(target)) {
@@ -1726,6 +1760,77 @@ class MainActivity : AppCompatActivity(), RemoteBus.Listener, LauncherServer.Lis
             Intent(this, KidsPinActivity::class.java).putExtra("mode", "vault")
         )
     }
+
+    /** v1.4.10 APP UPDATES (sidebar): the same update flow as
+     *  Settings > App updates. When an update is already known
+     *  (pendingUpdate — the same state behind the top-bar badge and
+     *  the sidebar gold dot), the update dialog re-opens for it;
+     *  otherwise a manual check runs, exactly like Settings'
+     *  "Check now" (UpdateChecker.checkAndPrompt, manual = true —
+     *  toast when up-to-date or when the check fails). */
+    private fun openUpdateFromSidebar() {
+        closeSidebarOverlay()
+        if (pendingUpdate != null) {
+            openUpdateDialogFromBadge()
+        } else {
+            UpdateChecker.checkAndPrompt(this, manual = true)
+        }
+    }
+
+    /** v1.4.10 ABOUT (sidebar): the same short About as Settings >
+     *  About — title + version + Developer + Contact ONLY. No shared
+     *  About component exists (SettingsActivity builds its own rows),
+     *  so the same 4 lines are built here with the same strings and
+     *  the live installed version (never hardcoded). One focusable OK
+     *  row dismisses it — remote-only, like the other dialogs. */
+    private fun openAboutDialog() {
+        closeSidebarOverlay()
+        val (_, name) = UpdateChecker.installedVersion(this)
+        val container = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(32, 24, 32, 24)
+        }
+        val titleView = TextView(this).apply {
+            text = getString(R.string.app_name)
+            setTextColor(Color.WHITE)
+            textSize = 24f
+            setPadding(8, 0, 8, 12)
+        }
+        container.addView(titleView)
+        val messageView = TextView(this).apply {
+            text = listOf(
+                getString(R.string.about_version, name),
+                getString(R.string.about_developer),
+                getString(R.string.about_contact)
+            ).joinToString("\n")
+            setTextColor(Color.WHITE)
+            textSize = 18f
+            setPadding(8, 0, 8, 20)
+        }
+        container.addView(messageView)
+        val dialog = AlertDialog.Builder(
+            this, android.R.style.Theme_Material_Dialog_NoActionBar
+        ).setView(container).create()
+        dialog.window?.setBackgroundDrawableResource(R.drawable.card_bg)
+        val okRow = TextView(this).apply {
+            text = getString(R.string.ok)
+            setTextColor(Color.WHITE)
+            textSize = 20f
+            setPadding(24, 18, 24, 18)
+            isFocusable = true
+            isFocusableInTouchMode = true
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            )
+        }
+        FocusHelper.attach(okRow, 12f)
+        okRow.setOnClickListener { dialog.dismiss() }
+        container.addView(okRow)
+        dialog.setOnShowListener { okRow.requestFocus() }
+        dialog.show()
+    }
+
     private fun openSettings() = startActivity(Intent(this, SettingsActivity::class.java))
     private fun openQuickControl() = startActivity(Intent(this, QuickControlActivity::class.java))
     private fun openPrayerTimes() = startActivity(Intent(this, PrayerTimesActivity::class.java))

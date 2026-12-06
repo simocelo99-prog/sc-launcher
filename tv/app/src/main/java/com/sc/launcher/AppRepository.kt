@@ -137,6 +137,55 @@ class AppRepository(private val context: Context, private val prefs: Prefs) {
     fun loadVisible(): List<AppInfo> = loadAll().filter { !it.hidden }
 
     /**
+     * v1.4.10 — every app that can play video, for the Default apps
+     * pickers (Settings > Default apps). ALL launcher apps UNION every
+     * installed ACTION_VIEW video/* handler, deduplicated by package,
+     * in dock order (non-launcher handlers sort after, by label).
+     *
+     * The old IPTV picker filtered on [isIptvApp] — a hardcoded list
+     * plus "iptv" in the package name — so real players the user has
+     * (NOVA, LiveTV, MBC Shahid, Yango Play, …) never appeared and
+     * only PLAYSTOP was listed. A video/IPTV player is picked from
+     * this list instead; the stored default is used by
+     * [launchIptv]/[launchVideoDefault] and by MainActivity.openIptv.
+     *
+     * HONEST LIMIT: the ACTION_VIEW video/* half needs a matching
+     * <queries> entry in the manifest to see anything on Android 11+
+     * (targetSdk 34); the manifest declares only MAIN/LAUNCHER +
+     * ACTION_VIEW passthrough today, so on this TV the union is
+     * effectively the launcher list — which already covers every
+     * player with an icon. The query is still run (and guarded):
+     * it finds icon-less players on older APIs and the moment the
+     * manifest entry is added, with no code change.
+     */
+    fun loadVideoCapableApps(): List<AppInfo> {
+        val all = loadAll()
+        val seen = all.map { it.packageName }.toMutableSet()
+        val pm = context.packageManager
+        val videoIntent = Intent(Intent.ACTION_VIEW).apply { type = "video/*" }
+        val handlers = try {
+            pm.queryIntentActivities(videoIntent, 0)
+        } catch (e: Exception) {
+            emptyList()
+        }
+        val extra = handlers.mapNotNull { ri ->
+            val pkg = ri.activityInfo?.packageName ?: return@mapNotNull null
+            if (pkg == context.packageName || pkg in seen) return@mapNotNull null
+            seen += pkg
+            AppInfo(
+                packageName = pkg,
+                label = ri.loadLabel(pm)?.toString() ?: pkg,
+                icon = try { ri.loadIcon(pm) } catch (e: Exception) { null },
+                order = Int.MAX_VALUE,
+                hidden = false,
+                favorite = false,
+                locked = false
+            )
+        }.sortedBy { it.label.lowercase(Locale.getDefault()) }
+        return all + extra
+    }
+
+    /**
      * PNG bytes for one app icon (v1.3.8, GET /api/apps/icon).
      * Reuses the cached loadAll() list, so the icon is the same
      * Drawable the dock shows. Encoded once and cached (LRU, 48

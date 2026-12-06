@@ -18,11 +18,15 @@ import androidx.recyclerview.widget.RecyclerView
  * Hidden Apps vault (v1.4.9) — replaces the Favorites view (removed
  * 2026-12-06, user decision: "خلي بدل favourit ف القايمه يكون في
  * بدالها التطبيقات اللي خفتها ويكون ليها باسورد"). The sidebar
- * "Hidden apps" entry is PIN-gated (KidsPinActivity "vault" mode,
- * same master PIN, default 0000) and opens this screen. Same grid
- * tiles and the SAME tile options menu as the Apps grid
- * (AppsActivity.openTileMenu, copied here — the menu code lives
- * per-activity in this codebase): OK launches, long-press OK — or
+ * "Hidden apps" entry is PIN-gated (KidsPinActivity "vault" mode)
+ * and opens this screen. v1.4.10: the vault PIN is INDEPENDENT of
+ * the Kids / per-app lock PIN (Prefs.vaultPin, default 0000,
+ * changed from Settings > Kids Mode) — the "vault" mode checks
+ * vaultPin, never kidsPin. A correct PIN opens this screen, a
+ * wrong PIN stays on the PIN screen with a toast, Back cancels
+ * to home. Same grid tiles and the SAME tile options menu as the
+ * Apps grid (AppsActivity.openTileMenu, copied here — the menu code
+ * lives per-activity in this codebase): OK launches, long-press OK — or
  * the MENU key — opens the menu. The menu offers UNHIDE first
  * (returns the app to the dock / Apps grid at once — refresh()
  * runs after every menu action); favoriting / move / lock /

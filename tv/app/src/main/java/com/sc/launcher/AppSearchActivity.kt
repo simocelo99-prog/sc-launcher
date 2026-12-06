@@ -10,6 +10,7 @@ import android.text.Editable
 import android.text.TextWatcher
 import android.view.KeyEvent
 import android.view.View
+import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 import android.widget.EditText
@@ -126,8 +127,23 @@ class AppSearchActivity : AppCompatActivity(), RemoteBus.Listener {
 
         // The search field itself gets the Neon frame too, so the user
         // can always see where the focus is.
-        FocusHelper.attach(searchInput, 16f)
-        FocusHelper.attach(clearButton, 16f)
+        // v1.4.10 (item 9): the field + Clear pill are menu surfaces —
+        // bar-colored fill, dark text on a light pick. The result
+        // tiles are app tiles (not recolored — the Apps grid covers
+        // tiles) and the count / empty texts sit on the wallpaper, so
+        // they keep their colors.
+        Colors.attachMenuRow(searchInput, prefs.barColor, 16f)
+        Colors.attachMenuRow(clearButton, prefs.barColor, 16f)
+        if (prefs.barColor != Colors.DEFAULT) {
+            searchInput.setTextColor(Colors.menuTextColor(prefs.barColor))
+            searchInput.setHintTextColor(Colors.menuMutedTextColor(prefs.barColor))
+            (clearButton as? ViewGroup)?.let { group ->
+                for (i in 0 until group.childCount) {
+                    (group.getChildAt(i) as? TextView)
+                        ?.setTextColor(Colors.menuTextColor(prefs.barColor))
+                }
+            }
+        }
 
         // Live filtering: every keystroke re-filters the already-loaded
         // list — no PackageManager query per keystroke (loadAll() is

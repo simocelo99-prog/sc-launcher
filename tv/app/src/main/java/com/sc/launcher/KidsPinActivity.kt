@@ -27,8 +27,13 @@ import androidx.appcompat.app.AppCompatActivity
  *   prompt stays. Back cancels without launching.
  * - "vault" (v1.4.9): enter PIN to open the Hidden Apps vault; on a
  *   correct PIN HiddenAppsActivity opens, on a wrong PIN the prompt
- *   stays. Back cancels without opening. Same master PIN as the
- *   other modes (default 0000) — no second PIN system.
+ *   stays. Back cancels without opening. v1.4.10: the vault PIN is
+ *   INDEPENDENT of the master PIN (Prefs.vaultPin, default 0000) —
+ *   it is no longer the same PIN as Kids Mode / per-app lock.
+ * - "change_vault" (v1.4.10): change the vault PIN — enter the
+ *   current vault PIN, then the new PIN twice (the two entries must
+ *   match). The Kids Mode exit PIN and the per-app lock PIN are
+ *   unchanged by this mode ("change" still owns those).
  *
  * The PIN is stored in SharedPreferences (parental lock, not
  * high-security storage — see Prefs).
@@ -38,7 +43,9 @@ class KidsPinActivity : AppCompatActivity(), RemoteBus.Listener {
     private lateinit var prefs: Prefs
     private lateinit var repo: AppRepository
     private var mode: String = "exit"
-    private var step = 0 // 0 = current PIN, 1 = new PIN (change mode only)
+    private var step = 0 // change: 0 = current PIN, 1 = new PIN.
+        // change_vault: 0 = current vault PIN, 1 = new vault PIN,
+        // 2 = confirm new vault PIN (must match step 1).
     private var firstPin: String = ""
     private val entered = StringBuilder()
     private var unlockPackage: String = ""
@@ -73,6 +80,7 @@ class KidsPinActivity : AppCompatActivity(), RemoteBus.Listener {
         titleView = TextView(this).apply {
             text = when (mode) {
                 "change" -> getString(R.string.pin_enter_current)
+                "change_vault" -> getString(R.string.pin_enter_current_vault)
                 "unlock" -> getString(R.string.pin_enter_unlock, unlockLabel.ifBlank { getString(R.string.pin_this_app) })
                 "vault" -> getString(R.string.pin_enter_vault)
                 else -> getString(R.string.pin_enter_exit)
@@ -171,8 +179,9 @@ class KidsPinActivity : AppCompatActivity(), RemoteBus.Listener {
     // stays fully working with arrows + OK — this only adds the keys
     // nothing on screen handled before. Repeats are ignored so a held
     // key cannot type the same digit twice. Works in every mode
-    // (exit / disable / change / unlock) — they all run through
-    // onKey() here. D-pad and OK fall through to the focused key.
+    // (exit / disable / change / unlock / vault / change_vault) —
+    // they all run through onKey() here. D-pad and OK fall through to
+    // the focused key.
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
         val digit = when (keyCode) {
             KeyEvent.KEYCODE_0, KeyEvent.KEYCODE_NUMPAD_0 -> "0"
@@ -256,11 +265,53 @@ class KidsPinActivity : AppCompatActivity(), RemoteBus.Listener {
                 }
             }
             "vault" -> {
-                if (pin == prefs.kidsPin) {
+                // v1.4.10: the vault PIN is independent of the Kids /
+                // per-app lock PIN — check vaultPin, never kidsPin.
+                if (pin == prefs.vaultPin) {
                     startActivity(Intent(this, HiddenAppsActivity::class.java))
                     finish()
                 } else {
                     wrongPin()
+                }
+            }
+            "change_vault" -> {
+                when (step) {
+                    0 -> {
+                        if (pin != prefs.vaultPin) {
+                            wrongPin()
+                            return
+                        }
+                        step = 1
+                        entered.clear()
+                        updateDots()
+                        titleView.text = getString(R.string.pin_enter_new_vault)
+                        Toast.makeText(this, getString(R.string.pin_now_enter_new), Toast.LENGTH_SHORT).show()
+                    }
+                    1 -> {
+                        firstPin = pin
+                        step = 2
+                        entered.clear()
+                        updateDots()
+                        titleView.text = getString(R.string.pin_confirm_new_vault)
+                    }
+                    else -> {
+                        if (pin != firstPin) {
+                            // Mismatch: back to entering the new PIN
+                            // (not the current one — that already
+                            // passed), so the user retypes the new
+                            // PIN and confirms it again.
+                            Toast.makeText(this, getString(R.string.pin_mismatch), Toast.LENGTH_SHORT).show()
+                            firstPin = ""
+                            step = 1
+                            entered.clear()
+                            updateDots()
+                            titleView.text = getString(R.string.pin_enter_new_vault)
+                            return
+                        }
+                        prefs.vaultPin = pin
+                        Toast.makeText(this, getString(R.string.pin_vault_changed), Toast.LENGTH_SHORT).show()
+                        finish()
+                    }
                 }
             }
             else -> {
