@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Sleep timer (v1.4.0) strings. English is the fallback; Arabic lives
+     in res/values-ar/strings_sleep.xml with the SAME names and format
+     arguments. TvLocale wraps every activity, so the launcher language
+     setting picks the right file automatically. -->
+<resources>
+    <string name="sleep_timer_title">Sleep timer</string>
+    <string name="sleep_timer_minutes">%1$d minutes</string>
+    <string name="sleep_timer_cancel">Turn off</string>
+    <string name="sleep_timer_row_off">Sleep timer: Off</string>
+    <string name="sleep_timer_row_left">Sleep timer: %1$s left</string>
+    <string name="sleep_timer_remaining_min">%1$d min</string>
+    <string name="sleep_timer_started">Sleep timer started: %1$s — the screen will turn off when it ends</string>
+    <string name="sleep_timer_cancelled">Sleep timer off</string>
+    <string name="sleep_timer_already_off">Sleep timer is already off</string>
+    <string name="sleep_timer_needs_admin">Sleep timer needs the device admin to turn the screen off — opening the activation screen</string>
+</resources>

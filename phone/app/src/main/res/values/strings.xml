@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">SC Launcher Remote</string>
-    <string name="app_version">1.2.4</string>
+    <string name="app_version">1.2.5</string>
     <!-- Premium Edition branding shown under the app name in the header. -->
     <string name="premium_edition">Remote • Premium</string>
     <string name="about_title">About SC Launcher Remote</string>

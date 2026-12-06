@@ -78,6 +78,15 @@ class AppsActivity : AppCompatActivity() {
         }
         grid = findViewById(R.id.grid)
         grid.layoutManager = GridLayoutManager(this, 6)
+        // v1.4.0 SEARCH (hook): the Search pill in the header opens the
+        // app search screen. The search logic itself lives in
+        // AppSearchActivity — this is only the entry point.
+        findViewById<View>(R.id.searchPill).apply {
+            setOnClickListener {
+                startActivity(Intent(this@AppsActivity, AppSearchActivity::class.java))
+            }
+            FocusHelper.attach(this)
+        }
         recentRow = findViewById(R.id.recentRow)
         recentTitle = findViewById(R.id.recentTitle)
         recentRow.layoutManager =
@@ -120,12 +129,20 @@ class AppsActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         appsResumed = true
+        // v1.4.0 AUTO GAME MODE: an app launched from this grid exits
+        // back HERE — restore the pre-game Performance Mode state and
+        // remember the game for the picture-settings offer below.
+        val exitedGamePkg = GameMode.onReturnHome(prefs)
         refresh() // picks up uninstalls / hides done elsewhere
         // v1.3.3 AUTO-CLOSE: an app launched from this grid exits back
         // HERE, not to the home dock — schedule the kill from the grid
         // too (shared helper with MainActivity), posted after the grid
         // is drawn, so the app is killed the moment he lands back here.
         AutoClose.scheduleAutoClose(this, grid) { appsResumed }
+        // v1.4.0 AUTO GAME MODE: offer the Game picture-mode switch
+        // for the game just exited (posted after layout — the dialog
+        // must never fight the focus restore below).
+        exitedGamePkg?.let { pkg -> grid.post { GameMode.maybeShowPrompt(this, prefs, pkg) } }
         // Focus restore: exact tile if it still exists, else first tile.
         grid.post {
             val pos = savedPkg?.let { pkg -> apps.indexOfFirst { it.packageName == pkg } }

@@ -100,6 +100,40 @@
                 android:layout_marginStart="6dp" />
         </LinearLayout>
 
+        <!-- v1.4.0 SEARCH: Search pill — OK opens AppSearchActivity
+             (search installed apps by name). Same pill style as the
+             Setting pill, focusable with the same Neon frame. Stays
+             visible in Kids Mode: search there only shows Kids-allowed
+             apps (see AppSearchActivity). -->
+        <LinearLayout
+            android:id="@+id/searchPill"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:gravity="center_vertical"
+            android:background="@drawable/tile_bg"
+            android:paddingStart="10dp"
+            android:paddingEnd="14dp"
+            android:paddingTop="6dp"
+            android:paddingBottom="6dp"
+            android:layout_marginStart="12dp"
+            android:focusable="true"
+            android:focusableInTouchMode="true">
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="🔍"
+                android:textColor="@color/white"
+                android:textSize="16sp" />
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/search_pill"
+                android:textColor="@color/white"
+                android:textSize="14sp"
+                android:layout_marginStart="6dp" />
+        </LinearLayout>
+
         <View android:layout_width="0dp" android:layout_height="1dp" android:layout_weight="1" />
 
         <!-- Live clock + date | weather (top-right). -->
@@ -123,6 +157,30 @@
                 android:text="Tuesday, December 03"
                 android:textColor="@color/text_secondary"
                 android:textSize="18sp" />
+            <!-- v1.4.0 HIJRI DATE: "١٤ جمادى الآخرة ١٤٤٧هـ" / "14 Jumada
+                 al-Akhirah 1447H" directly under the Gregorian date —
+                 non-focusable display only (see HijriDateDisplay);
+                 GONE until a real Hijri date is cached with the
+                 v1.3.8 prayer-times data, so it never shows an
+                 invented date. -->
+            <TextView
+                android:id="@+id/hijriDate"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:textColor="@color/text_secondary"
+                android:textSize="16sp"
+                android:visibility="gone" />
+            <!-- v1.4.0 NEXT-PRAYER COUNTDOWN: "المغرب بعد 1:24" under
+                 the date — non-focusable display only (see
+                 PrayerCountdown); GONE until real prayer times are
+                 cached, so it never shows an invented countdown. -->
+            <TextView
+                android:id="@+id/prayerCountdown"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:textColor="@color/gold_light"
+                android:textSize="16sp"
+                android:visibility="gone" />
         </LinearLayout>
         <View
             android:layout_width="1dp"
@@ -448,10 +506,15 @@
                 android:id="@+id/weatherCard"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:orientation="horizontal"
-                android:gravity="center_vertical"
+                android:orientation="vertical"
                 android:background="@drawable/card_bg"
                 android:padding="16dp">
+                <!-- Current conditions (unchanged, v1.3.8). -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal"
+                    android:gravity="center_vertical">
                 <TextView
                     android:id="@+id/weatherIcon"
                     android:layout_width="wrap_content"
@@ -480,6 +543,18 @@
                         android:textColor="@color/text_secondary"
                         android:textSize="18sp" />
                 </LinearLayout>
+                </LinearLayout>
+                <!-- v1.4.0 3-DAY FORECAST (hook): rows are built in code
+                     by MainActivity.applyWeather() from the real cached
+                     Open-Meteo daily values (see WeatherFetcher).
+                     Empty until a real forecast is fetched — never fake
+                     rows. Non-interactive: no focus, no Neon frame. -->
+                <LinearLayout
+                    android:id="@+id/forecastContainer"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:layout_marginTop="8dp" />
             </LinearLayout>
         </LinearLayout>
         </ScrollView>

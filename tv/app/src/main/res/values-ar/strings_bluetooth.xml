@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Bluetooth quick-connect (v1.4.0) — strings owned by BluetoothQuickConnect.kt.
+     Do NOT move these into strings.xml: other v1.4.0 workers share the tree. -->
+<resources>
+    <string name="bt_section_title">صوت البلوتوث</string>
+    <string name="bt_hint">اضغط على جهاز لتوصيله، واضغط على الجهاز المتصل لفصله.</string>
+    <string name="bt_unavailable">البلوتوث غير متوفر على هذا التلفاز.</string>
+    <string name="bt_off">البلوتوث مغلق — شغّله من إعدادات البلوتوث لعرض الأجهزة المقترنة.</string>
+    <string name="bt_open_settings">فتح إعدادات البلوتوث</string>
+    <string name="bt_need_permission">يلزم إذن البلوتوث — اضغط للسماح</string>
+    <string name="bt_no_paired">لا توجد سماعات أو مكبرات صوت مقترنة بعد — اقرن واحدة من إعدادات البلوتوث.</string>
+    <string name="bt_state_connected">متصل</string>
+    <string name="bt_state_disconnected">غير متصل</string>
+    <string name="bt_state_connecting">جارٍ التوصيل…</string>
+    <string name="bt_state_disconnecting">جارٍ الفصل…</string>
+    <string name="bt_state_failed">تعذّر التوصيل</string>
+    <string name="bt_state_unknown">جارٍ التحقق…</string>
+    <string name="bt_toast_connected">تم التوصيل بـ %1$s</string>
+    <string name="bt_toast_disconnected">تم الفصل من %1$s</string>
+    <string name="bt_toast_connect_failed">تعذّر التوصيل بـ %1$s</string>
+    <string name="bt_toast_connect_blocked">هذا التلفاز لا يسمح للتطبيقات بتوصيل صوت البلوتوث — يتم فتح إعدادات البلوتوث</string>
+    <string name="bt_toast_disconnect_failed">تعذّر فصل %1$s</string>
+    <string name="bt_toast_permission_denied">تم رفض إذن البلوتوث — لا يمكن عرض السماعات المقترنة</string>
+    <string name="bt_toast_busy">ما زال جارٍ التوصيل — انتظر قليلًا</string>
+    <string name="bt_toast_starting">البلوتوث ما زال يبدأ — حاول بعد لحظة</string>
+</resources>

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Adhan banner card background (v1.4.0): mostly-opaque dark navy so
+     the text stays readable over any video, with a gold border to match
+     the launcher's Neon × gold identity and to read as an alert, not as
+     part of the app underneath. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="rectangle">
+    <solid android:color="#F20A1A33" />
+    <stroke android:width="2dp" android:color="#D4AF37" />
+    <corners android:radius="24dp" />
+</shape>

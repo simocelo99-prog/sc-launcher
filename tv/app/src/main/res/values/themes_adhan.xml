@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Adhan banner theme (v1.4.0) — kept in its own file so feature
+     workers do not collide on themes.xml. Translucent window: only the
+     banner card is drawn, the video/app underneath shows through. -->
+<resources>
+    <style name="Theme.SCLauncher.AdhanBanner" parent="Theme.SCLauncher">
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:windowNoTitle">true</item>
+        <item name="android:windowIsFloating">false</item>
+        <item name="android:backgroundDimEnabled">false</item>
+    </style>
+</resources>

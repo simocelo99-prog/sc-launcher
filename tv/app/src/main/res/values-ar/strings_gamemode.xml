@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Auto Game Mode (v1.4.0) — kept in its own file so parallel feature
+     workers don't collide on strings.xml. English is the fallback:
+     a missing Arabic string falls back to its English value. -->
+<resources>
+    <string name="gamemode_prompt_title">وضع الألعاب كان شغال لـ %1$s</string>
+    <string name="gamemode_prompt_message">وضع الأداء اتشغّل وأنت بتلعب، ورجع دلوقتي للإعداد اللي كان قبل اللعب. عشان لعب أنعم، بدّل صورة التلفزيون لوضع الألعاب — الإعداد ده موجود في إعدادات الصورة بتاعة التلفزيون نفسه، فالزرار ده بيفتح لك الشاشة دي بس.</string>
+    <string name="gamemode_open_picture_settings">افتح إعدادات الصورة</string>
+    <string name="gamemode_dont_ask_again">متسألش تاني</string>
+    <string name="gamemode_not_now">مش دلوقتي</string>
+</resources>

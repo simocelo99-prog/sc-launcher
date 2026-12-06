@@ -21,8 +21,28 @@
          (WRITE_SETTINGS is a user-granted special permission on API 23+). -->
     <uses-permission android:name="android.permission.CHANGE_WIFI_STATE" />
     <uses-permission android:name="android.permission.WRITE_SETTINGS" />
+    <!-- Bluetooth quick-connect (v1.4.0): list paired audio devices and
+         connect/disconnect them from Quick Control. BLUETOOTH_CONNECT is
+         a runtime permission on Android 12+ (targetSdk 34) — requested
+         in QuickControlActivity; BLUETOOTH / BLUETOOTH_ADMIN are
+         install-time only on API 30 and below (maxSdkVersion). No
+         discovery: only already-paired devices are listed, so no
+         BLUETOOTH_SCAN is needed. -->
+    <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
+    <uses-permission android:name="android.permission.BLUETOOTH_ADMIN" android:maxSdkVersion="30" />
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+    <uses-feature android:name="android.hardware.bluetooth" android:required="false" />
+    <!-- Sleep timer (v1.4.0): exact alarm so the screen turns off on
+         time, not minutes late in Doze. Normal permission, granted at
+         install on API 31+; if the user revokes it, SleepTimer falls
+         back to an inexact wake-up alarm. -->
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
     <!-- Boot receiver: start the phone-control service right after boot. -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <!-- Adhan alert (v1.4.0): uses SCHEDULE_EXACT_ALARM (already
+         declared above for the sleep timer) for its prayer-time alarm;
+         AdhanAlert falls back to an inexact alarm if the user revokes
+         it (late, never silent). No new permission line needed. -->
     <!-- Auto-close on exit (v1.3.2): killBackgroundProcesses() needs this
          permission. It only kills BACKGROUND processes — never a
          force-stop — and a foreground app's process is left alone by
@@ -33,6 +53,12 @@
          system installer. On API 26+ the user must also grant
          "Install unknown apps" once (canRequestPackageInstalls). -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <!-- Storage cleaner (v1.4.0): PACKAGE_USAGE_STATS is the gate for
+         StorageStatsManager per-app sizes. It is NOT granted at install
+         and never asked at runtime — the user grants it once in system
+         Settings ("Usage access"); until then the cleaner shows only
+         the launcher's own cache and says so plainly. -->
+    <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS" />
     <!-- Optional: lets the Device Info Center show the Wi-Fi network name.
          Without it (or on Android 10+ without location), the SSID is shown
          as "—" rather than a fake name. -->
@@ -53,6 +79,11 @@
             <action android:name="android.intent.action.MAIN" />
             <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
         </intent>
+        <!-- Picture Mode (v1.4.0): lets resolveActivity() see the AOSP TV
+             Settings package for the explicit Display & sound component in
+             PictureMode.kt, even if the maker moved Settings out of the
+             system image (system apps are normally visible anyway). -->
+        <package android:name="com.android.tv.settings" />
     </queries>
 
     <application
@@ -85,6 +116,14 @@
             android:screenOrientation="landscape"
             android:theme="@style/Theme.SCLauncher" />
 
+        <!-- App search (v1.4.0): opened from the Search pill on home /
+             in the Apps grid; internal only, never exported. -->
+        <activity
+            android:name=".AppSearchActivity"
+            android:exported="false"
+            android:screenOrientation="landscape"
+            android:theme="@style/Theme.SCLauncher" />
+
         <activity
             android:name=".SettingsActivity"
             android:exported="false"
@@ -93,6 +132,12 @@
 
         <activity
             android:name=".DeviceInfoActivity"
+            android:exported="false"
+            android:screenOrientation="landscape"
+            android:theme="@style/Theme.SCLauncher" />
+
+        <activity
+            android:name=".StorageCleanerActivity"
             android:exported="false"
             android:screenOrientation="landscape"
             android:theme="@style/Theme.SCLauncher" />
@@ -120,6 +165,36 @@
             android:exported="false"
             android:screenOrientation="landscape"
             android:theme="@style/Theme.SCLauncher" />
+
+        <!-- Cast viewer (v1.4.0): fullscreen photo / video sent from the
+             phone (POST /api/cast). singleTop so a second cast brings
+             the open viewer forward instead of stacking a new one;
+             internal only, never exported. -->
+        <activity
+            android:name=".CastViewerActivity"
+            android:exported="false"
+            android:launchMode="singleTop"
+            android:screenOrientation="landscape"
+            android:theme="@style/Theme.SCLauncher" />
+
+        <!-- Adhan banner (v1.4.0): small translucent top banner shown at
+             prayer time over whatever app is in the foreground — NOT a
+             full-screen takeover. Internal only, never in recents, no
+             history in the back stack. -->
+        <activity
+            android:name=".AdhanBannerActivity"
+            android:exported="false"
+            android:launchMode="singleTop"
+            android:noHistory="true"
+            android:excludeFromRecents="true"
+            android:screenOrientation="landscape"
+            android:theme="@style/Theme.SCLauncher.AdhanBanner" />
+
+        <!-- Adhan alarm receiver (v1.4.0): fires from AlarmManager at
+             each prayer time; internal only. -->
+        <receiver
+            android:name=".AdhanAlertReceiver"
+            android:exported="false" />
 
         <service
             android:name=".LauncherServerService"
@@ -165,6 +240,19 @@
             android:name=".BootReceiver"
             android:exported="true">
             <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+            </intent-filter>
+        </receiver>
+
+        <!-- Sleep timer (v1.4.0): fires the persisted timer via
+             AlarmManager even while the launcher is backgrounded, and
+             re-arms it after a reboot. Exported=false — only our own
+             alarm PendingIntent and the system boot broadcast reach it. -->
+        <receiver
+            android:name=".SleepTimerReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.sc.launcher.SLEEP_TIMER_FIRE" />
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
             </intent-filter>
         </receiver>

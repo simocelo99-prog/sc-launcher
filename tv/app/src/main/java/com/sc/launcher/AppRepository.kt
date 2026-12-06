@@ -264,6 +264,12 @@ class AppRepository(private val context: Context, private val prefs: Prefs) {
         return try {
             context.startActivity(intent)
             prefs.recordRecent(pkg)
+            // v1.4.0 AUTO GAME MODE: runs AFTER startActivity returns,
+            // so detection can never delay the game opening — and only
+            // on a successful launch (a failed launch must not flip
+            // Performance Mode). Covers every path: dock, grid, search,
+            // PIN-unlock and the phone /api/launch (all funnel here).
+            GameMode.onGameLaunched(context, prefs, pkg)
             synchronized(pendingLock) { pendingAutoClose.add(pkg) }
             true
         } catch (e: Exception) {
@@ -486,6 +492,18 @@ class AppRepository(private val context: Context, private val prefs: Prefs) {
     }
 
     /**
+     * The system App info page intent for a package — the same page
+     * the uninstall fallback opens below. Shared (v1.4.0): the Storage
+     * cleaner opens this page per app so the user can clear that app's
+     * cache there, which this launcher cannot do itself. Built here so
+     * both call sites use exactly the same intent.
+     */
+    fun appSettingsIntent(pkg: String): Intent = Intent(
+        android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+        Uri.parse("package:$pkg")
+    ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+
+    /**
      * v1.3.6 Settings fallback, used ONLY by the uninstall timeout
      * (v1.3.7): the app's Settings page always shows Uninstall /
      * Disable on Google TV. Never called on cancel or failure.
@@ -500,11 +518,7 @@ class AppRepository(private val context: Context, private val prefs: Prefs) {
      */
     private fun openAppSettings(pkg: String) {
         try {
-            val settingsIntent = Intent(
-                android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                Uri.parse("package:$pkg")
-            ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            context.applicationContext.startActivity(settingsIntent)
+            context.applicationContext.startActivity(appSettingsIntent(pkg))
             toastOnMain(R.string.toast_uninstall_open_settings)
         } catch (e: Exception) {
             toastOnMain(R.string.toast_uninstall_failed)
@@ -568,6 +582,10 @@ class AppRepository(private val context: Context, private val prefs: Prefs) {
                 cachedAll = null
                 iconPngCache.clear()
             }
+            // v1.4.0 AUTO GAME MODE: a package install/remove/replace
+            // can change which apps are games — drop the cached game
+            // list too (GameMode.invalidateCache).
+            GameMode.invalidateCache()
         }
 
         /** LRU cache of encoded icon PNGs (see [AppRepository.appIconPng]):

@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Cast (v1.4.0): show a phone photo / video fullscreen on the TV.
+  Kept in its own file — do not merge into strings.xml.
+-->
+<resources>
+    <string name="tab_cast">العرض</string>
+    <string name="cast_title">اعرض صور وفيديوهات على الشاشة</string>
+    <string name="cast_description">اختار صورة أو فيديو من موبايلك وهيظهر بملء الشاشة على التلفزيون. اختار كذا صورة وقلّب بينهم بالريموت.</string>
+    <string name="cast_pick_photos">اعرض صور</string>
+    <string name="cast_pick_video">اعرض فيديو</string>
+    <string name="cast_stop">إيقاف العرض</string>
+    <string name="cast_stopping">جارٍ الإيقاف…</string>
+    <string name="cast_stopped">تم إيقاف العرض</string>
+    <string name="cast_sent">بيتعرض على الشاشة دلوقتي</string>
+    <string name="cast_failed">مقدرش يبعت للشاشة</string>
+    <string name="cast_not_connected">اتصل بالشاشة الأول</string>
+    <string name="cast_sending_photo">جارٍ إرسال الصورة %1$d من %2$d…</string>
+    <string name="cast_sending_video">جارٍ إرسال الفيديو… %1$d٪</string>
+    <string name="cast_sending_video_unknown">جارٍ إرسال الفيديو… الجزء %1$d</string>
+    <string name="cast_video_too_large">الفيديو كبير أوي (الحد الأقصى 256 ميجا)</string>
+</resources>

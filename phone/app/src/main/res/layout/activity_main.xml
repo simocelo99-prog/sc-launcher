@@ -222,6 +222,20 @@
                 android:text="@string/tab_backup"
                 android:textColor="@color/text"
                 android:textSize="11sp" />
+
+            <Button
+                android:id="@+id/tab_cast"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:background="@drawable/tab_button"
+                android:drawableTop="@drawable/ic_tab_cast"
+                android:drawablePadding="4dp"
+                android:minWidth="96dp"
+                android:paddingTop="8dp"
+                android:paddingBottom="8dp"
+                android:text="@string/tab_cast"
+                android:textColor="@color/text"
+                android:textSize="11sp" />
         </LinearLayout>
     </HorizontalScrollView>
 

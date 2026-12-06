@@ -180,6 +180,16 @@ class Prefs(context: Context) {
     var weatherFetchedAt: Long
         get() = sp.getLong(KEY_WEATHER_FETCHED_AT, 0L)
         set(v) = sp.edit().putLong(KEY_WEATHER_FETCHED_AT, v).apply()
+    /**
+     * Cached 3-day forecast (v1.4.0), one string encoded by
+     * [WeatherFetcher.encodeForecast] ("yyyy-MM-dd,high,low,code;...").
+     * "" = never fetched. Shares [weatherFetchedAt] with the current
+     * temperature — same fetch, same 2 h refresh; a failed fetch never
+     * clears it, so the last-known REAL forecast stays on screen.
+     */
+    var weatherForecast: String
+        get() = sp.getString(KEY_WEATHER_FORECAST, "") ?: ""
+        set(v) = sp.edit().putString(KEY_WEATHER_FORECAST, v).apply()
 
     /** True once a real temperature has been fetched at least once. */
     fun hasWeatherCache(): Boolean =
@@ -277,6 +287,46 @@ class Prefs(context: Context) {
         get() = sp.getBoolean(KEY_PERF_MODE, false)
         set(v) = sp.edit().putBoolean(KEY_PERF_MODE, v).apply()
 
+    // ---- Auto Game Mode (v1.4.0) ----
+    /** True while a game session is active (a game was launched and
+     * the user has not returned home since). */
+    var gameModeActive: Boolean
+        get() = sp.getBoolean(KEY_GAME_MODE_ACTIVE, false)
+        set(v) = sp.edit().putBoolean(KEY_GAME_MODE_ACTIVE, v).apply()
+    /** Performance Mode state from before the active game session, so
+     * returning home can restore it exactly. */
+    var gameModePrevPerf: Boolean
+        get() = sp.getBoolean(KEY_GAME_MODE_PREV_PERF, false)
+        set(v) = sp.edit().putBoolean(KEY_GAME_MODE_PREV_PERF, v).apply()
+    /** Package of the game whose exit should offer the
+     * picture-settings prompt (null = no prompt pending). Consumed
+     * on return home — one offer per game session. */
+    var gameModePromptPkg: String?
+        get() = sp.getString(KEY_GAME_MODE_PROMPT_PKG, null)
+        set(v) = sp.edit().putString(KEY_GAME_MODE_PROMPT_PKG, v).apply()
+    /** User chose "Don't ask again" on the Game Mode prompt: never
+     * offer the picture-settings switch again (the Performance Mode
+     * auto-switch still applies). */
+    var gameModeNoPrompt: Boolean
+        get() = sp.getBoolean(KEY_GAME_MODE_NO_PROMPT, false)
+        set(v) = sp.edit().putBoolean(KEY_GAME_MODE_NO_PROMPT, v).apply()
+
+    // ---- Adhan alert at prayer time (v1.4.0) ----
+    /** The adhan banner itself. Default ON (the feature was requested). */
+    var adhanAlertEnabled: Boolean
+        get() = sp.getBoolean(KEY_ADHAN_ALERT, true)
+        set(v) = sp.edit().putBoolean(KEY_ADHAN_ALERT, v).apply()
+    /** The adhan sound, separate from the banner: the user can have the
+     * banner without sound. Default ON. */
+    var adhanSoundEnabled: Boolean
+        get() = sp.getBoolean(KEY_ADHAN_SOUND, true)
+        set(v) = sp.edit().putBoolean(KEY_ADHAN_SOUND, v).apply()
+    /** "yyyy-MM-dd|PrayerKey" of the last adhan alert actually shown —
+     * dedupe so a re-delivered alarm never shows the banner twice. */
+    var adhanLastFired: String
+        get() = sp.getString(KEY_ADHAN_LAST_FIRED, "") ?: ""
+        set(v) = sp.edit().putString(KEY_ADHAN_LAST_FIRED, v).apply()
+
     // ---- In-app self-update (v1.2) ----
     /** Automatic check for a newer release on launch. Default ON. */
     var autoUpdateCheck: Boolean
@@ -330,6 +380,7 @@ class Prefs(context: Context) {
         const val KEY_WEATHER_TEMP = "weather_temp_c"
         const val KEY_WEATHER_CODE = "weather_code"
         const val KEY_WEATHER_FETCHED_AT = "weather_fetched_at"
+        const val KEY_WEATHER_FORECAST = "weather_forecast"
         const val KEY_ICON_SIZE = "icon_size"
         const val KEY_ICON_SHAPE = "icon_shape"
         const val KEY_ICON_STYLE = "icon_style"
@@ -344,7 +395,14 @@ class Prefs(context: Context) {
         const val KEY_KIDS_ALLOWED = "kids_allowed"
         const val KEY_KIDS_PIN = "kids_pin"
         const val KEY_PERF_MODE = "performance_mode"
+        const val KEY_GAME_MODE_ACTIVE = "game_mode_active"
+        const val KEY_GAME_MODE_PREV_PERF = "game_mode_prev_perf"
+        const val KEY_GAME_MODE_PROMPT_PKG = "game_mode_prompt_pkg"
+        const val KEY_GAME_MODE_NO_PROMPT = "game_mode_no_prompt"
         const val KEY_AUTO_UPDATE_CHECK = "auto_update_check"
+        const val KEY_ADHAN_ALERT = "adhan_alert_enabled"
+        const val KEY_ADHAN_SOUND = "adhan_sound_enabled"
+        const val KEY_ADHAN_LAST_FIRED = "adhan_last_fired"
         const val KEY_LAST_SHOWN_UPDATE_CODE = "last_shown_update_code"
         const val KEY_DISMISSED_UPDATE_CODE = "dismissed_update_code"
         const val KEY_PAIR_CODE = "pairing_code"

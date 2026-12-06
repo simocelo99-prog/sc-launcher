@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Auto Game Mode (v1.4.0) — kept in its own file so parallel feature
+     workers don't collide on strings.xml. English is the fallback:
+     a missing Arabic string falls back to its English value. -->
+<resources>
+    <string name="gamemode_prompt_title">Game Mode was on for %1$s</string>
+    <string name="gamemode_prompt_message">Performance Mode was switched on while you played, and is now back to your previous setting. For smoother play, switch the TV picture to Game mode — that setting lives in the TV\'s system picture settings, so this button just opens that screen for you.</string>
+    <string name="gamemode_open_picture_settings">Open picture settings</string>
+    <string name="gamemode_dont_ask_again">Don\'t ask again</string>
+    <string name="gamemode_not_now">Not now</string>
+</resources>

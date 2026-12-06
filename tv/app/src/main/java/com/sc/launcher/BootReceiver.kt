@@ -30,5 +30,14 @@ class BootReceiver : BroadcastReceiver() {
             // System refused the early start (Android 12+ background
             // restriction): the service starts when the home UI opens.
         }
+        // v1.4.0 ADHAN ALERT: alarms do not survive a reboot, so
+        // re-schedule the next prayer-time alarm here (best effort —
+        // MainActivity.onCreate re-runs the same call when home opens).
+        try {
+            AdhanAlert.scheduleNext(context)
+        } catch (e: Exception) {
+            // Never break boot over the alert: home still opens and
+            // re-schedules it.
+        }
     }
 }

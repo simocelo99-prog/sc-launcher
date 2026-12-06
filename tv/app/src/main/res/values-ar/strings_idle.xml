@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Elegant idle screen / screensaver (v1.4.0) — Arabic.
+     %1$s = remaining time ("1:24"). -->
+<resources>
+    <string name="idle_prayer_in">بعد %1$s</string>
+    <string name="idle_prayer_tomorrow">غدًا</string>
+</resources>

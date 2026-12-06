@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Hijri date on home (v1.4.0) — kept in its own file so feature
+     workers do not collide on strings.xml.
+     %1$s = day, %2$s = month name, %3$s = year. The month names are
+     transliterations (no diacritics), NOT the API's raw month strings —
+     the date itself (day/month/year numbers) always comes from the
+     Aladhan response, never computed locally. -->
+<resources>
+    <string name="hijri_date_format">%1$s %2$s %3$sH</string>
+    <string name="hijri_month_1">Muharram</string>
+    <string name="hijri_month_2">Safar</string>
+    <string name="hijri_month_3">Rabi al-Awwal</string>
+    <string name="hijri_month_4">Rabi al-Thani</string>
+    <string name="hijri_month_5">Jumada al-Ula</string>
+    <string name="hijri_month_6">Jumada al-Akhirah</string>
+    <string name="hijri_month_7">Rajab</string>
+    <string name="hijri_month_8">Sha\'ban</string>
+    <string name="hijri_month_9">Ramadan</string>
+    <string name="hijri_month_10">Shawwal</string>
+    <string name="hijri_month_11">Dhul-Qi\'dah</string>
+    <string name="hijri_month_12">Dhul-Hijjah</string>
+</resources>

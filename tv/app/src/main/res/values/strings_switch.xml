@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Quick-switch between the last two apps (v1.4.0, AppSwitcher).
+         Own file so other v1.4.0 workers sharing the tree never clash
+         on strings.xml. Language follows TvLocale (values-ar below). -->
+    <string name="switch_previous_app">⇄ Switch to previous app</string>
+    <string name="switch_previous_app_named">⇄ Switch to %1$s</string>
+    <string name="switch_no_previous">No previous app yet — open an app first, then switch back to it from here</string>
+</resources>

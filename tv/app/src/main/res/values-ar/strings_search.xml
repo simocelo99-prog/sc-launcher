@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- App search strings (v1.4.0) — Arabic. Own file, same as values. -->
+<resources>
+    <string name="search_pill">بحث</string>
+    <string name="search_title">بحث عن التطبيقات</string>
+    <string name="search_hint">اكتب اسم التطبيق…</string>
+    <string name="search_clear">مسح</string>
+    <string name="search_no_results">لا توجد تطبيقات مطابقة</string>
+    <string name="search_results_count">%1$d تطبيق</string>
+</resources>

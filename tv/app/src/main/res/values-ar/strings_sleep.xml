@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Sleep timer (v1.4.0) strings — Arabic. SAME names and format
+     arguments as res/values/strings_sleep.xml. -->
+<resources>
+    <string name="sleep_timer_title">مؤقت النوم</string>
+    <string name="sleep_timer_minutes">%1$d دقيقة</string>
+    <string name="sleep_timer_cancel">إيقاف المؤقت</string>
+    <string name="sleep_timer_row_off">مؤقت النوم: متوقف</string>
+    <string name="sleep_timer_row_left">مؤقت النوم: متبقٍّ %1$s</string>
+    <string name="sleep_timer_remaining_min">%1$d دقيقة</string>
+    <string name="sleep_timer_started">تم تشغيل مؤقت النوم: %1$s — سيتم إطفاء الشاشة عند انتهائه</string>
+    <string name="sleep_timer_cancelled">تم إيقاف مؤقت النوم</string>
+    <string name="sleep_timer_already_off">مؤقت النوم متوقف بالفعل</string>
+    <string name="sleep_timer_needs_admin">مؤقت النوم يحتاج إلى تفعيل مسؤول الجهاز لإطفاء الشاشة — جارٍ فتح شاشة التفعيل</string>
+</resources>

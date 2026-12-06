@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Cast (v1.4.0): show a phone photo / video fullscreen on the TV.
+  Kept in its own file — do not merge into strings.xml.
+-->
+<resources>
+    <string name="tab_cast">Cast</string>
+    <string name="cast_title">Cast photos &amp; videos</string>
+    <string name="cast_description">Pick a photo or video on your phone — it shows fullscreen on the TV. Pick several photos and browse them with the remote.</string>
+    <string name="cast_pick_photos">Cast photos</string>
+    <string name="cast_pick_video">Cast video</string>
+    <string name="cast_stop">Stop casting</string>
+    <string name="cast_stopping">Stopping…</string>
+    <string name="cast_stopped">Casting stopped</string>
+    <string name="cast_sent">Showing on TV</string>
+    <string name="cast_failed">Couldn\'t send to the TV</string>
+    <string name="cast_not_connected">Connect to the TV first</string>
+    <string name="cast_sending_photo">Sending photo %1$d of %2$d…</string>
+    <string name="cast_sending_video">Sending video… %1$d%%</string>
+    <string name="cast_sending_video_unknown">Sending video… chunk %1$d</string>
+    <string name="cast_video_too_large">Video is too large (max 256 MB)</string>
+</resources>

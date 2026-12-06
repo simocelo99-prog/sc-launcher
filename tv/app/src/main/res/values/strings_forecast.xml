@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 3-day weather forecast (v1.4.0) — kept in its own file so feature
+     workers do not collide on strings.xml.
+     forecast_today = label for the first forecast row (today);
+     days 2–3 use the real weekday name in the launcher's language
+     (see MainActivity.forecastDayLabel), not a string resource. -->
+<resources>
+    <string name="forecast_today">Today</string>
+</resources>

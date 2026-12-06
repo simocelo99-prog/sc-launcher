@@ -1,0 +1,365 @@
+package com.sc.launcher
+
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.os.Build
+import android.os.Bundle
+import android.text.Editable
+import android.text.TextWatcher
+import android.view.KeyEvent
+import android.view.View
+import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputMethodManager
+import android.widget.EditText
+import android.widget.ImageView
+import android.widget.TextView
+import androidx.appcompat.app.AppCompatActivity
+import androidx.recyclerview.widget.GridLayoutManager
+import androidx.recyclerview.widget.RecyclerView
+import java.util.Locale
+
+/**
+ * App search (v1.4.0) — search installed apps by name, from the TV.
+ *
+ * Opened from the Search pill on the home top bar (MainActivity) or
+ * from the Apps grid header (AppsActivity). All logic lives here; the
+ * two callers only start this activity (see the "v1.4.0 SEARCH" hook
+ * comments there).
+ *
+ * KEYBOARD (no Leanback dependency in this app, by design — see
+ * build.gradle): a plain EditText. Focusing it opens the system's
+ * on-screen TV keyboard (Gboard TV on Google TV), which is fully
+ * D-pad driven — arrows move across its keys, OK types. There is no
+ * custom on-screen keyboard to build or maintain, and no extra
+ * dependency. Typing on the phone is NOT wired up: that would need a
+ * phone-app + server-protocol change, and the TV-side search is the
+ * requirement; the phone remote's arrows/OK still navigate this
+ * screen exactly like the physical remote (RemoteBus synthetic keys
+ * flow through the same focus movement).
+ *
+ * MATCHING: the app's label as shown on the tile, case-insensitive
+ * (lowercase with the device locale — Arabic has no case, so Arabic
+ * labels match as typed; English matches regardless of case). The
+ * package name is ALSO matched as a fallback, so "netflix" still
+ * finds Netflix even if its label is shown localized. Empty query =
+ * the full list (same list as the Apps grid: all visible apps, or
+ * Kids-allowed apps only in Kids Mode — hidden apps never appear).
+ *
+ * REMOTE ONLY: EditText -> Clear pill -> result tiles are all
+ * D-pad reachable with the Neon focus frame (FocusHelper). Down from
+ * the EditText jumps to the first result tile; Up from the first
+ * result row returns to the EditText. OK on a result launches it
+ * IMMEDIATELY — no animation gates the launch (same launch gate as
+ * AppsActivity: a PIN-locked app opens KidsPinActivity first).
+ *
+ * AUTO-CLOSE: an app launched from here exits back HERE, not to the
+ * home dock, so onResume schedules the same shared auto-close as
+ * MainActivity / AppsActivity (see AutoClose) — otherwise the
+ * just-exited app would never be killed.
+ */
+class AppSearchActivity : AppCompatActivity() {
+
+    private lateinit var prefs: Prefs
+    private lateinit var repo: AppRepository
+    private lateinit var searchInput: EditText
+    private lateinit var clearButton: View
+    private lateinit var resultCount: TextView
+    private lateinit var emptyView: TextView
+    private lateinit var grid: RecyclerView
+
+    /** True while this activity is resumed on top (see MainActivity.launcherResumed). */
+    private var searchResumed = false
+
+    /** Full unfiltered list (visible apps, or Kids-allowed in Kids Mode). */
+    private var allApps: List<AppInfo> = emptyList()
+    /** Currently shown list (allApps filtered by the query). */
+    private var shownApps: List<AppInfo> = emptyList()
+    private var gridAdapter: SearchAdapter? = null
+    private var gridFontScale: Float = -1f
+
+    /** App installed/removed while search is open: drop the app-list
+     * cache (shared process-wide) and re-apply the current filter. */
+    private val packageReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            if (intent?.action in listOf(
+                    Intent.ACTION_PACKAGE_ADDED,
+                    Intent.ACTION_PACKAGE_REMOVED,
+                    Intent.ACTION_PACKAGE_REPLACED
+                )
+            ) {
+                AppRepository.invalidateCache()
+                reloadAll()
+            }
+        }
+    }
+
+    override fun attachBaseContext(newBase: Context) {
+        // Follows the launcher's language setting (TvLocale) like every
+        // other activity, so hints / counts / empty text render in the
+        // chosen language with proper RTL layout direction.
+        super.attachBaseContext(TvLocale.wrap(newBase))
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        setContentView(R.layout.activity_app_search)
+        prefs = Prefs(this)
+        repo = AppRepository(this, prefs)
+        FocusHelper.accent = prefs.accentColor
+        FocusHelper.iconShape = prefs.iconShape
+        FocusHelper.iconStyle = prefs.iconStyle
+        FocusHelper.performanceMode = prefs.performanceMode
+        findViewById<WallpaperView>(R.id.wallpaper).apply {
+            level = prefs.wallpaperLevel
+            accent = prefs.accentColor
+            staticOnly = prefs.performanceMode
+        }
+
+        searchInput = findViewById(R.id.searchInput)
+        clearButton = findViewById(R.id.searchClear)
+        resultCount = findViewById(R.id.searchResultCount)
+        emptyView = findViewById(R.id.searchEmpty)
+        grid = findViewById(R.id.searchGrid)
+        grid.layoutManager = GridLayoutManager(this, 6)
+
+        // The search field itself gets the Neon frame too, so the user
+        // can always see where the focus is.
+        FocusHelper.attach(searchInput, 16f)
+        FocusHelper.attach(clearButton, 16f)
+
+        // Live filtering: every keystroke re-filters the already-loaded
+        // list — no PackageManager query per keystroke (loadAll() is
+        // cached in AppRepository), so typing stays instant.
+        searchInput.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
+            override fun afterTextChanged(s: Editable?) = applyFilter()
+        })
+        // Search key on the soft keyboard: dismiss it and move focus to
+        // the first result, so the user can pick with the remote.
+        searchInput.setOnEditorActionListener { _, actionId, _ ->
+            if (actionId == EditorInfo.IME_ACTION_SEARCH) {
+                hideKeyboard()
+                focusFirstResult()
+                true
+            } else false
+        }
+        // Down from the text field: the EditText would otherwise keep
+        // the key (single-line, so there is no cursor line to move to —
+        // but the framework does not always move focus on its own when
+        // an IME is open). Jump explicitly to the first result tile.
+        searchInput.setOnKeyListener { _, keyCode, event ->
+            if (event.action == KeyEvent.ACTION_DOWN && keyCode == KeyEvent.KEYCODE_DPAD_DOWN) {
+                hideKeyboard()
+                focusFirstResult()
+            } else false
+        }
+        // Clear pill: empty the query (full list returns) and put focus
+        // back in the text field with the keyboard up.
+        clearButton.setOnClickListener {
+            searchInput.setText("")
+            searchInput.requestFocus()
+            showKeyboard()
+        }
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            registerReceiver(
+                packageReceiver,
+                IntentFilter().apply {
+                    addAction(Intent.ACTION_PACKAGE_ADDED)
+                    addAction(Intent.ACTION_PACKAGE_REMOVED)
+                    addAction(Intent.ACTION_PACKAGE_REPLACED)
+                    addDataScheme("package")
+                },
+                Context.RECEIVER_NOT_EXPORTED
+            )
+        } else {
+            @Suppress("DEPRECATION")
+            registerReceiver(
+                packageReceiver,
+                IntentFilter().apply {
+                    addAction(Intent.ACTION_PACKAGE_ADDED)
+                    addAction(Intent.ACTION_PACKAGE_REMOVED)
+                    addAction(Intent.ACTION_PACKAGE_REPLACED)
+                    addDataScheme("package")
+                }
+            )
+        }
+
+        savedInstanceState?.getString(KEY_QUERY)?.let { searchInput.setText(it) }
+        reloadAll()
+        // Entry point: the text field is focused and the TV keyboard
+        // opens, so the user can start typing immediately.
+        searchInput.requestFocus()
+        searchInput.post { showKeyboard() }
+    }
+
+    override fun onDestroy() {
+        super.onDestroy()
+        try { unregisterReceiver(packageReceiver) } catch (e: Exception) { }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        searchResumed = true
+        // v1.4.0 AUTO GAME MODE: an app launched from this screen
+        // exits back HERE — restore the pre-game Performance Mode
+        // state and remember the game for the picture-settings offer.
+        val exitedGamePkg = GameMode.onReturnHome(prefs)
+        // Picks up installs / uninstalls / hides done elsewhere, and
+        // re-applies the current query on top of the fresh list.
+        reloadAll()
+        // v1.3.2 AUTO-CLOSE (shared helper): an app launched from this
+        // screen exits back HERE — kill it the moment the user lands
+        // back, exactly as the home dock and the Apps grid do.
+        AutoClose.scheduleAutoClose(this, grid) { searchResumed }
+        // v1.4.0 AUTO GAME MODE: offer the Game picture-mode switch
+        // for the game just exited (posted after layout).
+        exitedGamePkg?.let { pkg -> grid.post { GameMode.maybeShowPrompt(this, prefs, pkg) } }
+    }
+
+    override fun onPause() {
+        super.onPause()
+        searchResumed = false
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putString(KEY_QUERY, searchInput.text.toString())
+    }
+
+    /** Reload the full list from AppRepository and re-apply the query. */
+    private fun reloadAll() {
+        allApps = if (prefs.kidsMode) {
+            repo.loadAll().filter { it.packageName in prefs.kidsAllowed && !it.hidden }
+        } else repo.loadVisible()
+        applyFilter()
+    }
+
+    /**
+     * Live filter. Empty query (or only whitespace) shows the FULL
+     * list; otherwise the label — the name as shown on the tile —
+     * must contain the query, case-insensitively. The package name is
+     * matched the same way as a fallback (a localized label can hide
+     * the familiar English name). No fake data: both sides come from
+     * the real installed-app list.
+     */
+    private fun applyFilter() {
+        val query = searchInput.text.toString().trim().lowercase(Locale.getDefault())
+        shownApps = if (query.isEmpty()) {
+            allApps
+        } else {
+            allApps.filter { app ->
+                app.label.lowercase(Locale.getDefault()).contains(query) ||
+                    app.packageName.lowercase(Locale.getDefault()).contains(query)
+            }
+        }
+        val fontScale = prefs.fontScale()
+        if (gridAdapter == null || gridFontScale != fontScale) {
+            gridFontScale = fontScale
+            gridAdapter = SearchAdapter(shownApps, fontScale, ::launchGated)
+            grid.adapter = gridAdapter
+        } else {
+            gridAdapter!!.updateItems(shownApps)
+        }
+        // Count + empty state: the count is a real count of the shown
+        // list; the empty view replaces the grid (which would otherwise
+        // be a blank, focus-less screen) when nothing matches.
+        resultCount.text = getString(R.string.search_results_count, shownApps.size)
+        if (shownApps.isEmpty()) {
+            emptyView.visibility = View.VISIBLE
+            grid.visibility = View.GONE
+        } else {
+            emptyView.visibility = View.GONE
+            grid.visibility = View.VISIBLE
+        }
+    }
+
+    /** Focus the first result tile (no-op when there are no results). */
+    private fun focusFirstResult(): Boolean {
+        if (shownApps.isEmpty()) return false
+        grid.post {
+            val child = grid.getChildAt(0) ?: return@post
+            child.requestFocus()
+        }
+        return true
+    }
+
+    private fun showKeyboard() {
+        try {
+            val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
+            imm.showSoftInput(searchInput, InputMethodManager.SHOW_IMPLICIT)
+        } catch (e: Exception) {
+        }
+    }
+
+    private fun hideKeyboard() {
+        try {
+            val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
+            imm.hideSoftInputFromWindow(searchInput.windowToken, 0)
+        } catch (e: Exception) {
+        }
+    }
+
+    /**
+     * Launch gate (same as AppsActivity): a PIN-locked app opens the
+     * D-pad PIN entry screen first; unlocked apps launch IMMEDIATELY —
+     * no animation may gate this call.
+     */
+    private fun launchGated(app: AppInfo) {
+        if (prefs.isLocked(app.packageName)) {
+            startActivity(
+                Intent(this, KidsPinActivity::class.java)
+                    .putExtra("mode", "unlock")
+                    .putExtra("package", app.packageName)
+                    .putExtra("label", app.label)
+            )
+        } else if (!repo.launch(app.packageName)) {
+            repo.toastNotInstalled()
+        }
+    }
+
+    /** Result tiles: same tile layout + focus frame as the Apps grid. */
+    private class SearchAdapter(
+        private var items: List<AppInfo>,
+        private val fontScale: Float,
+        private val onClick: (AppInfo) -> Unit
+    ) : RecyclerView.Adapter<SearchAdapter.VH>() {
+        class VH(val view: View) : RecyclerView.ViewHolder(view) {
+            val icon: ImageView = view.findViewById(R.id.gridIcon)
+            val label: TextView = view.findViewById(R.id.gridLabel)
+            val fav: TextView = view.findViewById(R.id.gridFav)
+            val lock: TextView = view.findViewById(R.id.gridLock)
+            var app: AppInfo? = null
+        }
+        fun updateItems(newItems: List<AppInfo>) {
+            items = newItems
+            notifyDataSetChanged()
+        }
+        override fun onCreateViewHolder(parent: android.view.ViewGroup, viewType: Int): VH {
+            val v = android.view.LayoutInflater.from(parent.context)
+                .inflate(R.layout.item_grid_app, parent, false)
+            val h = VH(v)
+            h.label.textSize = 18f * fontScale
+            FocusHelper.attach(v)
+            v.setOnClickListener { h.app?.let { onClick(it) } }
+            return h
+        }
+        override fun getItemCount() = items.size
+        override fun onBindViewHolder(h: VH, position: Int) {
+            val app = items[position]
+            h.app = app
+            if (app.icon != null) h.icon.setImageDrawable(app.icon)
+            h.label.text = app.label
+            h.fav.visibility = if (app.favorite) View.VISIBLE else View.GONE
+            h.lock.visibility = if (app.locked) View.VISIBLE else View.GONE
+            h.view.tag = "app:${app.packageName}"
+        }
+    }
+
+    companion object {
+        private const val KEY_QUERY = "search_query"
+    }
+}

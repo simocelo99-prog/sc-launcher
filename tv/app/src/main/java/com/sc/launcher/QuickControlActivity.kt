@@ -1,5 +1,6 @@
 package com.sc.launcher
 
+import android.Manifest
 import android.content.Context
 import android.content.Intent
 import android.media.AudioManager
@@ -16,6 +17,7 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 
 /**
@@ -41,10 +43,25 @@ import androidx.appcompat.app.AppCompatActivity
 class QuickControlActivity : AppCompatActivity() {
 
     private lateinit var prefs: Prefs
+    private lateinit var repo: AppRepository
     private lateinit var panel: LinearLayout
     private lateinit var wifiRow: TextView
     private lateinit var volumeRow: TextView
     private lateinit var brightnessRow: TextView
+
+    // ---- Bluetooth quick-connect (v1.4.0) — HOOK ----
+    // All Bluetooth logic lives in BluetoothQuickConnect.kt; this activity
+    // only hosts its section, supplies the permission launcher, and drives
+    // its start/stop lifecycle. No other Quick Control code is touched.
+    private lateinit var bluetoothQuickConnect: BluetoothQuickConnect
+    private lateinit var bluetoothSection: LinearLayout
+
+    /** BLUETOOTH_CONNECT runtime permission (Android 12+, targetSdk 34). */
+    private val bluetoothPermissionLauncher =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+            bluetoothQuickConnect.onPermissionResult(granted)
+        }
+    private lateinit var sleepRow: TextView // sleep timer (v1.4.0)
 
     /**
      * Settings.System.canWrite() exists only from API 23 (Marshmallow).
@@ -68,6 +85,21 @@ class QuickControlActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         prefs = Prefs(this)
+        repo = AppRepository(this, prefs)
+        // Bluetooth quick-connect (v1.4.0) — HOOK: created here so
+        // buildPanel() below can host its section.
+        bluetoothQuickConnect = BluetoothQuickConnect(
+            activity = this,
+            onRequestPermission = {
+                // BLUETOOTH_CONNECT only exists as a runtime permission on
+                // Android 12+; below that it is install-time and the
+                // permission row never appears, so this never fires there.
+                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
+                    bluetoothPermissionLauncher.launch(Manifest.permission.BLUETOOTH_CONNECT)
+                }
+            },
+            onOpenBluetoothSettings = { safeStart(Intent(Settings.ACTION_BLUETOOTH_SETTINGS)) }
+        )
         FocusHelper.accent = prefs.accentColor
         FocusHelper.performanceMode = prefs.performanceMode
         FocusHelper.iconShape = prefs.iconShape
@@ -105,7 +137,17 @@ class QuickControlActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        // Bluetooth quick-connect (v1.4.0) — HOOK: (re)bind the A2DP proxy
+        // and receiver, then rebuild the panel so the list is fresh.
+        bluetoothQuickConnect.start()
         buildPanel() // refresh live values (e.g. after returning from system settings)
+    }
+
+    override fun onPause() {
+        // Bluetooth quick-connect (v1.4.0) — HOOK: unbind + unregister so
+        // no stale state is kept while Quick Control is not on screen.
+        bluetoothQuickConnect.stop()
+        super.onPause()
     }
 
     private fun buildPanel() {
@@ -227,12 +269,135 @@ class QuickControlActivity : AppCompatActivity() {
         optionRow(getString(R.string.quick_open_display_settings), false) {
             safeStart(Intent(Settings.ACTION_DISPLAY_SETTINGS))
         }
+
+        // ---- Picture Mode (v1.4.0, PictureMode.kt) ----
+        // Honest shortcut only: there is no public API to set the picture
+        // mode, so this just opens the system picture/display settings
+        // where the user picks the mode (Cinema / Sports / Standard /
+        // Vivid, ...). It never sets or shows a mode itself.
+        optionRow(getString(R.string.quick_picture_mode), false) {
+            PictureMode.openPictureSettings(this)
+        }
+
+        // ---- Quick-switch (v1.4.0, AppSwitcher) ----
+        // Last row: jump back to the previous app. Same optionRow as
+        // every other row, so it is D-pad focusable with the Neon
+        // frame. The label names the real target app when one is
+        // known ("Switch to Netflix"); with no previous app it shows
+        // the plain label and the tap toasts instead of faking a
+        // switch. buildPanel() rebuilds on every onResume, so the
+        // label is always the current previous app.
+        optionRow(switchLabel(), false) {
+            AppSwitcher.switchPrevious(this, repo, prefs)
+        }
+
+        // ---- Sleep timer (v1.4.0) — SLEEP TIMER HOOK: one call; all
+        // timer logic lives in SleepTimer.kt, this only builds the row. ----
+        addSleepTimerRow()
+
+        // ---- Bluetooth quick-connect (v1.4.0) — HOOK ----
+        // One small insertion: the whole section (paired audio devices,
+        // real states, one-tap connect/disconnect) is built and refreshed
+        // by BluetoothQuickConnect.render(); see that file.
+        bluetoothSection = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            )
+        }
+        panel.addView(bluetoothSection)
+        bluetoothQuickConnect.render(bluetoothSection)
+
         panel.post {
             for (i in 0 until panel.childCount) {
                 val v = panel.getChildAt(i)
                 if (v.isFocusable) { v.requestFocus(); break }
             }
         }
+    }
+
+    /** Quick-switch row label (v1.4.0): names the real target app
+     * when one is known, plain label otherwise (never a fake name). */
+    private fun switchLabel(): String {
+        val label = AppSwitcher.previousLabel(this, repo, prefs)
+        return if (label != null) getString(R.string.switch_previous_app_named, label)
+        else getString(R.string.switch_previous_app)
+    }
+
+    // ---- Sleep timer (v1.4.0) — row + duration menu. All timer logic
+    // (persist, alarm, fire, countdown text) lives in SleepTimer.kt. ----
+    private fun addSleepTimerRow() {
+        // If the user just enabled the device admin from the activation
+        // screen we opened, the duration they picked starts now.
+        SleepTimer.startPendingIfPossible(this)?.let { minutes ->
+            Toast.makeText(
+                this,
+                getString(
+                    R.string.sleep_timer_started,
+                    getString(R.string.sleep_timer_minutes, minutes)
+                ),
+                Toast.LENGTH_SHORT
+            ).show()
+        }
+        // Re-arm the alarm for any persisted timer, so a countdown shown
+        // here is always backed by a real scheduled alarm (e.g. after a
+        // force-stop cleared it).
+        SleepTimer.rearmIfNeeded(this)
+        sleepRow = TextView(this).apply {
+            textSize = 20f * prefs.fontScale()
+            setTextColor(android.graphics.Color.WHITE)
+            gravity = Gravity.CENTER
+            setPadding(24, 18, 24, 18)
+            isFocusable = true
+            isFocusableInTouchMode = true
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = 8 }
+        }
+        FocusHelper.attach(sleepRow, 12f)
+        SleepTimer.bindCountdownRow(sleepRow)
+        sleepRow.setOnClickListener { showSleepTimerMenu() }
+        panel.addView(sleepRow)
+    }
+
+    private fun showSleepTimerMenu() {
+        val entries = mutableListOf<NeonMenu.Entry>()
+        for (minutes in SleepTimer.DURATIONS) {
+            entries += NeonMenu.Entry(getString(R.string.sleep_timer_minutes, minutes)) {
+                when (SleepTimer.requestStart(this, minutes)) {
+                    SleepTimer.StartResult.STARTED -> Toast.makeText(
+                        this,
+                        getString(
+                            R.string.sleep_timer_started,
+                            getString(R.string.sleep_timer_minutes, minutes)
+                        ),
+                        Toast.LENGTH_SHORT
+                    ).show()
+                    SleepTimer.StartResult.NEEDS_ADMIN -> {
+                        // Same activation flow as Settings > Power (v1.3.8):
+                        // the system ACTION_ADD_DEVICE_ADMIN screen. The
+                        // picked duration is kept pending and starts
+                        // automatically when this screen resumes with the
+                        // admin enabled (see addSleepTimerRow above).
+                        Toast.makeText(this, getString(R.string.sleep_timer_needs_admin), Toast.LENGTH_LONG).show()
+                        safeStart(PowerAdmin.enableIntent(this))
+                    }
+                }
+                SleepTimer.refreshRow(sleepRow)
+            }
+        }
+        entries += NeonMenu.Entry(getString(R.string.sleep_timer_cancel)) {
+            if (SleepTimer.isActive(this)) {
+                SleepTimer.cancel(this)
+                Toast.makeText(this, getString(R.string.sleep_timer_cancelled), Toast.LENGTH_SHORT).show()
+            } else {
+                Toast.makeText(this, getString(R.string.sleep_timer_already_off), Toast.LENGTH_SHORT).show()
+            }
+            SleepTimer.refreshRow(sleepRow)
+        }
+        NeonMenu.show(this, getString(R.string.sleep_timer_title), entries)
     }
 
     private fun optionRow(label: String, selected: Boolean, onClick: () -> Unit): TextView {

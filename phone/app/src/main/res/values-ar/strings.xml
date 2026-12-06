@@ -7,7 +7,7 @@
      here. Adding another language later is just a new values-xx folder. -->
 <resources>
     <string name="app_name">SC Launcher Remote</string>
-    <string name="app_version">1.2.4</string>
+    <string name="app_version">1.2.5</string>
     <!-- Premium Edition branding shown under the app name in the header. -->
     <string name="premium_edition">ريموت • مميز</string>
     <string name="about_title">حول SC Launcher Remote</string>

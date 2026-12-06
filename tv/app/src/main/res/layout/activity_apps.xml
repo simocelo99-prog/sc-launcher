@@ -41,6 +41,37 @@
                 android:text="@string/hint_apps_grid"
                 android:textColor="@color/text_dim"
                 android:textSize="16sp" />
+            <View android:layout_width="0dp" android:layout_height="1dp" android:layout_weight="1" />
+            <!-- v1.4.0 SEARCH: Search pill — OK opens AppSearchActivity
+                 (search installed apps by name). Same pill style as the
+                 home top bar, focusable with the Neon frame. -->
+            <LinearLayout
+                android:id="@+id/searchPill"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal"
+                android:gravity="center_vertical"
+                android:background="@drawable/tile_bg"
+                android:paddingStart="12dp"
+                android:paddingEnd="16dp"
+                android:paddingTop="8dp"
+                android:paddingBottom="8dp"
+                android:focusable="true"
+                android:focusableInTouchMode="true">
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="🔍"
+                    android:textColor="@color/white"
+                    android:textSize="20sp" />
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/search_pill"
+                    android:textColor="@color/white"
+                    android:textSize="18sp"
+                    android:layout_marginStart="8dp" />
+            </LinearLayout>
         </LinearLayout>
 
         <!-- Recent row (most recently used, max 8; hidden when empty) —

@@ -1,4 +1,4 @@
-# SC Launcher – Premium Edition (v1.3.9)
+# SC Launcher – Premium Edition (v1.4.0)
 
 Custom Android TV launcher for the Sharp 4T 65" Google TV — and for
 Android TV / TV boxes in general (API 21+, Leanback and non-Leanback).
@@ -8,7 +8,7 @@ fast and light for low-end Android TV. Completely free, SC branding
 throughout.
 
 - `tv/` — the native Kotlin TV app (package `com.sc.launcher`, minSdk 21,
-  targetSdk 34, version 1.3.8 code 14). See `tv/README.md` for the build.
+  targetSdk 34, version 1.4.0 code 15). See `tv/README.md` for the build.
 - The phone companion app implements the client side of the protocol
   below; both apps must implement it exactly as written here.
 
@@ -297,6 +297,25 @@ Phone also supports manual IP entry. After pairing, clients must send
 header `X-SC-Token` with the stored token on every call except
 `/api/pair` and `/api/ping`.
 
+### What's new in v1.4.0
+
+- **TV features (TV v1.4.0, phone v1.2.5):** sleep timer (30/60/90 min,
+  screen off via Device Admin); next-prayer countdown + Hijri date on
+  home (same Aladhan data, no new API call); app search (D-pad friendly,
+  system TV keyboard); Bluetooth quick-connect in Quick Control (paired
+  audio devices, real A2DP state); storage cleaner (real per-app cache
+  sizes, own-cache clear, App info page per app); picture mode (opens
+  system picture settings — no public API can set it directly);
+  quick-switch between the last two apps (Quick Control row + double
+  Home); adhan alert at prayer time (banner + cached adhan audio,
+  separate alert/sound toggles, no alert in Kids Mode); elegant idle
+  screen (clock, dates, weather, next prayer over wallpaper); auto
+  game mode (Performance Mode on game launch, restored on return home,
+  prompt to open picture settings); 3-day weather forecast (Open-Meteo
+  daily high/low); cast photos and videos from the phone (new Cast tab,
+  fullscreen viewer on the TV); built-in internet speed test in Device
+  Info (real Cloudflare-measured download + upload).
+
 ### What's new in v1.3.9
 
 - **Phone cleanup (phone v1.2.4, TV unchanged):** the header pills
@@ -420,6 +439,32 @@ app cannot inject keys into a foreground third-party app.
   1920×1080 before applying, saved to internal storage.
 - `POST /api/theme` `{"accent":"#RRGGBB"}` — sets the accent/glow colour.
 
+### Cast (photos & videos from the phone, v1.4.0)
+
+- `POST /api/cast` `{"type":"photo","data":"<base64 jpeg>","name":"..."}` —
+  one photo, shown fullscreen in the cast viewer. Base64 max ~3 MB
+  (same cap as wallpaper); the TV re-encodes to JPEG 85 at most
+  1920×1080 before saving. Answers `{"ok":true,"count":n}` — the
+  number of items in the current cast session.
+- `POST /api/cast/begin` `{"type":"video","name":"..."}` → starts a
+  chunked video upload, answers `{"ok":true,"id":"<uuid>"}`.
+- `POST /api/cast/chunk` `{"id":"...","index":n,"data":"<base64>"}` —
+  one ~512 KB chunk; chunks must arrive in order (a wrong index
+  answers `400 {"ok":false,"error":"bad_index"}` and the phone
+  aborts). A video that would pass 256 MB is refused the same way.
+- `POST /api/cast/end` `{"id":"..."}` — finishes the upload; the
+  video joins the session and the viewer opens on it.
+- `POST /api/cast/cancel` `{"id":"..."}` — drops one upload in
+  progress (temp file deleted); the session is untouched.
+- `POST /api/cast/clear` — ends the session: the viewer exits and
+  all cast files are deleted.
+- The viewer opens on top of whatever is showing and Back returns to
+  it; Left/Right (Up/Down too) walk the session, OK pauses a video.
+  The session holds at most 20 items — casting past that drops the
+  oldest. Cast files live under internal storage `cast/` and are
+  deleted when the viewer is dismissed; stale files are pruned when
+  the server starts.
+
 ### Personalization
 
 - `GET /api/personalization` →
@@ -457,7 +502,7 @@ app cannot inject keys into a foreground third-party app.
 
 ### Ping & device info
 
-`GET /api/ping` → `{"ok":true,"name":"SC Launcher","version":"1.3.8"}`.
+`GET /api/ping` → `{"ok":true,"name":"SC Launcher","version":"1.4.0"}`.
 
 `GET /api/device-info` →
 `{"model","androidVersion","ipAddress","storageTotalBytes","storageFreeBytes","ramTotalBytes","ramAvailableBytes","internetConnected"}`
@@ -573,7 +618,7 @@ D-pad PIN entry screen first; a correct PIN launches it.
 
 See `tv/README.md`. CI (`.github/workflows/build-apk.yml` for the TV app,
 `.github/workflows/build-phone-apk.yml` for the phone app) builds signed
-**release** APKs (v1.3.8 code 14, phone v1.2.4 code 7) with AGP 8.13.0 / Gradle 8.14.3 /
+**release** APKs (v1.4.0 code 15, phone v1.2.5 code 8) with AGP 8.13.0 / Gradle 8.14.3 /
 JDK 21 (same proven setup as SC Fast View), signed with the fixed
 SC Launcher release key (alias `sclauncher`, stored as GitHub secrets;
 backup under `~/workspace/sc-launcher-keystore/`).
@@ -629,7 +674,9 @@ against it, so do not change it without changing the apps too.
   `main`, wait for CI to go green, then create and push the tag
   `v<versionName>` pointing at that commit — the release workflow
   does the rest. Current release:
-  [v1.3.9](https://github.com/simocelo99-prog/sc-launcher/releases/tag/v1.3.9)
-  (TV `versionCode: 14`, phone `remoteVersionCode: 7` — phone-only
-  cleanup: header pills moved into Settings, connection status shown
-  once).
+  [v1.4.0](https://github.com/simocelo99-prog/sc-launcher/releases/tag/v1.4.0)
+  (TV `versionCode: 15`, phone `remoteVersionCode: 8` — sleep timer,
+  prayer countdown + Hijri date, app search, Bluetooth quick-connect,
+  storage cleaner, picture mode, quick-switch, adhan alerts, idle
+  screen, auto game mode, 3-day forecast, phone-to-TV cast, speed
+  test).

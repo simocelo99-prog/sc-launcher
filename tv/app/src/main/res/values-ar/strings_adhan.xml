@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- تنبيه الأذان عند وقت الصلاة (v1.4.0) — في ملف مستقل حتى لا تتعارض
+     التعديلات مع strings.xml.
+     ‎%1$s = اسم الصلاة، ‎%2$s = وقت الصلاة ("06:05 م"). -->
+<resources>
+    <string name="adhan_banner_title">حان الآن وقت صلاة %1$s</string>
+    <string name="adhan_banner_subtitle">حان وقت الصلاة الآن</string>
+    <string name="adhan_banner_subtitle_time">وقت الصلاة: %1$s</string>
+
+    <string name="adhan_settings_title">تنبيه الأذان</string>
+    <string name="adhan_settings_note">عند وقت كل صلاة يظهر شريط صغير أعلى الشاشة ويُسمَع الأذان — حتى أثناء مشاهدة تطبيق آخر. الشريط لا يغطي الشاشة أبدًا، ويختفي من نفسه (أو اضغط OK / رجوع لإغلاقه).</string>
+    <string name="adhan_alert_row">تنبيه الأذان: %1$s</string>
+    <string name="adhan_sound_row">صوت الأذان: %1$s</string>
+    <string name="adhan_next_alert">التنبيه القادم: %1$s الساعة %2$s</string>
+    <string name="adhan_next_alert_none">لا توجد أوقات صلاة محفوظة بعد — سيعمل التنبيه فور تحميل أوقات الصلاة (تحقق من الاتصال).</string>
+    <string name="adhan_kids_note">تنبيه الأذان لا يظهر أبدًا داخل وضع الأطفال.</string>
+</resources>

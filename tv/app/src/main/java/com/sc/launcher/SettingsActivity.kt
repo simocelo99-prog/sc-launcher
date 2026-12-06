@@ -71,11 +71,18 @@ class SettingsActivity : AppCompatActivity() {
             "defaults" to getString(R.string.settings_default_apps),
             "pairing" to getString(R.string.phone_pairing),
             "city" to getString(R.string.weather_city),
+            // v1.4.0 — Adhan alert: sits next to the city (prayer times
+            // are Cairo-based, like the weather card).
+            "adhan" to getString(R.string.adhan_settings_title),
             "kids" to getString(R.string.settings_kids_mode),
             "performance" to getString(R.string.settings_performance_mode),
             "backup" to getString(R.string.backup_title),
             "updates" to getString(R.string.settings_updates),
             "deviceinfo" to getString(R.string.settings_device_info),
+            // v1.4.0 — Storage cleaner (own cache clear + real per-app
+            // sizes). Placed next to Device Info: both are about what
+            // the device is really doing.
+            "storage" to getString(R.string.settings_storage),
             "power" to getString(R.string.settings_power),
             "about" to getString(R.string.settings_about),
             "switch" to getString(R.string.settings_switch_launcher)
@@ -125,9 +132,14 @@ class SettingsActivity : AppCompatActivity() {
             "defaults" -> showDefaults()
             "pairing" -> showPairing()
             "city" -> showCity()
+            // v1.4.0 — Adhan alert hook.
+            "adhan" -> showAdhan()
             "kids" -> showKids()
             "performance" -> showPerformance()
             "deviceinfo" -> showDeviceInfoEntry()
+            // v1.4.0 — Storage cleaner hook: a single entry row that
+            // opens StorageCleanerActivity (same pattern as Device Info).
+            "storage" -> showStorageEntry()
             "power" -> showPower()
             "updates" -> showUpdates()
             "backup" -> showBackup()
@@ -634,6 +646,64 @@ class SettingsActivity : AppCompatActivity() {
         }
     }
 
+    // ---------------- Adhan alert (v1.4.0) ----------------
+
+    /** Two separate toggles (same optionRow pattern as the update
+     * auto-check): the banner itself, and the adhan sound on its own —
+     * so the user can have the banner without sound. Enabling the
+     * alert (re-)schedules the next prayer alarm; disabling it cancels
+     * the pending alarms. Enabling sound starts the one-time adhan
+     * download in the background. The "next alert" line is filled in
+     * asynchronously from the same cached prayer times the countdown
+     * uses — it shows the honest "no times saved" state when the times
+     * have never loaded, never an invented time. */
+    private fun showAdhan() {
+        title(getString(R.string.adhan_settings_title))
+        note(getString(R.string.adhan_settings_note))
+        val alertState = if (prefs.adhanAlertEnabled) getString(R.string.on) else getString(R.string.off)
+        optionRow(getString(R.string.adhan_alert_row, alertState), prefs.adhanAlertEnabled) {
+            prefs.adhanAlertEnabled = !prefs.adhanAlertEnabled
+            if (prefs.adhanAlertEnabled) AdhanAlert.scheduleNext(this)
+            else AdhanAlert.cancel(this)
+            showSection("adhan")
+        }
+        val soundState = if (prefs.adhanSoundEnabled) getString(R.string.on) else getString(R.string.off)
+        optionRow(getString(R.string.adhan_sound_row, soundState), prefs.adhanSoundEnabled) {
+            prefs.adhanSoundEnabled = !prefs.adhanSoundEnabled
+            if (prefs.adhanSoundEnabled) AdhanAlert.ensureAudioCached(this)
+            showSection("adhan")
+        }
+        note(getString(R.string.adhan_kids_note))
+        // Next scheduled alert (async; the view is only updated while
+        // this section is still showing, so a late callback after the
+        // user moved on cannot write into another section).
+        val statusView = TextView(this).apply {
+            textSize = fs(16f)
+            setTextColor(Color.parseColor("#B8C4E0"))
+            setPadding(0, 0, 0, 16)
+        }
+        panelContent.addView(statusView)
+        PrayerTimes.load(this) { result ->
+            if (currentSection != "adhan") return@load
+            val day = (result as? PrayerTimes.LoadResult.Ready)?.day
+            statusView.text = if (day != null && day.dateKey == PrayerTimes.todayKey()) {
+                val (nextKey, nextIsTomorrow) = PrayerTimes.nextPrayer(day)
+                if (nextIsTomorrow) {
+                    getString(R.string.adhan_next_alert_none)
+                } else {
+                    val raw = day.time(nextKey) ?: ""
+                    getString(
+                        R.string.adhan_next_alert,
+                        AdhanAlert.prayerDisplayName(this, nextKey),
+                        PrayerTimes.displayTime(raw)
+                    )
+                }
+            } else {
+                getString(R.string.adhan_next_alert_none)
+            }
+        }
+    }
+
     private fun showKids() {
         title(getString(R.string.settings_kids_mode))
         note(getString(R.string.kids_note))
@@ -689,6 +759,16 @@ class SettingsActivity : AppCompatActivity() {
         note(getString(R.string.device_info_entry_note))
         optionRow(getString(R.string.device_info_open), false) {
             startActivity(Intent(this, DeviceInfoActivity::class.java))
+        }
+    }
+
+    // v1.4.0 — Storage cleaner entry: same "open a dedicated screen"
+    // pattern as Device Info above.
+    private fun showStorageEntry() {
+        title(getString(R.string.settings_storage))
+        note(getString(R.string.storage_entry_note))
+        optionRow(getString(R.string.storage_open), false) {
+            startActivity(Intent(this, StorageCleanerActivity::class.java))
         }
     }
 

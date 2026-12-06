@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Picture Mode (v1.4.0) — Arabic strings for PictureMode.kt.
+     Kept in its own file so parallel feature workers don't collide
+     on strings.xml. -->
+<resources>
+    <string name="quick_picture_mode">وضع الصورة (يفتح إعدادات النظام)</string>
+    <string name="toast_picture_settings_unavailable">تعذّر فتح إعدادات الصورة على هذا التلفاز</string>
+</resources>

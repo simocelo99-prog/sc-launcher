@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Bluetooth quick-connect (v1.4.0) — strings owned by BluetoothQuickConnect.kt.
+     Do NOT move these into strings.xml: other v1.4.0 workers share the tree. -->
+<resources>
+    <string name="bt_section_title">Bluetooth audio</string>
+    <string name="bt_hint">Tap a device to connect it. Tap a connected device to disconnect it.</string>
+    <string name="bt_unavailable">Bluetooth is not available on this TV.</string>
+    <string name="bt_off">Bluetooth is off — turn it on in Bluetooth settings to see paired devices.</string>
+    <string name="bt_open_settings">Open Bluetooth settings</string>
+    <string name="bt_need_permission">Bluetooth permission needed — tap to allow</string>
+    <string name="bt_no_paired">No paired headphones or speakers yet — pair one in Bluetooth settings.</string>
+    <string name="bt_state_connected">Connected</string>
+    <string name="bt_state_disconnected">Not connected</string>
+    <string name="bt_state_connecting">Connecting…</string>
+    <string name="bt_state_disconnecting">Disconnecting…</string>
+    <string name="bt_state_failed">Couldn\'t connect</string>
+    <string name="bt_state_unknown">Checking…</string>
+    <string name="bt_toast_connected">Connected to %1$s</string>
+    <string name="bt_toast_disconnected">Disconnected from %1$s</string>
+    <string name="bt_toast_connect_failed">Couldn\'t connect to %1$s</string>
+    <string name="bt_toast_connect_blocked">This TV does not let apps connect Bluetooth audio — opening Bluetooth settings</string>
+    <string name="bt_toast_disconnect_failed">Couldn\'t disconnect %1$s</string>
+    <string name="bt_toast_permission_denied">Bluetooth permission denied — paired headphones can\'t be listed</string>
+    <string name="bt_toast_busy">Still connecting — please wait a moment</string>
+    <string name="bt_toast_starting">Bluetooth is still starting — try again in a moment</string>
+</resources>

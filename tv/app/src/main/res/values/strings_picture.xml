@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Picture Mode (v1.4.0) — kept in its own file so parallel feature
+     workers don't collide on strings.xml. English is the fallback:
+     a missing Arabic string falls back to its English value. -->
+<resources>
+    <string name="quick_picture_mode">Picture Mode (opens system settings)</string>
+    <string name="toast_picture_settings_unavailable">Could not open picture settings on this TV</string>
+</resources>

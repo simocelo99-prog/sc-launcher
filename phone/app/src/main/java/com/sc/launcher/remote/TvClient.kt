@@ -280,6 +280,55 @@ class TvClient(private val device: TvDevice, private val token: String?) {
         return request("/api/wallpaper", "POST", body).optBoolean("ok", true)
     }
 
+    // ------------------------------------------------------------ Cast
+    // v1.4.0: show a phone photo / video fullscreen on the TV.
+    // Photos go in one POST (same base64 transport as wallpaper);
+    // videos go chunked (begin / chunk / end) so a long video never
+    // sits whole in memory on either side. Same X-SC-Token auth and
+    // same 5 s timeouts as every other call. Throws TvApiException
+    // on any non-2xx answer (bad image, bad chunk index, too large).
+
+    /** POST /api/cast {"type":"photo","data":"<base64>","name":"..."} */
+    fun castPhoto(base64Jpeg: String, name: String): Boolean {
+        val body = JSONObject()
+            .put("type", "photo")
+            .put("data", base64Jpeg)
+            .put("name", name)
+        return request("/api/cast", "POST", body).optBoolean("ok", true)
+    }
+
+    /** POST /api/cast/begin {"type":"video","name":"..."} -> upload id. */
+    fun castVideoBegin(name: String): String {
+        val body = JSONObject().put("type", "video").put("name", name)
+        return request("/api/cast/begin", "POST", body).getString("id")
+    }
+
+    /** POST /api/cast/chunk {"id":..,"index":n,"data":"<base64>"} */
+    fun castVideoChunk(id: String, index: Int, base64Chunk: String): Boolean {
+        val body = JSONObject()
+            .put("id", id)
+            .put("index", index)
+            .put("data", base64Chunk)
+        return request("/api/cast/chunk", "POST", body).optBoolean("ok", true)
+    }
+
+    /** POST /api/cast/end {"id":..} — TV shows the video fullscreen. */
+    fun castVideoEnd(id: String): Boolean {
+        val body = JSONObject().put("id", id)
+        return request("/api/cast/end", "POST", body).optBoolean("ok", true)
+    }
+
+    /** POST /api/cast/clear — TV exits the viewer, deletes cast files. */
+    fun clearCast(): Boolean {
+        return request("/api/cast/clear", "POST", JSONObject()).optBoolean("ok", true)
+    }
+
+    /** POST /api/cast/cancel {"id":..} — drop one upload in progress. */
+    fun cancelCastUpload(id: String): Boolean {
+        val body = JSONObject().put("id", id)
+        return request("/api/cast/cancel", "POST", body).optBoolean("ok", true)
+    }
+
     /** POST /api/theme {"accent":"#RRGGBB"} */
     fun setAccent(hexColor: String): Boolean {
         val body = JSONObject().put("accent", hexColor)

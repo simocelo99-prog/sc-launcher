@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Internet speed test (v1.4.0) — its own strings file, so other workers
+     never collide on strings.xml. English is the fallback: a missing
+     Arabic string falls back to these values, never to a crash. -->
+<resources>
+    <string name="speedtest_title">Internet speed test</string>
+    <string name="speedtest_start">▶  Start speed test</string>
+    <string name="speedtest_test_again">↻  Test again</string>
+    <string name="speedtest_cancel">✕  Cancel test</string>
+    <string name="speedtest_idle">Not tested yet</string>
+    <string name="speedtest_downloading">Measuring download… %1$s</string>
+    <string name="speedtest_uploading">Measuring upload… %1$s</string>
+    <string name="speedtest_download">Download speed</string>
+    <string name="speedtest_upload">Upload speed</string>
+    <string name="speedtest_done_no_upload">Done — download %1$s (upload could not be measured)</string>
+    <string name="speedtest_failed">Test failed — check your internet connection and try again</string>
+    <string name="speedtest_no_internet">No internet connection</string>
+    <string name="speedtest_cancelled">Test cancelled</string>
+</resources>

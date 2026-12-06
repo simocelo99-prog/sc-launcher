@@ -57,14 +57,39 @@ object PrayerTimes {
     private const val PREFS_NAME = "sc_prayer_times"
     private const val KEY_DATE = "date"          // yyyy-MM-dd, device date
     private const val KEY_TIMINGS = "timings"    // raw timings JSON object
+    // v1.4.0 HIJRI DATE: "day-month-year" from the same Aladhan
+    // response (date.hijri), e.g. "14-6-1447". Cached with the
+    // timings, same daily refresh — a cache written before v1.4.0
+    // simply has no such key (read as "no Hijri date", never faked).
+    private const val KEY_HIJRI = "hijri"
 
     private val mainHandler = Handler(Looper.getMainLooper())
 
     /** One day of timings, as fetched from the API. Times are the raw
      * "HH:mm" strings exactly as returned (any " (+01)" suffix the API
-     * may attach is stripped on parse). */
-    data class Day(val dateKey: String, val timings: Map<String, String>) {
+     * may attach is stripped on parse). [hijri] is the Hijri date from
+     * the SAME response (date.hijri) — null when the response/cache
+     * had none; it is never computed locally from the Gregorian date. */
+    data class Day(
+        val dateKey: String,
+        val timings: Map<String, String>,
+        val hijri: HijriDate? = null
+    ) {
         fun time(key: String): String? = timings[key]
+    }
+
+    /** One Hijri date, exactly as the Aladhan API returned it
+     * (date.hijri.day / month.number / year). Validated on parse —
+     * day 1..30, month 1..12, year 1300..1700 — anything else is
+     * treated as "no Hijri date", never shown as a guessed date. */
+    data class HijriDate(val day: Int, val month: Int, val year: Int) {
+        companion object {
+            fun parse(day: Int?, month: Int?, year: Int?): HijriDate? {
+                if (day == null || month == null || year == null) return null
+                if (day !in 1..30 || month !in 1..12 || year !in 1300..1700) return null
+                return HijriDate(day, month, year)
+            }
+        }
     }
 
     sealed class LoadResult {
@@ -164,10 +189,8 @@ object PrayerTimes {
             }
             if (conn.responseCode != HttpURLConnection.HTTP_OK) return null
             val text = conn.inputStream.bufferedReader().use { it.readText() }
-            val timingsJson = JSONObject(text)
-                .optJSONObject("data")
-                ?.optJSONObject("timings")
-                ?: return null
+            val dataJson = JSONObject(text).optJSONObject("data") ?: return null
+            val timingsJson = dataJson.optJSONObject("timings") ?: return null
             val timings = DISPLAY_KEYS.associateWith { key ->
                 timingsJson.optString(key, "").trim()
             }.filterValues { it.isNotBlank() }
@@ -175,12 +198,44 @@ object PrayerTimes {
             // usable (it would show a half-empty panel), so treat it
             // as a failed fetch and fall back to the cache instead.
             if (timings.size != DISPLAY_KEYS.size) return null
-            Day(todayKey(), timings)
+            // Hijri date from the same response (date.hijri). A missing
+            // or malformed Hijri object never fails the fetch — the
+            // timings are still usable, the Hijri line just stays
+            // hidden (see parseHijri).
+            val hijri = parseHijri(dataJson.optJSONObject("date")?.optJSONObject("hijri"))
+            Day(todayKey(), timings, hijri)
         } catch (e: Exception) {
             null
         } finally {
             conn?.disconnect()
         }
+    }
+
+    /** date.hijri from the Aladhan response -> HijriDate, or null when
+     * the object is missing or its values fail validation. The API
+     * returns day/year as strings ("14" / "1447") and month.number as
+     * a number, so all three are read as strings and parsed — never
+     * the API's month NAME strings (those carry diacritics and vary);
+     * month names come from the launcher's own string resources. */
+    private fun parseHijri(hijriJson: JSONObject?): HijriDate? {
+        if (hijriJson == null) return null
+        val day = hijriJson.optString("day", "").toIntOrNull()
+        val month = hijriJson.optJSONObject("month")
+            ?.optString("number", "")?.toIntOrNull()
+        val year = hijriJson.optString("year", "").toIntOrNull()
+        return HijriDate.parse(day, month, year)
+    }
+
+    /** Cached "day-month-year" -> HijriDate, or null when absent /
+     * malformed (a cache written before v1.4.0 has no key at all). */
+    private fun parseHijriCache(raw: String): HijriDate? {
+        val parts = raw.split("-")
+        if (parts.size != 3) return null
+        return HijriDate.parse(
+            parts[0].toIntOrNull(),
+            parts[1].toIntOrNull(),
+            parts[2].toIntOrNull()
+        )
     }
 
     // ---- Cache (dedicated prefs file — prayer data only) ----
@@ -194,7 +249,8 @@ object PrayerTimes {
             val timings = DISPLAY_KEYS.associateWith { key ->
                 json.optString(key, "").trim()
             }.filterValues { it.isNotBlank() }
-            if (timings.size != DISPLAY_KEYS.size) null else Day(date, timings)
+            if (timings.size != DISPLAY_KEYS.size) null
+            else Day(date, timings, sp.getString(KEY_HIJRI, null)?.let { parseHijriCache(it) })
         } catch (e: Exception) {
             null
         }
@@ -202,11 +258,19 @@ object PrayerTimes {
 
     private fun saveCache(context: Context, day: Day) {
         try {
-            context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            val editor = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
                 .edit()
                 .putString(KEY_DATE, day.dateKey)
                 .putString(KEY_TIMINGS, JSONObject(day.timings as Map<*, *>).toString())
-                .apply()
+            // Hijri date rides with the timings (same daily refresh).
+            // A null hijri (response had none) clears any stale value.
+            val hijri = day.hijri
+            if (hijri != null) {
+                editor.putString(KEY_HIJRI, "${hijri.day}-${hijri.month}-${hijri.year}")
+            } else {
+                editor.remove(KEY_HIJRI)
+            }
+            editor.apply()
         } catch (e: Exception) {
             // Cache failure is non-fatal — the fetched times are still
             // shown this session; tomorrow just re-fetches.

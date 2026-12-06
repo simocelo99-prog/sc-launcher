@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Internet speed test (v1.4.0) — Arabic strings. Same keys as
+     res/values/strings_speedtest.xml. -->
+<resources>
+    <string name="speedtest_title">اختبار سرعة الإنترنت</string>
+    <string name="speedtest_start">▶  ابدأ اختبار السرعة</string>
+    <string name="speedtest_test_again">↻  إعادة الاختبار</string>
+    <string name="speedtest_cancel">✕  إلغاء الاختبار</string>
+    <string name="speedtest_idle">لم يتم الاختبار بعد</string>
+    <string name="speedtest_downloading">جارٍ قياس سرعة التنزيل… %1$s</string>
+    <string name="speedtest_uploading">جارٍ قياس سرعة الرفع… %1$s</string>
+    <string name="speedtest_download">سرعة التنزيل</string>
+    <string name="speedtest_upload">سرعة الرفع</string>
+    <string name="speedtest_done_no_upload">تم — التنزيل %1$s (تعذّر قياس الرفع)</string>
+    <string name="speedtest_failed">فشل الاختبار — تحقّق من اتصال الإنترنت وحاول مرة أخرى</string>
+    <string name="speedtest_no_internet">لا يوجد اتصال بالإنترنت</string>
+    <string name="speedtest_cancelled">تم إلغاء الاختبار</string>
+</resources>

@@ -53,6 +53,10 @@ class LauncherServer(
     fun start() {
         if (running) return
         running = true
+        // Cast (v1.4.0): a viewer killed with the session (crash /
+        // reboot) can leave cast files behind — drop them so the
+        // next cast starts clean.
+        CastSession.pruneStaleFiles(context)
         httpThread = Thread({ serveHttp() }, "sc-http").apply { isDaemon = true; start() }
         udpThread = Thread({ serveUdp() }, "sc-udp").apply { isDaemon = true; start() }
     }
@@ -153,7 +157,7 @@ class LauncherServer(
             when {
                 method == "GET" && path == "/api/ping" ->
                     "200 OK" to JSONObject()
-                        .put("ok", true).put("name", "SC Launcher").put("version", "1.3.8")
+                        .put("ok", true).put("name", "SC Launcher").put("version", "1.4.0")
 
                 method == "GET" && path == "/api/themes" -> "200 OK" to Themes.toJsonArray()
                 method == "POST" && path == "/api/themes/apply" -> {
@@ -240,6 +244,27 @@ class LauncherServer(
                 }
 
                 method == "POST" && path == "/api/wallpaper" -> setWallpaper(body)
+
+                // Cast (v1.4.0): fullscreen photos / videos from the
+                // phone. Photos arrive in one POST (base64, same
+                // ~3 MB cap as wallpaper); videos arrive chunked
+                // (begin / chunk / end) so a long video never sits
+                // whole in memory on either side. clear ends the
+                // session (viewer exits, files deleted).
+                method == "POST" && path == "/api/cast" -> castPhoto(body)
+                method == "POST" && path == "/api/cast/begin" -> castBegin(body)
+                method == "POST" && path == "/api/cast/chunk" -> castChunk(body)
+                method == "POST" && path == "/api/cast/end" -> castEnd(body)
+                // Abort one upload in progress (phone gave up / file
+                // too large): drops the temp file, session untouched.
+                method == "POST" && path == "/api/cast/cancel" -> {
+                    CastSession.cancelUpload(JSONObject(body).optString("id", ""))
+                    "200 OK" to JSONObject().put("ok", true)
+                }
+                method == "POST" && path == "/api/cast/clear" -> {
+                    CastSession.clear(context)
+                    "200 OK" to JSONObject().put("ok", true)
+                }
 
                 method == "POST" && path == "/api/theme" -> {
                     val accent = JSONObject(body).optString("accent", "")
@@ -646,6 +671,117 @@ class LauncherServer(
             return "200 OK" to JSONObject().put("ok", true)
         }
         return "400 Bad Request" to JSONObject().put("ok", false).put("error", "bad_level")
+    }
+
+    /**
+     * POST /api/cast {"type":"photo","data":"<base64 jpeg/png>",
+     * "name":"..."} — one photo, shown fullscreen in the cast
+     * viewer. The phone downscales to at most 1920x1080 first (same
+     * path as wallpaper); the TV re-encodes to JPEG 85 at most
+     * 1920x1080 before saving, so a cast never stores a huge file.
+     * 400 when the image does not decode, 413 over the ~3 MB cap.
+     */
+    private fun castPhoto(body: String): Pair<String, Any> {
+        val j = JSONObject(body)
+        if (j.optString("type", "") != CastSession.TYPE_PHOTO) {
+            return "400 Bad Request" to JSONObject().put("ok", false).put("error", "bad_type")
+        }
+        val b64 = j.optString("data", "")
+        if (b64.length > CastSession.MAX_PHOTO_CHARS) {
+            return "413 Payload Too Large" to JSONObject().put("ok", false).put("error", "image_too_large")
+        }
+        return try {
+            val raw = Base64.decode(b64, Base64.DEFAULT)
+            val bmp = BitmapFactory.decodeByteArray(raw, 0, raw.size)
+                ?: return "400 Bad Request" to JSONObject().put("ok", false).put("error", "bad_image")
+            val scale = minOf(
+                1920f / bmp.width,
+                1080f / bmp.height,
+                1.0f
+            )
+            val scaled = if (scale < 1.0f) {
+                Bitmap.createScaledBitmap(
+                    bmp, (bmp.width * scale).toInt(), (bmp.height * scale).toInt(), true
+                )
+            } else {
+                bmp
+            }
+            val out = ByteArrayOutputStream()
+            scaled.compress(Bitmap.CompressFormat.JPEG, 85, out)
+            if (scaled != bmp) bmp.recycle()
+            scaled.recycle()
+            val count = CastSession.addPhoto(context, out.toByteArray(), j.optString("name", ""))
+            if (count < 0) {
+                "500 Internal Server Error" to JSONObject().put("ok", false).put("error", "save_failed")
+            } else {
+                "200 OK" to JSONObject().put("ok", true).put("count", count)
+            }
+        } catch (e: Exception) {
+            "400 Bad Request" to JSONObject().put("ok", false).put("error", "bad_image")
+        }
+    }
+
+    /**
+     * POST /api/cast/begin {"type":"video","name":"..."} — starts a
+     * chunked video upload, returns {"ok":true,"id":"<uuid>"}.
+     */
+    private fun castBegin(body: String): Pair<String, Any> {
+        val j = JSONObject(body)
+        if (j.optString("type", "") != CastSession.TYPE_VIDEO) {
+            return "400 Bad Request" to JSONObject().put("ok", false).put("error", "bad_type")
+        }
+        val id = CastSession.beginUpload(context, j.optString("name", ""))
+        return "200 OK" to JSONObject().put("ok", true).put("id", id)
+    }
+
+    /**
+     * POST /api/cast/chunk {"id":"...","index":n,"data":"<base64>"} —
+     * one ~512 KB chunk of the video. Chunks must arrive in order
+     * (index == next expected); a wrong index answers 400 bad_index
+     * and the phone aborts the upload. 413 when the video would pass
+     * 256 MB.
+     */
+    private fun castChunk(body: String): Pair<String, Any> {
+        val j = JSONObject(body)
+        val id = j.optString("id", "")
+        val index = j.optInt("index", -1)
+        val b64 = j.optString("data", "")
+        if (id.isBlank() || index < 0) {
+            return "400 Bad Request" to JSONObject().put("ok", false).put("error", "bad_request")
+        }
+        if (b64.length > CastSession.MAX_CHUNK_CHARS) {
+            return "413 Payload Too Large" to JSONObject().put("ok", false).put("error", "chunk_too_large")
+        }
+        return try {
+            val bytes = Base64.decode(b64, Base64.DEFAULT)
+            val next = CastSession.appendChunk(id, index, bytes)
+            if (next < 0) {
+                "400 Bad Request" to JSONObject().put("ok", false).put("error", "bad_index")
+            } else {
+                "200 OK" to JSONObject().put("ok", true).put("next", next)
+            }
+        } catch (e: Exception) {
+            "400 Bad Request" to JSONObject().put("ok", false).put("error", "bad_chunk")
+        }
+    }
+
+    /**
+     * POST /api/cast/end {"id":"..."} — finishes a video upload:
+     * the temp file becomes a cast item and the viewer opens on it.
+     * 400 when the id is unknown or the upload is empty.
+     */
+    private fun castEnd(body: String): Pair<String, Any> {
+        val j = JSONObject(body)
+        val id = j.optString("id", "")
+        if (id.isBlank()) {
+            return "400 Bad Request" to JSONObject().put("ok", false).put("error", "bad_request")
+        }
+        val count = CastSession.endUpload(context, id, j.optString("name", ""))
+        return if (count < 0) {
+            "400 Bad Request" to JSONObject().put("ok", false).put("error", "bad_upload")
+        } else {
+            "200 OK" to JSONObject().put("ok", true).put("count", count)
+        }
     }
 
     private fun handleKey(key: String) {

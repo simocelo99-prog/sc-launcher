@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Storage cleaner (v1.4.0) — Arabic strings. Same keys as
+     res/values/strings_storage.xml. -->
+<resources>
+    <string name="storage_title">تنظيف التخزين</string>
+    <string name="settings_storage">تنظيف التخزين</string>
+    <string name="storage_open">🧹  فتح منظّف التخزين</string>
+    <string name="storage_entry_note">اعرف أحجام الكاش الحقيقية ووفّر مساحة — كاش المشغّل نفسه بيتمسح من هنا، وصفحة أي تطبيق في النظام فيها زرّ مسح الكاش بتاعه.</string>
+    <string name="storage_honest_note">SC Launcher بيقدر يمسح الكاش بتاعه هو بس. أندرويد بيسمح لكل تطبيق يمسح الكاش بتاعه بس، فمفيش تطبيق تاني بيتمسح من هنا — الأحجام الحقيقية بتظهر تحت، وفتح أي تطبيق بيودّيك لصفحته في النظام، وتمسح الكاش من هناك بنفسك.</string>
+    <string name="storage_own_cache">كاش SC Launcher</string>
+    <string name="storage_clear_own_cache">🧹  مسح كاش المشغّل</string>
+    <string name="storage_clearing">جارٍ المسح…</string>
+    <string name="storage_cleared">تم مسح %1$s — كاش المشغّل دلوقتي %2$s</string>
+    <string name="storage_kept_update">ملف التحديث اللي اتنزّل بيتحافظ عليه وقت المسح، عشان التحديث اللي مستنّي ميضيعش.</string>
+    <string name="storage_usage_note">عشان تظهر أحجام الكاش الحقيقية لباقي التطبيقات، اسمح لـ SC Launcher بالوصول لبيانات الاستخدام من إعدادات النظام. مفيش أي بيانات بتتبعت برّه — الأحجام بتظهر على الشاشة دي بس.</string>
+    <string name="storage_grant_usage_access">السماح بالوصول لبيانات الاستخدام</string>
+    <string name="storage_usage_denied_only_own">لحد ما تسمح بالوصول لبيانات الاستخدام، كاش المشغّل اللي فوق بس هو اللي بيتقاس — أحجام باقي التطبيقات مش بتظهر بدل ما تتخمّن.</string>
+    <string name="storage_usage_granted">تم السماح بالوصول لبيانات الاستخدام — الأحجام اللي تحت دي قياسات حقيقية.</string>
+    <string name="storage_usage_settings_failed">تعذّر فتح إعدادات الوصول لبيانات الاستخدام</string>
+    <string name="storage_old_android">أحجام التطبيقات محتاجة أندرويد 8 أو أحدث — الجهاز ده بيعرض كاش المشغّل بس.</string>
+    <string name="storage_measuring">جارٍ قياس أحجام التطبيقات…</string>
+    <string name="storage_total_cache">إجمالي الكاش في كل التطبيقات</string>
+    <string name="storage_app_sizes">الكاش %1$s • الإجمالي %2$s</string>
+    <string name="storage_open_app_page_hint">اختار تطبيق عشان تفتح صفحته في النظام — واستخدم «مسح الكاش» من هناك.</string>
+    <string name="storage_open_app_page_failed">تعذّر فتح صفحة التطبيق في النظام</string>
+    <string name="storage_no_apps">مفيش تطبيقات تتعرض.</string>
+</resources>

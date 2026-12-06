@@ -20,7 +20,9 @@ import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AppCompatActivity
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
+import java.text.DateFormatSymbols
 import java.text.SimpleDateFormat
+import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 import kotlin.math.roundToInt
@@ -30,7 +32,9 @@ import kotlin.math.roundToInt
  * translucent over it except the bottom dock scrim.
  *
  * - Top bar: compact "Setting" pill (top-left, opens SettingsActivity) ·
- *   live clock (digital or analog per Personalization) + date + weather
+ *   live clock (digital or analog per Personalization) + date + Hijri
+ *   date under the Gregorian date (v1.4.0, from the same Aladhan
+ *   response as the prayer times) + next-prayer countdown + weather
  *   (live Cairo temperature + condition icon from Open-Meteo, v1.3.8),
  *   top-right.
  * - ONE wide bottom dock row of small tiles = ALL visible apps on a
@@ -78,13 +82,34 @@ class MainActivity : AppCompatActivity(), RemoteBus.Listener, LauncherServer.Lis
     private lateinit var overlayDim: View
     private lateinit var settingPill: View
     private lateinit var updateBadge: View
+    // v1.4.0 SEARCH: top-bar Search pill — OK opens AppSearchActivity.
+    private lateinit var searchPill: View
     private lateinit var moveHint: TextView
     private lateinit var weatherTemp: TextView
     private lateinit var weatherCity: TextView
     private lateinit var weatherIcon: TextView
+    // v1.4.0 3-DAY FORECAST (hook): container in the sidebar weather
+    // card (activity_main.xml) that applyWeather() fills with one
+    // non-focusable row per cached forecast day.
+    private lateinit var forecastContainer: LinearLayout
     private lateinit var topWeatherTemp: TextView
     private lateinit var topWeatherCity: TextView
     private lateinit var topWeatherIcon: TextView
+    private lateinit var prayerCountdownView: TextView
+    private lateinit var hijriDateView: TextView
+
+    /** v1.4.0 NEXT-PRAYER COUNTDOWN: non-interactive "next prayer in
+     * H:MM" under the clock (see PrayerCountdown) — reuses the v1.3.8
+     * cached Aladhan times, shows nothing until real times are
+     * cached. Started in onResume, stopped in onPause. */
+    private val prayerCountdown = PrayerCountdown()
+
+    /** v1.4.0 HIJRI DATE: non-interactive Hijri date under the
+     * Gregorian date (see HijriDateDisplay) — reuses the SAME v1.3.8
+     * cached Aladhan response (date.hijri), shows nothing until a
+     * real Hijri date is cached. Started in onResume, stopped in
+     * onPause. */
+    private val hijriDate = HijriDateDisplay()
 
     private val clockHandler = Handler(Looper.getMainLooper())
     private val twinkleHandler = Handler(Looper.getMainLooper())
@@ -211,6 +236,10 @@ class MainActivity : AppCompatActivity(), RemoteBus.Listener, LauncherServer.Lis
     /** True while this activity is the resumed (foreground) activity. */
     private var launcherResumed = false
 
+    /** Uptime (ms) of the last HOME intent — double-press Home
+     * detection for quick-switch (v1.4.0, see onNewIntent). */
+    private var lastHomeIntentAt = 0L
+
     /** Re-dispatch a phone-remote direction key as a synthetic key event. */
     private fun dispatchSyntheticKey(keyCode: Int) {
         syntheticKeyDispatch = true
@@ -332,13 +361,17 @@ class MainActivity : AppCompatActivity(), RemoteBus.Listener, LauncherServer.Lis
         overlayDim = findViewById(R.id.overlayDim)
         settingPill = findViewById(R.id.settingPill)
         updateBadge = findViewById(R.id.updateBadge)
+        searchPill = findViewById(R.id.searchPill)
         moveHint = findViewById(R.id.moveModeHint)
         weatherTemp = findViewById(R.id.weatherTemp)
         weatherCity = findViewById(R.id.weatherCity)
         weatherIcon = findViewById(R.id.weatherIcon)
+        forecastContainer = findViewById(R.id.forecastContainer)
         topWeatherTemp = findViewById(R.id.topWeatherTemp)
         topWeatherCity = findViewById(R.id.topWeatherCity)
         topWeatherIcon = findViewById(R.id.topWeatherIcon)
+        prayerCountdownView = findViewById(R.id.prayerCountdown)
+        hijriDateView = findViewById(R.id.hijriDate) // v1.4.0 HIJRI DATE (hook)
 
         analogClock = AnalogClockView(this).apply {
             layoutParams = LinearLayout.LayoutParams(110, 110)
@@ -359,6 +392,14 @@ class MainActivity : AppCompatActivity(), RemoteBus.Listener, LauncherServer.Lis
         // an item inside the sidebar).
         settingPill.setOnClickListener { openSidebarOverlay() }
         FocusHelper.attach(settingPill, 16f)
+
+        // v1.4.0 SEARCH (hook): the Search pill opens the app search
+        // screen. The search logic itself lives in AppSearchActivity —
+        // this is only the entry point.
+        searchPill.setOnClickListener {
+            startActivity(Intent(this, AppSearchActivity::class.java))
+        }
+        FocusHelper.attach(searchPill, 16f)
 
         // Update badge (v1.3.6): OK re-opens the update dialog for the
         // pending version. Focusable, same Neon frame as the pill.
@@ -393,6 +434,12 @@ class MainActivity : AppCompatActivity(), RemoteBus.Listener, LauncherServer.Lis
         // Keep the phone server alive + attach UI refresh listener.
         startService(Intent(this, LauncherServerService::class.java))
         ServerHub.ensure(this).listener = this
+
+        // v1.4.0 ADHAN ALERT: (re-)schedule the next prayer-time alarm.
+        // Idempotent (re-sets the same single alarm) and cheap — the
+        // chain self-heals here on every launcher start, so an alarm
+        // lost to a reboot, an update or a force-stop comes back.
+        AdhanAlert.scheduleNext(this)
 
         // RECEIVER_NOT_EXPORTED / the 3-arg overload need API 26+; on
         // API 21-25 use the classic 2-arg registration (same receiver,
@@ -546,6 +593,12 @@ class MainActivity : AppCompatActivity(), RemoteBus.Listener, LauncherServer.Lis
         RemoteBus.listener = this
         // Refresh: app list may have changed (uninstall confirm, etc.).
         prefs = Prefs(this)
+        // v1.4.0 AUTO GAME MODE: the user just exited a game back to
+        // home — restore the Performance Mode state from before the
+        // game BEFORE the FocusHelper / applyPersonalization lines
+        // below read it, and remember the game so the picture-settings
+        // offer can be shown once the dock is drawn (posted below).
+        val exitedGamePkg = GameMode.onReturnHome(prefs)
         FocusHelper.accent = prefs.accentColor
         FocusHelper.iconShape = prefs.iconShape
         FocusHelper.iconStyle = prefs.iconStyle
@@ -565,6 +618,12 @@ class MainActivity : AppCompatActivity(), RemoteBus.Listener, LauncherServer.Lis
         // launcher, free its RAM (posted after the dock is drawn, never
         // on the resume path itself — see scheduleAutoClose).
         scheduleAutoClose()
+        // v1.4.0 AUTO GAME MODE: offer the Game picture-mode switch
+        // for the game just exited (posted after layout — the dialog
+        // must never fight the focus restore above). Dismissible and
+        // never a launch gate: the game already ran; this only opens
+        // the system picture settings.
+        exitedGamePkg?.let { pkg -> dockRow.post { GameMode.maybeShowPrompt(this, prefs, pkg) } }
         // v1.3.6: periodic update re-check while home is visible
         // (badge-only, first run 30 min after resume).
         if (prefs.autoUpdateCheck && !prefs.kidsMode) schedulePeriodicUpdateCheck()
@@ -572,6 +631,14 @@ class MainActivity : AppCompatActivity(), RemoteBus.Listener, LauncherServer.Lis
         // is older than 2 h, and re-check every 2 h while home is visible.
         refreshWeatherIfStale()
         scheduleWeatherRefresh()
+        // v1.4.0 NEXT-PRAYER COUNTDOWN: start the 30 s tick (stopped
+        // in onPause); shows nothing until the v1.3.8 cached prayer
+        // times arrive.
+        prayerCountdown.start(this, prayerCountdownView)
+        // v1.4.0 HIJRI DATE: show the Hijri date under the Gregorian
+        // date (stopped in onPause); shows nothing until the v1.3.8
+        // cached Aladhan response carries a Hijri date.
+        hijriDate.start(this, hijriDateView)
     }
 
     override fun onPause() {
@@ -587,6 +654,8 @@ class MainActivity : AppCompatActivity(), RemoteBus.Listener, LauncherServer.Lis
         idleHandler.removeCallbacks(idleRunnable)
         updateCheckHandler.removeCallbacks(periodicUpdateCheck)
         weatherHandler.removeCallbacks(weatherRefreshRunnable)
+        prayerCountdown.stop() // v1.4.0: stop the countdown tick
+        hijriDate.stop() // v1.4.0: stop the Hijri date (incl. midnight refresh)
         if (RemoteBus.listener == this) RemoteBus.listener = null
     }
 
@@ -602,6 +671,22 @@ class MainActivity : AppCompatActivity(), RemoteBus.Listener, LauncherServer.Lis
 
     override fun onNewIntent(intent: Intent?) {
         super.onNewIntent(intent)
+        // QUICK-SWITCH (v1.4.0, AppSwitcher): two Home presses within
+        // the window jump back to the previous app instead of just
+        // returning home — first press from an app lands here (goHome),
+        // second press while already home switches. Suppressed during
+        // move mode (Home must cancel the move, never launch an app)
+        // and when there is no previous app (AppSwitcher toasts).
+        // BEST-EFFORT: some firmwares swallow a Home press while the
+        // launcher is already foreground, so the second intent may
+        // never arrive — the Quick Control row always works.
+        val now = AppSwitcher.nowUptimeMs()
+        val doublePress = now - lastHomeIntentAt <= AppSwitcher.DOUBLE_HOME_WINDOW_MS
+        lastHomeIntentAt = now
+        if (doublePress && moveTarget == null) {
+            AppSwitcher.switchPrevious(this, repo, prefs)
+            return
+        }
         // Home key (as default launcher) lands here: return to home state.
         goHome()
     }
@@ -810,6 +895,9 @@ class MainActivity : AppCompatActivity(), RemoteBus.Listener, LauncherServer.Lis
         // not per focus change) to pick up accent / shape / style edits.
         FocusHelper.attach(settingPill, 16f)
         FocusHelper.attach(updateBadge, 16f)
+        // v1.4.0 SEARCH: re-attach so the pill picks up accent / shape
+        // / style edits, like the Setting pill above.
+        FocusHelper.attach(searchPill, 16f)
     }
 
     /** Localized display name for a stored (English) city name. */
@@ -843,6 +931,13 @@ class MainActivity : AppCompatActivity(), RemoteBus.Listener, LauncherServer.Lis
      * cached fetch. Offline, the last-known REAL value stays on screen;
      * with no cache yet the card shows "—" and hides the icon rather
      * than inventing a temperature.
+     *
+     * v1.4.0 3-DAY FORECAST (hook): the sidebar card also shows one row
+     * per cached forecast day (today + next 2) — day label, condition
+     * icon from the day's real WMO code, high/low. The rows are
+     * non-interactive (no focus, no Neon frame) and are rebuilt from
+     * the cache on every call; with no forecast cached the container
+     * stays empty — never fake numbers.
      */
     private fun applyWeather() {
         if (!prefs.hasWeatherCache()) {
@@ -850,6 +945,7 @@ class MainActivity : AppCompatActivity(), RemoteBus.Listener, LauncherServer.Lis
             topWeatherTemp.text = "—"
             weatherIcon.visibility = View.INVISIBLE
             topWeatherIcon.visibility = View.INVISIBLE
+            forecastContainer.removeAllViews()
             return
         }
         val tempText = "${prefs.weatherTempC.roundToInt()}°"
@@ -860,6 +956,97 @@ class MainActivity : AppCompatActivity(), RemoteBus.Listener, LauncherServer.Lis
             view.text = icon.glyph
             view.setTextColor(icon.color)
             view.visibility = View.VISIBLE
+        }
+        // v1.4.0 3-DAY FORECAST: rebuild the rows from the cached
+        // forecast (same fetch / same 2 h refresh as the current temp).
+        forecastContainer.removeAllViews()
+        val days = WeatherFetcher.decodeForecast(prefs.weatherForecast)
+        for ((index, day) in days.withIndex()) {
+            forecastContainer.addView(buildForecastRow(day, forecastDayLabel(day, index)))
+        }
+    }
+
+    /**
+     * Day label for a forecast row, in the launcher's language
+     * (TvLocale): row 0 is "Today" (اليوم in Arabic); rows 1–2 are
+     * the real weekday name of the forecast date in that locale
+     * (e.g. "Monday" / "الاثنين"). A date that cannot be parsed falls
+     * back to the weekday of today + index — never a wrong day name
+     * from a bad string.
+     */
+    private fun forecastDayLabel(day: WeatherFetcher.DayForecast, index: Int): String {
+        if (index == 0) return getString(R.string.forecast_today)
+        val locale = TvLocale.localeFor(prefs.language)
+        val dayOfWeek = dayOfWeekOf(day.date) ?: run {
+            // Unparseable date: weekday of (today + index) in the
+            // device calendar — the forecast is ordered, so the offset
+            // is still the right weekday.
+            val cal = Calendar.getInstance()
+            cal.add(Calendar.DAY_OF_YEAR, index)
+            cal.get(Calendar.DAY_OF_WEEK)
+        }
+        return DateFormatSymbols(locale).weekdays[dayOfWeek]
+    }
+
+    /** Calendar.DAY_OF_WEEK for a "yyyy-MM-dd" date, or null if it
+     * does not parse (fields are set explicitly, so the result does
+     * not depend on the device timezone). */
+    private fun dayOfWeekOf(date: String): Int? {
+        val parts = date.split("-")
+        if (parts.size != 3) return null
+        val year = parts[0].toIntOrNull() ?: return null
+        val month = parts[1].toIntOrNull() ?: return null
+        val day = parts[2].toIntOrNull() ?: return null
+        if (month !in 1..12 || day !in 1..31) return null
+        return try {
+            Calendar.getInstance().apply {
+                set(year, month - 1, day)
+            }.get(Calendar.DAY_OF_WEEK)
+        } catch (e: Exception) {
+            null
+        }
+    }
+
+    /**
+     * One forecast row: day label (start, weight 1) + condition icon
+     * from the day's real WMO code + "high° / low°". Non-focusable
+     * and non-clickable by design — display only, so the D-pad focus
+     * order is untouched and no Neon frame is attached.
+     */
+    private fun buildForecastRow(day: WeatherFetcher.DayForecast, label: String): LinearLayout {
+        val scale = prefs.fontScale()
+        val icon = WeatherFetcher.iconForCode(day.code)
+        return LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = 6 }
+            isFocusable = false
+            addView(TextView(context).apply {
+                text = label
+                textSize = 16f * scale
+                setTextColor(Color.WHITE)
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+            })
+            addView(TextView(context).apply {
+                text = icon.glyph
+                textSize = 20f * scale
+                setTextColor(icon.color)
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply { marginStart = 8 }
+            })
+            addView(TextView(context).apply {
+                text = "${day.highC.roundToInt()}° / ${day.lowC.roundToInt()}°"
+                textSize = 16f * scale
+                setTextColor(Color.parseColor("#B8C4E0"))
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply { marginStart = 8 }
+            })
         }
     }
 
@@ -880,6 +1067,10 @@ class MainActivity : AppCompatActivity(), RemoteBus.Listener, LauncherServer.Lis
             if (result != null) {
                 prefs.weatherTempC = result.tempC.toFloat()
                 prefs.weatherCode = result.code
+                // v1.4.0 3-DAY FORECAST: same fetch, same timestamp —
+                // the forecast cache is only ever written from a real
+                // Open-Meteo response, never invented.
+                prefs.weatherForecast = WeatherFetcher.encodeForecast(result.forecast)
                 prefs.weatherFetchedAt = System.currentTimeMillis()
                 applyWeather()
             }
@@ -1198,6 +1389,7 @@ class MainActivity : AppCompatActivity(), RemoteBus.Listener, LauncherServer.Lis
                 R.id.sidebar -> return "sidebar"
                 R.id.settingPill -> return "topbar"
                 R.id.updateBadge -> return "topbar"
+                R.id.searchPill -> return "topbar" // v1.4.0 SEARCH
                 R.id.dockRow -> return "dock"
             }
             v = v.parent as? View
@@ -1243,8 +1435,13 @@ class MainActivity : AppCompatActivity(), RemoteBus.Listener, LauncherServer.Lis
         if (isSidebarOpen()) return false // default: between nav items
         return when (sectionOf(focused)) {
             "dock" -> if (dir < 0) {
+                // v1.4.0 SEARCH: in Kids Mode the Setting pill is hidden
+                // but the Search pill stays visible — Up must still land
+                // on a top-bar element instead of doing nothing.
                 if (settingPill.visibility == View.VISIBLE) {
                     settingPill.requestFocus(); true
+                } else if (searchPill.visibility == View.VISIBLE) {
+                    searchPill.requestFocus(); true
                 } else false
             } else false
             "topbar" -> if (dir > 0) focusTile(dockRow, lastDockPosition)

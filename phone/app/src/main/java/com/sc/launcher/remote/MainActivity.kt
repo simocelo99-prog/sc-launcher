@@ -26,7 +26,7 @@ import androidx.fragment.app.Fragment
 /**
  * Single-activity host for the phone companion.
  * Owns the TV connection (device + token), the discovery listener and the
- * connection status bar; the seven tabs are fragments.
+ * connection status bar; the eight tabs are fragments.
  *
  * Connection flow:
  *  1. On start, re-connect to the last TV (if any) and start UDP discovery.
@@ -51,6 +51,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var tabStyle: Button
     private lateinit var tabModes: Button
     private lateinit var tabBackup: Button
+    private lateinit var tabCast: Button
 
     private val discovered = linkedMapOf<String, TvDevice>()
     private var currentTab = TAB_REMOTE
@@ -96,6 +97,7 @@ class MainActivity : AppCompatActivity() {
         const val TAB_STYLE = 4
         const val TAB_MODES = 5
         const val TAB_BACKUP = 6
+        const val TAB_CAST = 7
     }
 
     override fun attachBaseContext(newBase: Context) {
@@ -120,6 +122,7 @@ class MainActivity : AppCompatActivity() {
         tabStyle = findViewById(R.id.tab_style)
         tabModes = findViewById(R.id.tab_modes)
         tabBackup = findViewById(R.id.tab_backup)
+        tabCast = findViewById(R.id.tab_cast)
 
         connectButton.setOnClickListener { showTvPicker() }
 
@@ -144,6 +147,7 @@ class MainActivity : AppCompatActivity() {
         tabStyle.setOnClickListener { showTab(TAB_STYLE) }
         tabModes.setOnClickListener { showTab(TAB_MODES) }
         tabBackup.setOnClickListener { showTab(TAB_BACKUP) }
+        tabCast.setOnClickListener { showTab(TAB_CAST) }
 
         showTab(TAB_REMOTE)
         setStatusDisconnected(getString(R.string.status_not_connected))
@@ -233,6 +237,7 @@ class MainActivity : AppCompatActivity() {
         tabStyle.isSelected = tab == TAB_STYLE
         tabModes.isSelected = tab == TAB_MODES
         tabBackup.isSelected = tab == TAB_BACKUP
+        tabCast.isSelected = tab == TAB_CAST
         // Active tab label in gold (mock), the rest muted.
         val gold = getColor(R.color.gold_light)
         val muted = getColor(R.color.muted)
@@ -243,6 +248,7 @@ class MainActivity : AppCompatActivity() {
         tabStyle.setTextColor(if (tab == TAB_STYLE) gold else muted)
         tabModes.setTextColor(if (tab == TAB_MODES) gold else muted)
         tabBackup.setTextColor(if (tab == TAB_BACKUP) gold else muted)
+        tabCast.setTextColor(if (tab == TAB_CAST) gold else muted)
         val fragment: Fragment = when (tab) {
             TAB_APPS -> AppsFragment()
             TAB_WALLPAPER -> WallpaperFragment()
@@ -250,6 +256,7 @@ class MainActivity : AppCompatActivity() {
             TAB_STYLE -> PersonalizationFragment()
             TAB_MODES -> ModesFragment()
             TAB_BACKUP -> BackupFragment()
+            TAB_CAST -> CastFragment()
             else -> RemoteFragment()
         }
         supportFragmentManager.beginTransaction()

@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Next-prayer countdown on home (v1.4.0) — kept in its own file so
+     feature workers do not collide on strings.xml.
+     %1$s = localized prayer name, %2$s = remaining time ("1:24"). -->
+<resources>
+    <string name="prayer_countdown">🕌 %1$s بعد %2$s</string>
+    <string name="prayer_countdown_tomorrow">🕌 %1$s غدًا</string>
+</resources>

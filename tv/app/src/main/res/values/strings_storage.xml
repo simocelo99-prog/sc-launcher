@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Storage cleaner (v1.4.0) — its own strings file, so other workers
+     never collide on strings.xml. English is the fallback: a missing
+     Arabic string falls back to these values, never to a crash. -->
+<resources>
+    <string name="storage_title">Storage cleaner</string>
+    <string name="settings_storage">Storage cleaner</string>
+    <string name="storage_open">🧹  Open Storage cleaner</string>
+    <string name="storage_entry_note">Check real cache sizes and free space — the launcher\u2019s own cache can be cleared here, and any app\u2019s system page opens its own Clear cache button.</string>
+    <string name="storage_honest_note">SC Launcher can clear only its own cache. Android lets each app clear only its own cache, so other apps are never \u201ccleaned\u201d from here — their real sizes are shown below, and opening one takes you to its system page, where you can clear its cache yourself.</string>
+    <string name="storage_own_cache">SC Launcher cache</string>
+    <string name="storage_clear_own_cache">🧹  Clear launcher cache</string>
+    <string name="storage_clearing">Clearing\u2026</string>
+    <string name="storage_cleared">Cleared %1$s — launcher cache is now %2$s</string>
+    <string name="storage_kept_update">A downloaded update file is kept when clearing, so a pending update is not lost.</string>
+    <string name="storage_usage_note">To show real cache sizes for other apps, allow SC Launcher to access usage data in system settings. Nothing is sent anywhere — the sizes are only shown on this screen.</string>
+    <string name="storage_grant_usage_access">Allow usage access</string>
+    <string name="storage_usage_denied_only_own">Until usage access is allowed, only the launcher\u2019s own cache above can be measured — other apps\u2019 sizes are not shown rather than guessed.</string>
+    <string name="storage_usage_granted">Usage access allowed — the sizes below are real measurements.</string>
+    <string name="storage_usage_settings_failed">Could not open usage access settings</string>
+    <string name="storage_old_android">Per-app sizes need Android 8 or newer — this device shows only the launcher\u2019s own cache.</string>
+    <string name="storage_measuring">Measuring app sizes\u2026</string>
+    <string name="storage_total_cache">Total cache in all apps</string>
+    <string name="storage_app_sizes">Cache %1$s • Total %2$s</string>
+    <string name="storage_open_app_page_hint">Select an app to open its system page — use Clear cache there.</string>
+    <string name="storage_open_app_page_failed">Could not open the app\u2019s system page</string>
+    <string name="storage_no_apps">No apps to show.</string>
+</resources>

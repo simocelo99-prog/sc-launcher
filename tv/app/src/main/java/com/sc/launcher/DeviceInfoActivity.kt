@@ -2,6 +2,7 @@ package com.sc.launcher
 
 import android.app.ActivityManager
 import android.content.Context
+import android.graphics.Color
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.net.wifi.WifiManager
@@ -9,6 +10,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Environment
 import android.os.StatFs
+import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.View
 import android.widget.LinearLayout
@@ -32,6 +34,26 @@ class DeviceInfoActivity : AppCompatActivity() {
 
     private lateinit var rows: LinearLayout
 
+    // ---- Internet speed test (v1.4.0) — SPEED TEST HOOK ----
+    // All measurement logic lives in SpeedTest.kt; this activity only
+    // owns the section UI + lifecycle (start/cancel/stop-on-leave) and
+    // the last result, so a test survives a rotation-free rebuild of
+    // the rows (loadInfo() re-adds the section from these fields).
+    // Results are real measured throughput only — never faked.
+    private var speedTest: SpeedTest? = null
+    private var speedRunning = false
+    private var speedPhase: SpeedTest.Phase? = null
+    private var speedLiveMbps = 0.0
+    private var lastDownloadMbps: Double? = null
+    private var lastUploadMbps: Double? = null
+    private var speedError: SpeedTest.Failure? = null
+    private var speedCancelled = false
+    // Live refs into the section rows (rebuilt by loadInfo()): progress
+    // updates edit the status value in place instead of rebuilding the
+    // whole list (which would steal D-pad focus on every tick).
+    private var speedStatusValue: TextView? = null
+    private var speedActionRow: View? = null
+
     override fun attachBaseContext(newBase: Context) {
         super.attachBaseContext(TvLocale.wrap(newBase))
     }
@@ -51,7 +73,9 @@ class DeviceInfoActivity : AppCompatActivity() {
         rows = findViewById(R.id.infoRows)
         val refresh = findViewById<View>(R.id.refreshBtn)
         FocusHelper.attach(refresh, 12f)
-        refresh.setOnClickListener { loadInfo() }
+        // Refresh stops a running test first — loadInfo() rebuilds the
+        // rows, which would otherwise orphan the live progress views.
+        refresh.setOnClickListener { speedTest?.cancel(); loadInfo() }
         loadInfo()
     }
 
@@ -60,8 +84,24 @@ class DeviceInfoActivity : AppCompatActivity() {
         loadInfo()
     }
 
+    // A test must stop cleanly when the user leaves this screen — it
+    // never keeps a thread (or the network) busy in the background.
+    override fun onPause() {
+        speedTest?.cancel()
+        super.onPause()
+    }
+
+    override fun onDestroy() {
+        speedTest?.cancel()
+        super.onDestroy()
+    }
+
     private fun loadInfo() {
         rows.removeAllViews()
+        // The rows below are destroyed with the list — drop the live
+        // refs; addSpeedTestSection() recreates them.
+        speedStatusValue = null
+        speedActionRow = null
         addRow(getString(R.string.device_storage_total), storageTotal())
         addRow(getString(R.string.device_storage_used), storageUsed())
         addRow(getString(R.string.device_storage_free), storageFree())
@@ -74,6 +114,7 @@ class DeviceInfoActivity : AppCompatActivity() {
         addRow(getString(R.string.device_model), Build.MODEL ?: getString(R.string.device_unavailable))
         addRow(getString(R.string.device_brand), Build.BRAND ?: getString(R.string.device_unavailable))
         addRow(getString(R.string.device_manufacturer), Build.MANUFACTURER ?: getString(R.string.device_unavailable))
+        addSpeedTestSection()
     }
 
     private fun addRow(label: String, value: String) {
@@ -82,6 +123,136 @@ class DeviceInfoActivity : AppCompatActivity() {
         row.findViewById<TextView>(R.id.infoValue).text = value
         rows.addView(row)
     }
+
+    // ---- Internet speed test (v1.4.0) — SPEED TEST HOOK ----
+    // Section at the bottom of the info list: a status row (idle /
+    // live Mbps / last result / plain failure message), result rows for
+    // the last real download/upload figures, and one focusable action
+    // row — Start, then Cancel while a test runs, then Test again.
+    // The action row is a normal focusable view with FocusHelper.attach,
+    // so it is reachable by D-pad with the Neon focus frame, like the
+    // Refresh button. Layout uses start/end only, so Arabic gets full
+    // RTL mirroring via TvLocale (attachBaseContext) — no left/right.
+    private fun addSpeedTestSection() {
+        val statusRow = LayoutInflater.from(this).inflate(R.layout.item_info_row, rows, false)
+        statusRow.findViewById<TextView>(R.id.infoLabel).text = getString(R.string.speedtest_title)
+        val statusValue = statusRow.findViewById<TextView>(R.id.infoValue)
+        statusValue.text = speedStatusText()
+        speedStatusValue = statusValue
+        rows.addView(statusRow)
+        lastDownloadMbps?.let { addRow(getString(R.string.speedtest_download), SpeedTest.formatMbps(it)) }
+        lastUploadMbps?.let { addRow(getString(R.string.speedtest_upload), SpeedTest.formatMbps(it)) }
+
+        val label = TextView(this).apply {
+            text = speedActionText()
+            setTextColor(Color.WHITE)
+            textSize = 20f
+        }
+        val action = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setBackgroundResource(R.drawable.tile_bg)
+            setPadding(dp(24), dp(16), dp(24), dp(16))
+            isFocusable = true
+            isFocusableInTouchMode = true
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(2) }
+            addView(label)
+        }
+        speedActionRow = action
+        FocusHelper.attach(action, 12f)
+        action.setOnClickListener {
+            if (speedRunning) speedTest?.cancel() else startSpeedTest()
+        }
+        rows.addView(action)
+    }
+
+    private fun speedActionText(): String = when {
+        speedRunning -> getString(R.string.speedtest_cancel)
+        lastDownloadMbps != null || speedError != null || speedCancelled ->
+            getString(R.string.speedtest_test_again)
+        else -> getString(R.string.speedtest_start)
+    }
+
+    // Never shows an invented number: idle / live / last real result /
+    // a plain failure message — nothing else.
+    private fun speedStatusText(): String = when {
+        speedRunning -> when (speedPhase) {
+            SpeedTest.Phase.UPLOAD -> getString(R.string.speedtest_uploading, SpeedTest.formatMbps(speedLiveMbps))
+            else -> getString(R.string.speedtest_downloading, SpeedTest.formatMbps(speedLiveMbps))
+        }
+        lastDownloadMbps != null && lastUploadMbps == null ->
+            getString(R.string.speedtest_done_no_upload, SpeedTest.formatMbps(lastDownloadMbps!!))
+        lastDownloadMbps != null -> SpeedTest.formatMbps(lastDownloadMbps!!)
+        speedError == SpeedTest.Failure.NO_INTERNET -> getString(R.string.speedtest_no_internet)
+        speedError != null -> getString(R.string.speedtest_failed)
+        speedCancelled -> getString(R.string.speedtest_cancelled)
+        else -> getString(R.string.speedtest_idle)
+    }
+
+    private fun startSpeedTest() {
+        if (speedRunning) return
+        speedRunning = true
+        speedPhase = SpeedTest.Phase.DOWNLOAD
+        speedLiveMbps = 0.0
+        speedError = null
+        speedCancelled = false
+        lastDownloadMbps = null
+        lastUploadMbps = null
+        loadInfo() // rebuilds the section in its running state (Cancel)
+        speedActionRow?.requestFocus()
+        val test = SpeedTest(this)
+        speedTest = test
+        test.start(object : SpeedTest.Listener {
+            // Callbacks fire on the worker thread — post to the UI
+            // thread, and drop them if the activity is already gone.
+            override fun onProgress(phase: SpeedTest.Phase, mbpsSoFar: Double) {
+                runOnUiThread {
+                    if (isFinishing || isDestroyed || !speedRunning) return@runOnUiThread
+                    speedPhase = phase
+                    speedLiveMbps = mbpsSoFar
+                    speedStatusValue?.text = speedStatusText()
+                }
+            }
+
+            override fun onFinished(downloadMbps: Double, uploadMbps: Double?) {
+                runOnUiThread {
+                    speedRunning = false
+                    if (isFinishing || isDestroyed) return@runOnUiThread
+                    lastDownloadMbps = downloadMbps
+                    lastUploadMbps = uploadMbps
+                    speedError = null
+                    loadInfo()
+                    speedActionRow?.requestFocus()
+                }
+            }
+
+            override fun onFailed(failure: SpeedTest.Failure) {
+                runOnUiThread {
+                    speedRunning = false
+                    if (isFinishing || isDestroyed) return@runOnUiThread
+                    speedError = failure
+                    loadInfo()
+                    speedActionRow?.requestFocus()
+                }
+            }
+
+            override fun onCancelled() {
+                runOnUiThread {
+                    speedRunning = false
+                    if (isFinishing || isDestroyed) return@runOnUiThread
+                    speedCancelled = true
+                    loadInfo()
+                    speedActionRow?.requestFocus()
+                }
+            }
+        })
+    }
+
+    private fun dp(value: Int): Int =
+        (value * resources.displayMetrics.density).toInt()
 
     // ---- Storage (StatFs, real data) ----
     private fun statFs(): StatFs? = try {

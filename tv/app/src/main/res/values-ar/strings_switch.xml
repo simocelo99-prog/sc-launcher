@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- التبديل السريع بين آخر تطبيقين (v1.4.0, AppSwitcher). -->
+    <string name="switch_previous_app">⇄ التبديل إلى التطبيق السابق</string>
+    <string name="switch_previous_app_named">⇄ التبديل إلى %1$s</string>
+    <string name="switch_no_previous">لا يوجد تطبيق سابق بعد — افتح تطبيقًا أولًا، ثم بدّل إليه من هنا</string>
+</resources>

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Cast (v1.4.0): fullscreen photos / videos sent from the phone
+  (POST /api/cast). Kept in its own file — do not merge into strings.xml.
+-->
+<resources>
+    <string name="cast_counter">%1$d / %2$d</string>
+    <string name="cast_hint">← → to browse  •  Back to exit</string>
+    <string name="cast_paused">Paused</string>
+</resources>

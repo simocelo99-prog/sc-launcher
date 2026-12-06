@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Adhan alert at prayer time (v1.4.0) — kept in its own file so
+     feature workers do not collide on strings.xml.
+     %1$s = localized prayer name, %2$s = prayer time ("06:05 PM"). -->
+<resources>
+    <string name="adhan_banner_title">It\'s time for %1$s prayer</string>
+    <string name="adhan_banner_subtitle">It is prayer time now</string>
+    <string name="adhan_banner_subtitle_time">Prayer time: %1$s</string>
+
+    <string name="adhan_settings_title">Adhan Alert</string>
+    <string name="adhan_settings_note">At each prayer time a small banner appears at the top of the screen and the adhan plays — even while you are watching another app. The banner never takes over the screen, and it disappears by itself (or press OK / Back to close it).</string>
+    <string name="adhan_alert_row">Adhan alert: %1$s</string>
+    <string name="adhan_sound_row">Adhan sound: %1$s</string>
+    <string name="adhan_next_alert">Next alert: %1$s at %2$s</string>
+    <string name="adhan_next_alert_none">No prayer times saved yet — the alert will start working once the prayer times load (check your connection).</string>
+    <string name="adhan_kids_note">The adhan alert never shows inside Kids Mode.</string>
+</resources>

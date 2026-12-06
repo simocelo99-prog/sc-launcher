@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Elegant idle screen / screensaver (v1.4.0) — kept in its own file so
+     feature workers do not collide on strings.xml.
+     %1$s = remaining time ("1:24"). The "Next prayer" label reuses
+     R.string.prayer_next; prayer names reuse R.string.prayer_*; the
+     Hijri date reuses strings_hijri.xml. -->
+<resources>
+    <string name="idle_prayer_in">in %1$s</string>
+    <string name="idle_prayer_tomorrow">tomorrow</string>
+</resources>
