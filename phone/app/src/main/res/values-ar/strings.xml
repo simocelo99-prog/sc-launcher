@@ -116,6 +116,7 @@
     <string name="power_admin_message">لكي يتمكن SC Launcher من إطفاء شاشة التلفاز، فعّل «مسؤول الجهاز» لـ SC Launcher على التلفاز:\n\nإعدادات التلفاز ← تطبيقات مسؤول الجهاز ← فعّل SC Launcher.</string>
     <string name="power_failed">تعذّر إطفاء التلفاز — هل يمكن الوصول إليه؟</string>
     <string name="ir_aim_hint">وجّه الهاتف نحو التلفاز — جارٍ إرسال إشارة التشغيل…</string>
+    <string name="ir_sending_code">جارٍ إرسال رمز طاقة IR: %1$s</string>
     <string name="ir_no_emitter_title">لا يوجد مستشعر IR في هذا الهاتف</string>
     <string name="ir_no_emitter_message">هذا الهاتف لا يحتوي على باعث أشعة تحت حمراء، لذا لا يمكنه تشغيل التلفاز. استخدم ريموت التلفاز نفسه لتشغيله. إطفاء التلفاز ما زال يعمل عبر الواي فاي.</string>
     <string name="ir_tv_awake">التلفاز يعمل الآن</string>

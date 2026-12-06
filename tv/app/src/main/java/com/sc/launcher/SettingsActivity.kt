@@ -80,14 +80,12 @@ class SettingsActivity : AppCompatActivity(), RemoteBus.Listener {
             "kids" to getString(R.string.settings_kids_mode),
             "performance" to getString(R.string.settings_performance_mode),
             "backup" to getString(R.string.backup_title),
-            "updates" to getString(R.string.settings_updates),
             "deviceinfo" to getString(R.string.settings_device_info),
             // v1.4.0 — Storage cleaner (own cache clear + real per-app
             // sizes). Placed next to Device Info: both are about what
             // the device is really doing.
             "storage" to getString(R.string.settings_storage),
             "power" to getString(R.string.settings_power),
-            "about" to getString(R.string.settings_about),
             // v1.4.7 — System settings: the TV's own Android Settings
             // app (picture, sound, network, ...). The launcher only
             // ever shows its OWN settings.
@@ -108,6 +106,10 @@ class SettingsActivity : AppCompatActivity(), RemoteBus.Listener {
         }
         currentSection = savedInstanceState?.getString("section")
             ?: intent.getStringExtra("section") ?: "wallpaper"
+        // v1.4.11: the "updates" and "about" sections were removed
+        // (they live in the sidebar now) — a stale saved-state or
+        // intent key must not land on an empty panel.
+        if (currentSection == "updates" || currentSection == "about") currentSection = "wallpaper"
         showSection(currentSection)
     }
 
@@ -214,9 +216,7 @@ class SettingsActivity : AppCompatActivity(), RemoteBus.Listener {
             // opens StorageCleanerActivity (same pattern as Device Info).
             "storage" -> showStorageEntry()
             "power" -> showPower()
-            "updates" -> showUpdates()
             "backup" -> showBackup()
-            "about" -> showAbout()
             // v1.4.7 — System settings entry (see showSystemSettings).
             "system" -> showSystemSettings()
             "switch" -> showSwitchLauncher()
@@ -684,50 +684,6 @@ class SettingsActivity : AppCompatActivity(), RemoteBus.Listener {
             }
             showSection("backup")
         }
-    }
-
-    // ---------------- App updates (v1.2 — in-app self-update) ----------------
-
-    private fun showUpdates() {
-        title(getString(R.string.settings_updates))
-        note(getString(R.string.updates_note))
-        val (code, name) = UpdateChecker.installedVersion(this)
-        note(getString(R.string.updates_current_version, name, code))
-        optionRow(getString(R.string.updates_check_now), false) {
-            UpdateChecker.checkAndPrompt(this, manual = true)
-        }
-        val state = if (prefs.autoUpdateCheck) getString(R.string.on) else getString(R.string.off)
-        optionRow(getString(R.string.updates_auto_row, state), prefs.autoUpdateCheck) {
-            prefs.autoUpdateCheck = !prefs.autoUpdateCheck
-            showSection("updates")
-        }
-    }
-
-    // ---------------- About ----------------
-    // Short version only (v1.3.2): title + version + developer +
-    // contact. No wordy paragraphs. The version is read live from the
-    // installed package (no hardcoded version string to go stale).
-    private fun showAbout() {
-        title(getString(R.string.settings_about))
-        // v1.4.10 (item 8, BIDI): "SC Launcher – Premium Edition" is
-        // pure Latin brand text — in Arabic mode the en-dash splits
-        // it into two LTR runs and the RTL paragraph reorders them
-        // ("Premium Edition – SC Launcher"). Force LTR on this note
-        // so the brand name always reads in its own order. The
-        // developer / contact lines are single LTR runs (a name, an
-        // email address) and do not flip, so they keep the normal
-        // note() treatment.
-        panelContent.addView(TextView(this).apply {
-            text = getString(R.string.app_name)
-            textSize = fs(16f)
-            setTextColor(Colors.menuMutedTextColor(prefs.barColor))
-            textDirection = View.TEXT_DIRECTION_LTR
-            setPadding(0, 0, 0, 16)
-        })
-        val (_, name) = UpdateChecker.installedVersion(this)
-        note(getString(R.string.about_version, name))
-        note(getString(R.string.about_developer))
-        note(getString(R.string.about_contact))
     }
 
     private fun showDefaults() {

@@ -8,26 +8,30 @@ import android.view.View
  * Neon focus handling (remote-only UI).
  *
  * - Focused view gets a glowing accent-coloured border (or a flat border
- *   in Performance Mode) plus a small scale-up — UNLESS Performance Mode
- *   is on, in which case there is NO scale animation at all.
+ *   in Performance Mode). Focus changes background and border ONLY —
+ *   never size or position (v1.4.11): the old 1.06x scale-up grew a
+ *   MATCH_PARENT row ~3% past each edge, so the focused row's content
+ *   clipped at the screen edge (prayer rows + Settings rows, field
+ *   photos 2026-12-07). A focused row's edges are now identical to
+ *   its unfocused edges.
  * - Icon style ([iconStyle], Phase 2): "neon" = the current look (4dp
- *   accent stroke on focus, focused fill 0xFF1A2E6B, 1.06 scale-up unless
- *   Performance Mode); "flat" = flat tile style (2dp solid accent stroke
- *   on focus, NO scale-up, focused background stays the base colour —
- *   no bright fill). Unfocused state is unchanged in both styles, and
- *   the radius logic ([iconShape]) is exactly the same either way.
- * - The scale animation is cosmetic only and never gates a click/launch:
- *   launch intents fire immediately from the click handler, independent
- *   of any animation.
+ *   accent stroke on focus, focused fill 0xFF1A2E6B); "flat" = flat tile
+ *   style (2dp solid accent stroke on focus, focused background stays
+ *   the base colour — no bright fill). Unfocused state is unchanged in
+ *   both styles, and the radius logic ([iconShape]) is exactly the
+ *   same either way.
+ * - The focus frame never gates a click/launch: launch intents fire
+ *   immediately from the click handler, independent of focus state.
  *
  * PERFORMANCE (v1.3.2): the focused/unfocused backgrounds are built ONCE
  * per view in [attach] (not on every focus change — the old code
  * allocated a new GradientDrawable per focus move) and the listener only
- * swaps between the two prebuilt drawables. The scale animation is
- * shortened to 60 ms. [attach] must run again when the appearance inputs
- * change (icon shape / style / accent) — adapters do that by recreating
- * their holders, and MainActivity re-attaches the Setting pill in
- * applyPersonalization().
+ * swaps between the two prebuilt drawables. [attach] must run again when
+ * the appearance inputs change (icon shape / style / accent) — adapters
+ * do that by recreating their holders, and MainActivity re-attaches the
+ * Setting pill in applyPersonalization().
+ * v1.4.11: the 60 ms scale-up that used to run here is GONE — focus
+ * must never resize or move a view (see the class KDoc).
  */
 object FocusHelper {
     var performanceMode: Boolean = false
@@ -70,14 +74,15 @@ object FocusHelper {
         }
         view.onFocusChangeListener = View.OnFocusChangeListener { v, focused ->
             v.background = if (focused) focusedBg else unfocusedBg
-            // Flat style: no scale-up at all (same as Performance Mode).
-            if (!performanceMode && !flat) {
-                v.animate().scaleX(if (focused) 1.06f else 1f)
-                    .scaleY(if (focused) 1.06f else 1f)
-                    .setDuration(60).start()
-            } else {
-                v.scaleX = 1f; v.scaleY = 1f
-            }
+            // v1.4.11: NO scale-up on focus, in any style or mode.
+            // The old code animated scaleX/scaleY to 1.06f here, which
+            // grew a MATCH_PARENT row ~3% past each edge — the focused
+            // row's edges shifted and its content clipped at the screen
+            // edge (prayer rows + Settings rows, field 2026-12-07).
+            // Focus is background + accent stroke only, so the focused
+            // and unfocused edges are identical. The reset below also
+            // clears any scale a view picked up from an earlier attach.
+            v.scaleX = 1f; v.scaleY = 1f
         }
     }
 }

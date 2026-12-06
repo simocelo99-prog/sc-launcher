@@ -50,9 +50,10 @@ object Colors {
     data class Swatch(val hex: String, val nameRes: Int)
 
     /**
-     * 29 swatches (v1.4.10): the 8 theme accent colors (Themes.kt
-     * BUILTIN glows) + 8 named colors + the current dark navy +
-     * 12 modern colors. "Deep Crimson" is the classic crimson
+     * 37 swatches (v1.4.11): the v1.4.10 set of 29 (the 8 theme accent
+     * colors (Themes.kt BUILTIN glows) + 8 named colors + the current
+     * dark navy + 12 modern colors) + 8 soft, muted, eye-comforting
+     * colors (v1.4.11). "Deep Crimson" is the classic crimson
      * #DC143C — plain "Crimson" is already the theme crimson
      * #E63946, so the new swatch carries its own name instead of
      * duplicating the label. Every hex is distinct from the other
@@ -93,7 +94,18 @@ object Colors {
         Swatch("#FFDAB9", R.string.color_peach),
         Swatch("#38BDF8", R.string.color_sky),
         Swatch("#D946EF", R.string.color_fuchsia),
-        Swatch("#475569", R.string.color_slate)
+        Swatch("#475569", R.string.color_slate),
+        // 8 soft, muted, eye-comforting colors (v1.4.11) — Bar & menu
+        // picker ONLY. They are NOT added to MODERN_GLOWS, so the
+        // glow picker and the themes picker are unchanged.
+        Swatch("#9CAF88", R.string.color_soft_sage),
+        Swatch("#7C9EB2", R.string.color_dusty_blue),
+        Swatch("#D9C5A5", R.string.color_warm_sand),
+        Swatch("#B8A9C9", R.string.color_soft_lavender),
+        Swatch("#6FA8A0", R.string.color_muted_teal),
+        Swatch("#8A817C", R.string.color_warm_gray),
+        Swatch("#E8B4A0", R.string.color_soft_peach),
+        Swatch("#8A8B6C", R.string.color_olive)
     )
 
     /**
@@ -200,12 +212,14 @@ object Colors {
     /**
      * The focus frame for a menu row sitting on the chosen bar color.
      * Mirrors [FocusHelper.attach] exactly (same accent stroke, same
-     * flat-style and Performance Mode rules, same 60 ms scale-up) but
-     * uses [barColor] as the row's base fill, so the focus listener
-     * never snaps the row back to dark navy — [FocusHelper.attach]
-     * hardcodes its unfocused fill to 0xFF101F4A, which is why a
-     * plain background set on a FocusHelper row is lost the first
-     * time focus moves through it. DEFAULT delegates to
+     * flat-style rules, NO scale-up — v1.4.11 removed the 60 ms 1.06x
+     * scale from both helpers: it grew a MATCH_PARENT row ~3% past
+     * each edge, so the focused row's edges shifted and its content
+     * clipped at the screen edge) but uses [barColor] as the row's base
+     * fill, so the focus listener never snaps the row back to dark navy
+     * — [FocusHelper.attach] hardcodes its unfocused fill to 0xFF101F4A,
+     * which is why a plain background set on a FocusHelper row is lost
+     * the first time focus moves through it. DEFAULT delegates to
      * [FocusHelper.attach] unchanged (the row keeps tile_bg /
      * card_bg until focus moves, exactly as today). The initial
      * background is set at once, so the row is colored even before
@@ -241,13 +255,12 @@ object Colors {
         view.background = unfocusedBg
         view.onFocusChangeListener = View.OnFocusChangeListener { v, focused ->
             v.background = if (focused) focusedBg else unfocusedBg
-            if (!FocusHelper.performanceMode && !flat) {
-                v.animate().scaleX(if (focused) 1.06f else 1f)
-                    .scaleY(if (focused) 1.06f else 1f)
-                    .setDuration(60).start()
-            } else {
-                v.scaleX = 1f; v.scaleY = 1f
-            }
+            // v1.4.11: NO scale-up on focus, in any style or mode —
+            // same reason as FocusHelper.attach (see there): the old
+            // 1.06x scale grew the focused row past the screen edge.
+            // Focus is background + accent stroke only; the reset
+            // clears any scale left over from an earlier attach.
+            v.scaleX = 1f; v.scaleY = 1f
         }
     }
 

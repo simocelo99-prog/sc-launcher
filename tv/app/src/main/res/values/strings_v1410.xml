@@ -21,6 +21,17 @@
     <string name="color_fuchsia">Fuchsia</string>
     <string name="color_slate">Slate</string>
 
+    <!-- Soft, muted, eye-comforting bar & menu colors (v1.4.11) —
+         Bar & menu picker ONLY (not glow, not themes). -->
+    <string name="color_soft_sage">Soft Sage</string>
+    <string name="color_dusty_blue">Dusty Blue</string>
+    <string name="color_warm_sand">Warm Sand</string>
+    <string name="color_soft_lavender">Soft Lavender</string>
+    <string name="color_muted_teal">Muted Teal</string>
+    <string name="color_warm_gray">Warm Gray</string>
+    <string name="color_soft_peach">Soft Peach</string>
+    <string name="color_olive">Olive</string>
+
     <!-- Independent Hidden-apps vault PIN (item 7). -->
     <string name="vault_change_pin">🔑  Change hidden apps PIN</string>
     <string name="pin_enter_current_vault">Enter current vault PIN</string>

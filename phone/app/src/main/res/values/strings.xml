@@ -112,6 +112,7 @@
     <string name="power_admin_message">To let SC Launcher turn the TV screen off, enable Device admin for SC Launcher on the TV:\n\nTV Settings → Device admin apps → turn on SC Launcher.</string>
     <string name="power_failed">Could not turn off the TV — is it reachable?</string>
     <string name="ir_aim_hint">Point the phone at the TV — sending the power signal…</string>
+    <string name="ir_sending_code">Sending IR power code: %1$s</string>
     <string name="ir_no_emitter_title">No IR blaster on this phone</string>
     <string name="ir_no_emitter_message">This phone has no infrared blaster, so it can’t wake the TV. Use the TV’s own remote to turn it on. Turning the TV off still works over Wi-Fi.</string>
     <string name="ir_tv_awake">TV is on</string>

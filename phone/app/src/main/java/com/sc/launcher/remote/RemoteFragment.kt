@@ -2,6 +2,7 @@ package com.sc.launcher.remote
 
 import android.os.Bundle
 import android.text.InputType
+import android.util.Log
 import android.view.HapticFeedbackConstants
 import android.view.LayoutInflater
 import android.view.View
@@ -54,7 +55,11 @@ import androidx.recyclerview.widget.RecyclerView
  * POWER works both ways: TV reachable -> POST /api/power/off
  * (Device Admin lockNow()); TV unreachable -> IR wake from the
  * phone's blaster (NECext power first, classic Sharp codes only as
- * fallbacks, see SharpIrCodes / IrPower).
+ * fallbacks, see SharpIrCodes / IrPower). A reachable TV whose
+ * power-off FAILS falls through to the IR wake too (v1.4.11): the
+ * Sharp answers ping from standby with its server alive, so ping
+ * success does NOT mean the TV is awake — and a 401 (expired
+ * pairing) must never leave the POWER button dead.
  *
  * Volume level: the TV's REAL volume when it reports one (GET
  * /api/volume, falling back to GET /api/ping — STREAM_MUSIC on the
@@ -76,6 +81,7 @@ class RemoteFragment : Fragment() {
         private val YOUTUBE_PACKAGES = listOf("com.google.android.youtube.tv")
         private const val NETFLIX_PACKAGE = "com.netflix.ninja"
         private const val IR_WAKE_WAIT_MS = 4000L
+        private const val TAG = "RemoteFragment"
         /** Delay before re-reading the real volume after a vol/mute
          *  press, so the TV has applied the key first. */
         private const val VOLUME_REFETCH_DELAY_MS = 300L
@@ -98,9 +104,8 @@ class RemoteFragment : Fragment() {
     /** True when the last volume read returned the TV's real level. */
     private var hasRealVolume = false
 
-    /** IR wake state: which variant is being tried, attempts left. */
+    /** IR wake state: which variant is being tried (auto-sweep index). */
     private var irWakeIndex = 0
-    private var irWakeAttemptsLeft = 0
     private var irWakeInProgress = false
 
     private fun activity(): MainActivity = requireActivity() as MainActivity
@@ -337,6 +342,13 @@ class RemoteFragment : Fragment() {
      *  - TV unreachable -> IR wake (NECext power first, classic
      *    Sharp codes only as fallbacks, from the phone's blaster);
      *    the admin_inactive guidance is shown ONCE per session.
+     *  - TV reachable but power-off FAILED (v1.4.11) -> IR wake too.
+     *    GET /api/ping is unauthenticated, so a Sharp in standby
+     *    answers it with its server alive — "reachable" never meant
+     *    "awake". A 401 here means the pairing expired, not that the
+     *    TV is gone, and it must never end the POWER press with a
+     *    toast while the IR blaster never fires (field failure
+     *    2026-12-07: exactly that happened).
      */
     private fun onPowerButton() {
         val client = activity().makeClient()
@@ -373,8 +385,17 @@ class RemoteFragment : Fragment() {
                 PowerOffResult.ADMIN_INACTIVE -> activity().runOnUiThread {
                     if (isAdded) showPowerAdminGuidance()
                 }
-                PowerOffResult.FAILED ->
-                    activity().showToast(getString(R.string.power_failed))
+                PowerOffResult.FAILED -> activity().runOnUiThread {
+                    // v1.4.11: a failed network power-off is NEVER the
+                    // end of the story — fall through to the IR wake.
+                    // The TV may be asleep with its server alive, or
+                    // the pairing may have expired (401): either way
+                    // the POWER press the user asked for still has one
+                    // honest path left, the IR power toggle. The old
+                    // code stopped here with the "Could not turn off"
+                    // toast and the blaster never fired at all.
+                    if (isAdded) startIrWake()
+                }
             }
         }.start()
     }
@@ -391,15 +412,19 @@ class RemoteFragment : Fragment() {
     }
 
     /**
-     * IR wake: the TV is asleep (API unreachable), so transmit a power
-     * code from the phone's IR blaster. v1.4.10: EVERY fresh wake cycle
-     * starts with the NECext code (WAKE_CODES[0]) — the GB326 remote
-     * family's real protocol; the classic Sharp codes proved dead on
-     * these TVs (field failure 2026-12-06, "None of the IR codes
-     * worked"). If the TV still does not answer, the user is offered
-     * the next variant, until all are tried. A success is still
-     * remembered (see attemptIrWake), but it does NOT change the next
-     * cycle's starting code — NECext is always first.
+     * IR wake: the TV is asleep (API unreachable, or the network
+     * power-off failed — see onPowerButton), so transmit a power
+     * code from the phone's IR blaster. v1.4.10: EVERY fresh wake
+     * cycle starts with the NECext code (WAKE_CODES[0]) — the GB326
+     * remote family's real protocol; the classic Sharp codes proved
+     * dead on these TVs (field failure 2026-12-06, "None of the IR
+     * codes worked"). v1.4.11: the cycle SWEEPS every code on its
+     * own (see attemptIrWake) — no more "try the next code?" dialog
+     * between attempts, and each transmit is toasted + logged by
+     * name so the field test can say which code woke the TV. A
+     * success is still remembered (see attemptIrWake), but it does
+     * NOT change the next cycle's starting code — NECext is always
+     * first.
      */
     private fun startIrWake() {
         if (irWakeInProgress) return // A wake cycle is already running.
@@ -413,67 +438,84 @@ class RemoteFragment : Fragment() {
             return
         }
         irWakeInProgress = true
-        irWakeAttemptsLeft = SharpIrCodes.WAKE_CODES.size
         irWakeIndex = 0 // NECext first on every fresh wake cycle (v1.4.10).
         activity().showToast(getString(R.string.ir_aim_hint))
         attemptIrWake()
     }
 
+    /**
+     * v1.4.11 auto-sweep: transmit EVERY bundled wake code in order
+     * (NECext first, classic Sharp codes as fallbacks), waiting
+     * [IR_WAKE_WAIT_MS] after each one for the TV to wake and rejoin
+     * Wi-Fi, and stop at the first code the TV answers to. Each
+     * transmit is toasted AND logged with the code's name, so the
+     * next field test can report exactly which code worked (or that
+     * none did — which would implicate the NECext code VALUE for
+     * this exact model, not the flow). The wake check is GET
+     * /api/ping, which the TV answers WITHOUT a token, so an expired
+     * pairing can never hide a successful wake. Nothing here depends
+     * on pairing, on the token, or on any network state — the blaster
+     * fires either way.
+     *
+     * One honest caveat: POWER is a toggle. If a code wakes the TV
+     * but Wi-Fi has not rejoined when the ping runs, the sweep moves
+     * on and the NEXT code would toggle the TV back off. The 4 s
+     * wait is the mitigation; a longer wait would only delay the
+     * sweep. If the field test ever reports "TV came on, then went
+     * off again", that race — not the code value — is the cause.
+     */
     private fun attemptIrWake() {
         val appContext = requireContext().applicationContext
-        val client = activity().makeClient()
-        val code = SharpIrCodes.WAKE_CODES[irWakeIndex]
         Thread {
-            IrPower.transmit(appContext, code)
-            // The TV needs a moment to wake and rejoin Wi-Fi.
-            try {
-                Thread.sleep(IR_WAKE_WAIT_MS)
-            } catch (e: InterruptedException) {
-                return@Thread
-            }
-            val awake = client != null && try {
-                // v1.4.3: a successful ping also learns the TV's
-                // installed version (for TV update notifications).
-                // v1.2.8: the same ping refreshes the version line
-                // under the connection card.
-                val pingJson = client.ping()
-                UpdateChecker.recordTvVersion(appContext, pingJson)
-                if (isAdded) activity().updateTvVersionDisplay(pingJson)
-                true
-            } catch (e: Exception) {
-                false
+            var wokeIndex = -1
+            for (index in irWakeIndex until SharpIrCodes.WAKE_CODES.size) {
+                irWakeIndex = index
+                val code = SharpIrCodes.WAKE_CODES[index]
+                val sent = IrPower.transmit(appContext, code)
+                Log.d(TAG, "IR wake: transmitting ${code.id} (${code.description}) -> sent=$sent")
+                activity().showToast(getString(R.string.ir_sending_code, code.description))
+                // The TV needs a moment to wake and rejoin Wi-Fi.
+                try {
+                    Thread.sleep(IR_WAKE_WAIT_MS)
+                } catch (e: InterruptedException) {
+                    irWakeInProgress = false
+                    return@Thread
+                }
+                val client = activity().makeClient()
+                val awake = client != null && try {
+                    // v1.4.3: a successful ping also learns the TV's
+                    // installed version (for TV update notifications).
+                    // v1.2.8: the same ping refreshes the version line
+                    // under the connection card.
+                    val pingJson = client.ping()
+                    UpdateChecker.recordTvVersion(appContext, pingJson)
+                    if (isAdded) activity().updateTvVersionDisplay(pingJson)
+                    true
+                } catch (e: Exception) {
+                    false
+                }
+                if (awake) {
+                    wokeIndex = index
+                    break
+                }
             }
             activity().runOnUiThread {
-                if (!isAdded) return@runOnUiThread
-                if (awake) {
+                if (!isAdded) {
                     irWakeInProgress = false
-                    IrPower.saveVariantIndex(requireContext(), irWakeIndex)
+                    return@runOnUiThread
+                }
+                irWakeInProgress = false
+                if (wokeIndex >= 0) {
+                    IrPower.saveVariantIndex(requireContext(), wokeIndex)
+                    Log.d(TAG, "IR wake: TV answered after ${SharpIrCodes.WAKE_CODES[wokeIndex].id}")
                     activity().showToast(getString(R.string.ir_tv_awake))
                 } else {
-                    irWakeAttemptsLeft--
-                    if (irWakeAttemptsLeft > 0) {
-                        AlertDialog.Builder(requireContext())
-                            .setTitle(R.string.ir_wake_failed_title)
-                            .setMessage(R.string.ir_wake_failed_message)
-                            .setPositiveButton(R.string.ir_try_next) { _, _ ->
-                                irWakeIndex =
-                                    (irWakeIndex + 1) % SharpIrCodes.WAKE_CODES.size
-                                activity().showToast(getString(R.string.ir_aim_hint))
-                                attemptIrWake()
-                            }
-                            .setNegativeButton(R.string.cancel) { _, _ ->
-                                irWakeInProgress = false
-                            }
-                            .setOnCancelListener { irWakeInProgress = false }
-                            .show()
-                    } else {
-                        irWakeInProgress = false
-                        AlertDialog.Builder(requireContext())
-                            .setTitle(R.string.ir_wake_exhausted_title)
-                            .setMessage(R.string.ir_wake_exhausted_message)
-                            .setPositiveButton(R.string.dialog_ok, null)
-                            .show()
-                    }
+                    Log.d(TAG, "IR wake: exhausted all ${SharpIrCodes.WAKE_CODES.size} codes, TV never answered")
+                    AlertDialog.Builder(requireContext())
+                        .setTitle(R.string.ir_wake_exhausted_title)
+                        .setMessage(R.string.ir_wake_exhausted_message)
+                        .setPositiveButton(R.string.dialog_ok, null)
+                        .show()
                 }
             }
         }.start()

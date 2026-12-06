@@ -2,6 +2,7 @@ package com.sc.launcher.remote
 
 import android.content.Context
 import android.hardware.ConsumerIrManager
+import android.util.Log
 
 /**
  * IR wake for the Sharp TV (v1.3.8, phone-side only, no TV code).
@@ -24,6 +25,7 @@ import android.hardware.ConsumerIrManager
  */
 object IrPower {
 
+    private const val TAG = "IrPower"
     private const val PREFS = "sc_launcher_ir"
     private const val KEY_VARIANT = "power_variant_index"
 
@@ -55,6 +57,10 @@ object IrPower {
             )
             true
         } catch (e: Exception) {
+            // v1.4.11: log the failure — the caller only sees false,
+            // and "the blaster never fired" vs "transmit threw" are
+            // different causes in the next field test.
+            Log.w(TAG, "IR transmit failed for ${code.id}", e)
             false
         }
     }

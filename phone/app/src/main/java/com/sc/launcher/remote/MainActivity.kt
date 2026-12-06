@@ -409,7 +409,17 @@ class MainActivity : AppCompatActivity() {
                 updateTvVersionDisplay(pingJson)
                 runOnUiThread { setStatusConnected() }
             } catch (e: Exception) {
-                token = null
+                // v1.4.11: a failed ping says NOTHING about the token —
+                // GET /api/ping needs no auth, so it fails only when the
+                // TV is off / rebooting / off Wi-Fi (e.g. right after a
+                // TV update). The old code nulled the in-memory token
+                // here, so the next authenticated call went out with NO
+                // X-SC-Token header, the TV answered 401, and
+                // handleApiError then DELETED the stored token — a valid
+                // pairing "expired" for no reason (field failure
+                // 2026-12-07, after the 1.4.10 TV update). Only a real
+                // 401 may clear the token (see handleApiError); an
+                // unreachable TV keeps the token it already has.
                 currentDevice = device
                 runOnUiThread {
                     setStatusDisconnected(getString(R.string.status_unreachable, device.host))

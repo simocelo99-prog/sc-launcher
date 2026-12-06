@@ -1179,10 +1179,16 @@ class MainActivity : AppCompatActivity(), RemoteBus.Listener, LauncherServer.Lis
         val now = Date()
         val scale = prefs.fontScale()
         // Clock text sizes are set once per font scale, not every second.
+        // v1.4.11: the XML sizes ARE the intended sizes (clock 32sp,
+        // date 15sp) — the old code override (40f / 18f) re-applied the
+        // pre-v1.4.10 sizes on the first tick (lastClockFontScale starts
+        // at -1f), so the v1.4.10 XML shrink never survived and the
+        // pill rendered with the old big text (field photo 199245).
+        // Keep the override in step with the XML: 32f / 15f x scale.
         if (scale != lastClockFontScale) {
             lastClockFontScale = scale
-            clockTime.textSize = 40f * scale
-            clockDate.textSize = 18f * scale
+            clockTime.textSize = 32f * scale
+            clockDate.textSize = 15f * scale
         }
         // Cached formats (rebuilt only if the locale changed, e.g. after
         // a language switch + activity recreation).

@@ -16,6 +16,17 @@
     <string name="color_fuchsia">فوشيا</string>
     <string name="color_slate">رمادي مزرق</string>
 
+    <!-- ألوان هادئة مريحة للعين لشريط القوائم (v1.4.11) — اختيار
+         ألوان الشريط والقوائم فقط (ليست للتوهج ولا للسمات). -->
+    <string name="color_soft_sage">ميرمية ناعمة</string>
+    <string name="color_dusty_blue">أزرق مغبر</string>
+    <string name="color_warm_sand">رملي دافئ</string>
+    <string name="color_soft_lavender">لافندر ناعم</string>
+    <string name="color_muted_teal">تركوازي هادئ</string>
+    <string name="color_warm_gray">رمادي دافئ</string>
+    <string name="color_soft_peach">خوخي ناعم</string>
+    <string name="color_olive">زيتوني</string>
+
     <!-- رمز PIN مستقل لخزنة التطبيقات المخفية (البند 7). -->
     <string name="vault_change_pin">🔑  تغيير رمز PIN للتطبيقات المخفية</string>
     <string name="pin_enter_current_vault">أدخل رمز PIN الحالي للخزنة</string>
