@@ -453,6 +453,27 @@
                     android:layout_marginStart="20dp" />
             </LinearLayout>
 
+            <!-- v1.4.7 SYSTEM SETTINGS: the TV's own Android Settings
+                 app — the launcher only shows its own settings. -->
+            <LinearLayout
+                android:id="@+id/navSystem"
+                style="@style/NavItem"
+                android:layout_marginTop="12dp">
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="📺"
+                    android:textColor="@color/white"
+                    android:textSize="30sp" />
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/system_settings"
+                    android:textColor="@color/white"
+                    android:textSize="26sp"
+                    android:layout_marginStart="20dp" />
+            </LinearLayout>
+
             <LinearLayout
                 android:id="@+id/navFavorites"
                 style="@style/NavItem"

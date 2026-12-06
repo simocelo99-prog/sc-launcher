@@ -33,7 +33,7 @@ import androidx.appcompat.app.AppCompatActivity
  * when the last item is a video; when a video ends and a next item
  * exists, it advances to it.
  */
-class CastViewerActivity : AppCompatActivity() {
+class CastViewerActivity : AppCompatActivity(), RemoteBus.Listener {
 
     private lateinit var imageView: ImageView
     private lateinit var videoView: VideoView
@@ -271,8 +271,49 @@ class CastViewerActivity : AppCompatActivity() {
         }
     }
 
+    override fun onResume() {
+        super.onResume()
+        // PHONE REMOTE (v1.4.7): same listener pattern as
+        // MainActivity/KidsPinActivity — without it, phone-remote keys
+        // died here while MainActivity was paused.
+        RemoteBus.listener = this
+    }
+
+    // ---------------- RemoteBus (phone remote, v1.4.7) ----------------
+    // Arrows AND OK go through the shared synthetic-key path (RemoteBus)
+    // — this activity's dispatchKeyEvent handles them (move / pause),
+    // so they must be synthetic events, NOT performClick: there is no
+    // focused button to click here. Back/Home exit the viewer.
+    override fun onRemoteKey(key: String) {
+        when (key) {
+            "up" -> RemoteBus.dispatchSyntheticKey(this, KeyEvent.KEYCODE_DPAD_UP)
+            "down" -> RemoteBus.dispatchSyntheticKey(this, KeyEvent.KEYCODE_DPAD_DOWN)
+            "left" -> RemoteBus.dispatchSyntheticKey(this, KeyEvent.KEYCODE_DPAD_LEFT)
+            "right" -> RemoteBus.dispatchSyntheticKey(this, KeyEvent.KEYCODE_DPAD_RIGHT)
+            "ok" -> RemoteBus.dispatchSyntheticKey(this, KeyEvent.KEYCODE_DPAD_CENTER)
+            "back" -> onBackPressedDispatcher.onBackPressed()
+            // Extended phone keys (v1.3.8, same mapping as MainActivity):
+            // play/pause also toggles the video via dispatchKeyEvent;
+            // the rest are no-ops on this screen.
+            "0", "1", "2", "3", "4", "5", "6", "7", "8", "9",
+            "play_pause", "rewind", "fast_forward", "stop",
+            "channel_up", "channel_down",
+            "red", "green", "yellow", "blue",
+            "menu", "guide", "info", "exit",
+            "tv_input" -> {
+                val code = RemoteBus.keyCodeFor(key)
+                if (code != KeyEvent.KEYCODE_UNKNOWN) RemoteBus.dispatchSyntheticKey(this, code)
+            }
+        }
+    }
+
+    override fun onHomeRequested() {
+        finish()
+    }
+
     override fun onPause() {
         super.onPause()
+        if (RemoteBus.listener == this) RemoteBus.listener = null
         // Pause a playing video when the viewer loses the foreground
         // (e.g. user pressed Home): it must not keep playing audio
         // behind another app.

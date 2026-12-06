@@ -62,7 +62,7 @@ import androidx.appcompat.app.AppCompatActivity
  * every other screen; the layout uses start/end attributes, so Arabic
  * gets full RTL mirroring.
  */
-class AdhanBannerActivity : AppCompatActivity() {
+class AdhanBannerActivity : AppCompatActivity(), RemoteBus.Listener {
 
     private lateinit var prefs: Prefs
 
@@ -141,6 +141,14 @@ class AdhanBannerActivity : AppCompatActivity() {
         )
     }
 
+    override fun onResume() {
+        super.onResume()
+        // PHONE REMOTE (v1.4.7): same listener pattern as
+        // MainActivity/KidsPinActivity — without it, a phone-remote OK
+        // could not dismiss the banner while MainActivity was paused.
+        RemoteBus.listener = this
+    }
+
     override fun onNewIntent(intent: Intent?) {
         super.onNewIntent(intent)
         // singleTop: a second prayer arriving while the banner is up
@@ -163,11 +171,42 @@ class AdhanBannerActivity : AppCompatActivity() {
 
     override fun onPause() {
         super.onPause()
+        if (RemoteBus.listener == this) RemoteBus.listener = null
         // Something else came to the front (e.g. the user pressed
         // Home): the banner must not linger behind it — dismiss now.
         // Guarded by [dismissed], and finish() during the normal
         // dismiss path also lands here, so this is idempotent.
         dismiss()
+    }
+
+    // ---------------- RemoteBus (phone remote, v1.4.7) ----------------
+    // OK clicks the focused card (dismisses); arrows have nowhere to
+    // move to on this single-card screen and are harmless no-ops.
+    // Back/Home dismiss via onPause's dismiss() as well.
+    override fun onRemoteKey(key: String) {
+        when (key) {
+            "up" -> RemoteBus.dispatchSyntheticKey(this, KeyEvent.KEYCODE_DPAD_UP)
+            "down" -> RemoteBus.dispatchSyntheticKey(this, KeyEvent.KEYCODE_DPAD_DOWN)
+            "left" -> RemoteBus.dispatchSyntheticKey(this, KeyEvent.KEYCODE_DPAD_LEFT)
+            "right" -> RemoteBus.dispatchSyntheticKey(this, KeyEvent.KEYCODE_DPAD_RIGHT)
+            "ok" -> window.decorView.findFocus()?.performClick()
+            "back" -> onBackPressedDispatcher.onBackPressed()
+            // Extended phone keys (v1.3.8, same mapping as MainActivity):
+            // no-ops on this screen, routed the same way.
+            "0", "1", "2", "3", "4", "5", "6", "7", "8", "9",
+            "play_pause", "rewind", "fast_forward", "stop",
+            "channel_up", "channel_down",
+            "red", "green", "yellow", "blue",
+            "menu", "guide", "info", "exit",
+            "tv_input" -> {
+                val code = RemoteBus.keyCodeFor(key)
+                if (code != KeyEvent.KEYCODE_UNKNOWN) RemoteBus.dispatchSyntheticKey(this, code)
+            }
+        }
+    }
+
+    override fun onHomeRequested() {
+        finish()
     }
 
     override fun onDestroy() {

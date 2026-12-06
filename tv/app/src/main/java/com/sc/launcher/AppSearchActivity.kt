@@ -59,7 +59,7 @@ import java.util.Locale
  * MainActivity / AppsActivity (see AutoClose) — otherwise the
  * just-exited app would never be killed.
  */
-class AppSearchActivity : AppCompatActivity() {
+class AppSearchActivity : AppCompatActivity(), RemoteBus.Listener {
 
     private lateinit var prefs: Prefs
     private lateinit var repo: AppRepository
@@ -203,6 +203,10 @@ class AppSearchActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        // PHONE REMOTE (v1.4.7): same listener pattern as
+        // MainActivity/KidsPinActivity — without it, phone-remote keys
+        // died here while MainActivity was paused.
+        RemoteBus.listener = this
         searchResumed = true
         // v1.4.0 AUTO GAME MODE: an app launched from this screen
         // exits back HERE — restore the pre-game Performance Mode
@@ -222,7 +226,40 @@ class AppSearchActivity : AppCompatActivity() {
 
     override fun onPause() {
         super.onPause()
+        if (RemoteBus.listener == this) RemoteBus.listener = null
         searchResumed = false
+    }
+
+    // ---------------- RemoteBus (phone remote, v1.4.7) ----------------
+    // OK clicks the focused tile; arrows and digits go through the
+    // shared synthetic-key path (RemoteBus) so they behave exactly
+    // like the physical remote — digits type into the search field,
+    // Down from the field jumps to the first result via its key
+    // listener, and the result grid moves focus itself. Back/Home
+    // leave search.
+    override fun onRemoteKey(key: String) {
+        when (key) {
+            "up" -> RemoteBus.dispatchSyntheticKey(this, KeyEvent.KEYCODE_DPAD_UP)
+            "down" -> RemoteBus.dispatchSyntheticKey(this, KeyEvent.KEYCODE_DPAD_DOWN)
+            "left" -> RemoteBus.dispatchSyntheticKey(this, KeyEvent.KEYCODE_DPAD_LEFT)
+            "right" -> RemoteBus.dispatchSyntheticKey(this, KeyEvent.KEYCODE_DPAD_RIGHT)
+            "ok" -> window.decorView.findFocus()?.performClick()
+            "back" -> onBackPressedDispatcher.onBackPressed()
+            // Extended phone keys (v1.3.8, same mapping as MainActivity).
+            "0", "1", "2", "3", "4", "5", "6", "7", "8", "9",
+            "play_pause", "rewind", "fast_forward", "stop",
+            "channel_up", "channel_down",
+            "red", "green", "yellow", "blue",
+            "menu", "guide", "info", "exit",
+            "tv_input" -> {
+                val code = RemoteBus.keyCodeFor(key)
+                if (code != KeyEvent.KEYCODE_UNKNOWN) RemoteBus.dispatchSyntheticKey(this, code)
+            }
+        }
+    }
+
+    override fun onHomeRequested() {
+        finish()
     }
 
     override fun onSaveInstanceState(outState: Bundle) {

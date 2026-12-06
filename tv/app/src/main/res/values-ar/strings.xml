@@ -315,8 +315,15 @@
     <string name="power_disable_admin">✕  إلغاء تفعيل مسؤول الجهاز</string>
     <string name="power_admin_disabled">تم إلغاء تفعيل مسؤول الجهاز</string>
     <string name="power_admin_failed">تعذّر فتح شاشة التفعيل</string>
+    <string name="power_admin_unavailable">شاشة التفعيل غير متاحة على هذا التلفاز — فتح إعدادات الأمان</string>
     <string name="power_admin_explanation">يستخدم SC Launcher صلاحية مسؤول الجهاز فقط لإطفاء شاشة التلفاز عند الضغط على زر إيقاف التشغيل من الهاتف. ولا يمكنه مسح الجهاز أو تغيير كلمات المرور.</string>
     <string name="power_uninstall_note">ملاحظة: لن يسمح أندرويد بإلغاء تثبيت SC Launcher أثناء تفعيل مسؤول الجهاز — ألغِ تفعيله من هنا أولًا.</string>
+
+    <!-- Settings: System settings (v1.4.7) — the TV's own Android
+         Settings app. The launcher only shows its OWN settings. -->
+    <string name="system_settings">إعدادات الشاشة</string>
+    <string name="system_settings_note">إعدادات أندرويد الخاصة بالتلفاز — الصورة والصوت والشبكة والتطبيقات وغيرها. يعرض SC Launcher إعداداته الخاصة فقط، وباقي الإعدادات موجودة هنا.</string>
+    <string name="system_settings_open">📺  فتح إعدادات النظام</string>
 
     <!-- Settings: switch launcher. -->
     <string name="switch_launcher_note">لا يضبط SC Launcher نفسه كافتراضي بصمت أبدًا. استخدم هذا للعودة إلى لانشرك السابق في أي وقت.</string>

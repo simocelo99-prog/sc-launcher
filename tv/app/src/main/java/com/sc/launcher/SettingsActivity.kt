@@ -27,7 +27,7 @@ import androidx.recyclerview.widget.RecyclerView
  * Phone pairing, Weather city, Kids Mode, Performance Mode,
  * Device Info, Switch launcher (the way back to the stock launcher).
  */
-class SettingsActivity : AppCompatActivity() {
+class SettingsActivity : AppCompatActivity(), RemoteBus.Listener {
 
     private lateinit var prefs: Prefs
     private lateinit var repo: AppRepository
@@ -85,6 +85,10 @@ class SettingsActivity : AppCompatActivity() {
             "storage" to getString(R.string.settings_storage),
             "power" to getString(R.string.settings_power),
             "about" to getString(R.string.settings_about),
+            // v1.4.7 — System settings: the TV's own Android Settings
+            // app (picture, sound, network, ...). The launcher only
+            // ever shows its OWN settings.
+            "system" to getString(R.string.system_settings),
             "switch" to getString(R.string.settings_switch_launcher)
         )
         findViewById<WallpaperView>(R.id.wallpaper).apply {
@@ -106,7 +110,53 @@ class SettingsActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        // PHONE REMOTE (v1.4.7): Settings never registered a listener,
+        // so phone-remote keys died here — MainActivity is paused and
+        // clears the listener when Settings comes up. Same pattern as
+        // MainActivity/KidsPinActivity: set in onResume, cleared in
+        // onPause only if still ours.
+        RemoteBus.listener = this
         showSection(currentSection)
+    }
+
+    override fun onPause() {
+        super.onPause()
+        if (RemoteBus.listener == this) RemoteBus.listener = null
+    }
+
+    // ---------------- RemoteBus (phone remote, v1.4.7) ----------------
+    // OK clicks the focused row; arrows go through the shared
+    // synthetic-key path (RemoteBus) so they behave exactly like the
+    // physical remote — the menu list and the panel ScrollView move
+    // focus themselves, and the moveFocus fallback covers the rows
+    // nothing consumed the key on. Back leaves Settings; Home does too.
+    override fun onRemoteKey(key: String) {
+        when (key) {
+            "up" -> RemoteBus.dispatchSyntheticKey(this, KeyEvent.KEYCODE_DPAD_UP)
+            "down" -> RemoteBus.dispatchSyntheticKey(this, KeyEvent.KEYCODE_DPAD_DOWN)
+            "left" -> RemoteBus.dispatchSyntheticKey(this, KeyEvent.KEYCODE_DPAD_LEFT)
+            "right" -> RemoteBus.dispatchSyntheticKey(this, KeyEvent.KEYCODE_DPAD_RIGHT)
+            "ok" -> window.decorView.findFocus()?.performClick()
+            "back" -> onBackPressedDispatcher.onBackPressed()
+            // Extended phone keys (v1.3.8, same mapping as MainActivity):
+            // no-ops on this screen, but routed the same way so a key
+            // never silently dies here while the screen is foreground.
+            "0", "1", "2", "3", "4", "5", "6", "7", "8", "9",
+            "play_pause", "rewind", "fast_forward", "stop",
+            "channel_up", "channel_down",
+            "red", "green", "yellow", "blue",
+            "menu", "guide", "info", "exit",
+            "tv_input" -> {
+                val code = RemoteBus.keyCodeFor(key)
+                if (code != KeyEvent.KEYCODE_UNKNOWN) RemoteBus.dispatchSyntheticKey(this, code)
+            }
+        }
+    }
+
+    override fun onHomeRequested() {
+        // Home from a sub-screen: leave it — home (MainActivity) is
+        // underneath in the back stack.
+        finish()
     }
 
     @Suppress("DEPRECATION")
@@ -144,6 +194,8 @@ class SettingsActivity : AppCompatActivity() {
             "updates" -> showUpdates()
             "backup" -> showBackup()
             "about" -> showAbout()
+            // v1.4.7 — System settings entry (see showSystemSettings).
+            "system" -> showSystemSettings()
             "switch" -> showSwitchLauncher()
         }
         // Default focus: first focusable row in the panel.
@@ -814,13 +866,54 @@ class SettingsActivity : AppCompatActivity() {
         } else {
             optionRow(getString(R.string.power_enable_admin), false) {
                 try {
-                    startActivity(PowerAdmin.enableIntent(this))
+                    val intent = PowerAdmin.enableIntent(this)
+                    if (intent.resolveActivity(packageManager) == null) {
+                        // No handler for the activation screen on this TV
+                        // (some firmwares hide DeviceAdminAdd): say so
+                        // plainly and fall back to Security settings,
+                        // where the admin can be enabled from the
+                        // device-admin list instead. NEVER add
+                        // FLAG_ACTIVITY_NEW_TASK here — TvSettings
+                        // DeviceAdminAdd silently finishes when it is set.
+                        Toast.makeText(this, getString(R.string.power_admin_unavailable), Toast.LENGTH_LONG).show()
+                        startActivity(Intent(Settings.ACTION_SECURITY_SETTINGS))
+                    } else {
+                        startActivity(intent)
+                    }
                 } catch (e: Exception) {
                     Toast.makeText(this, getString(R.string.power_admin_failed), Toast.LENGTH_LONG).show()
                 }
             }
         }
         note(getString(R.string.power_uninstall_note))
+    }
+
+    // v1.4.7 — System settings: the TV's own Android Settings app.
+    // The launcher only ever shows its OWN settings; picture, sound,
+    // network and the rest live in the system app, which this opens.
+    // Never crashes and never silently does nothing: no handler (or a
+    // throw) shows a toast instead. No FLAG_ACTIVITY_NEW_TASK — this
+    // is fired from an Activity context, like every other launcher
+    // intent.
+    private fun showSystemSettings() {
+        title(getString(R.string.system_settings))
+        note(getString(R.string.system_settings_note))
+        optionRow(getString(R.string.system_settings_open), false) {
+            openSystemSettings()
+        }
+    }
+
+    private fun openSystemSettings() {
+        try {
+            val intent = Intent(Settings.ACTION_SETTINGS)
+            if (intent.resolveActivity(packageManager) == null) {
+                Toast.makeText(this, getString(R.string.toast_open_settings_failed), Toast.LENGTH_LONG).show()
+            } else {
+                startActivity(intent)
+            }
+        } catch (e: Exception) {
+            Toast.makeText(this, getString(R.string.toast_open_settings_failed), Toast.LENGTH_LONG).show()
+        }
     }
 
     private fun showSwitchLauncher() {

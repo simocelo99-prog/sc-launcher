@@ -19,7 +19,7 @@ import androidx.recyclerview.widget.RecyclerView
  * Long-press OK — or the MENU key — opens the same Neon context menu as
  * the home rows (favorites / hide / move / uninstall / defaults).
  */
-class AppsActivity : AppCompatActivity() {
+class AppsActivity : AppCompatActivity(), RemoteBus.Listener {
 
     private lateinit var prefs: Prefs
     private lateinit var repo: AppRepository
@@ -128,6 +128,10 @@ class AppsActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        // PHONE REMOTE (v1.4.7): same listener pattern as
+        // MainActivity/KidsPinActivity — without it, phone-remote keys
+        // died here while MainActivity was paused.
+        RemoteBus.listener = this
         appsResumed = true
         // v1.4.0 AUTO GAME MODE: an app launched from this grid exits
         // back HERE — restore the pre-game Performance Mode state and
@@ -164,10 +168,42 @@ class AppsActivity : AppCompatActivity() {
 
     override fun onPause() {
         super.onPause()
+        if (RemoteBus.listener == this) RemoteBus.listener = null
         appsResumed = false
         // Save the focused tile before leaving (e.g. an app was launched).
         val tag = window.decorView.findFocus()?.tag as? String
         if (tag != null && tag.startsWith("app:")) savedPkg = tag.removePrefix("app:")
+    }
+
+    // ---------------- RemoteBus (phone remote, v1.4.7) ----------------
+    // OK clicks the focused tile (launches the app); arrows go through
+    // the shared synthetic-key path (RemoteBus) so they behave exactly
+    // like the physical remote — the grid RecyclerView moves focus
+    // itself. MENU opens the tile menu via onKeyDown above, same as
+    // the physical remote. Back/Home leave the grid.
+    override fun onRemoteKey(key: String) {
+        when (key) {
+            "up" -> RemoteBus.dispatchSyntheticKey(this, KeyEvent.KEYCODE_DPAD_UP)
+            "down" -> RemoteBus.dispatchSyntheticKey(this, KeyEvent.KEYCODE_DPAD_DOWN)
+            "left" -> RemoteBus.dispatchSyntheticKey(this, KeyEvent.KEYCODE_DPAD_LEFT)
+            "right" -> RemoteBus.dispatchSyntheticKey(this, KeyEvent.KEYCODE_DPAD_RIGHT)
+            "ok" -> window.decorView.findFocus()?.performClick()
+            "back" -> onBackPressedDispatcher.onBackPressed()
+            // Extended phone keys (v1.3.8, same mapping as MainActivity).
+            "0", "1", "2", "3", "4", "5", "6", "7", "8", "9",
+            "play_pause", "rewind", "fast_forward", "stop",
+            "channel_up", "channel_down",
+            "red", "green", "yellow", "blue",
+            "menu", "guide", "info", "exit",
+            "tv_input" -> {
+                val code = RemoteBus.keyCodeFor(key)
+                if (code != KeyEvent.KEYCODE_UNKNOWN) RemoteBus.dispatchSyntheticKey(this, code)
+            }
+        }
+    }
+
+    override fun onHomeRequested() {
+        finish()
     }
 
     private fun refresh() {

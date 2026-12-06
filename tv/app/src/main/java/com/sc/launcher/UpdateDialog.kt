@@ -59,7 +59,14 @@ object UpdateDialog {
     fun showAvailable(
         activity: AppCompatActivity,
         info: UpdateChecker.UpdateInfo,
-        onLater: (() -> Unit)? = null
+        onLater: (() -> Unit)? = null,
+        // v1.4.7: fired when the dialog dismisses for ANY reason
+        // (Later / Back / Update pressed and finished / download
+        // aborted). MainActivity's launch check uses it to show the
+        // update banner once the dialog is gone — the banner must
+        // never stack under the dialog, so it waits for the dismiss.
+        // Defaults to null: the badge and manual paths are unchanged.
+        onDismiss: (() -> Unit)? = null
     ) {
         if (activity.isFinishing) return
         downloadCancelled = false
@@ -194,7 +201,10 @@ object UpdateDialog {
             .setView(container)
             .create()
         dialog.window?.setBackgroundDrawableResource(R.drawable.card_bg)
-        dialog.setOnDismissListener { downloadCancelled = true }
+        dialog.setOnDismissListener {
+            downloadCancelled = true
+            onDismiss?.invoke()
+        }
 
         laterButton.setOnClickListener { onLater?.invoke(); dialog.dismiss() }
         // Shared progress reporting for both download paths.

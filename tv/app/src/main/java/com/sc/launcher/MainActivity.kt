@@ -333,7 +333,7 @@ class MainActivity : AppCompatActivity(), RemoteBus.Listener, LauncherServer.Lis
     private val sidebarIds = setOf(
         R.id.navHome, R.id.navIptv, R.id.navApps,
         R.id.navFavorites, R.id.navQuick, R.id.navSettings,
-        R.id.navCloseAll, R.id.navPrayer
+        R.id.navCloseAll, R.id.navPrayer, R.id.navSystem
     )
 
     private val packageReceiver = object : BroadcastReceiver() {
@@ -454,6 +454,8 @@ class MainActivity : AppCompatActivity(), RemoteBus.Listener, LauncherServer.Lis
         // v1.3.8 PRAYER TIMES: opens the Cairo prayer-times panel.
         findViewById<View>(R.id.navPrayer).setOnClickListener { openPrayerTimes() }
         findViewById<View>(R.id.navSettings).setOnClickListener { openSettings() }
+        // v1.4.7 SYSTEM SETTINGS: the TV's own Android Settings app.
+        findViewById<View>(R.id.navSystem).setOnClickListener { openSystemSettings() }
         // v1.3.3 CLOSE ALL: one press closes every open app (see
         // closeAllApps) — the sidebar stays open, the kills run on a
         // background thread, and a toast reports how many were closed.
@@ -545,6 +547,8 @@ class MainActivity : AppCompatActivity(), RemoteBus.Listener, LauncherServer.Lis
     // while the periodic re-check (every 30 min, home visible only)
     // only lights the badge. Tapping the badge re-opens the dialog
     // for the pending version. No background service, no animation.
+    // v1.4.7: the small banner (below) ALSO announces the update at
+    // launch — once the launch dialog closes, never under it.
 
     /** One update check; [showDialog] = true only for the launch-time
      * check. Up-to-date / failed stays silent here, exactly as the old
@@ -568,12 +572,24 @@ class MainActivity : AppCompatActivity(), RemoteBus.Listener, LauncherServer.Lis
                 if (showDialog) {
                     UpdateDialog.showAvailable(this, result.info, onLater = {
                         dismissUpdateBadge(result.info.versionCode ?: 0)
+                    }, onDismiss = {
+                        // v1.4.7: the banner ALSO announces the update
+                        // at launch — but only once this dialog is
+                        // gone, so the two never stack. "Later" already
+                        // recorded the version as dismissed (see
+                        // onLater above), so the banner's own dismissed
+                        // guard skips it then; Back / an aborted
+                        // download leaves the banner as the persistent
+                        // way back to the dialog. If the user pressed
+                        // Update and the install was cancelled, the
+                        // banner is likewise the way back; if the
+                        // install proceeds, the next launch is
+                        // UpToDate and clears the banner state.
+                        maybeShowUpdateBanner(result.info)
                     })
                 } else {
                     // v1.4.3: the periodic re-check never pops a dialog —
-                    // it shows the small banner instead (the launch
-                    // check above already showed the dialog, so the
-                    // banner must NOT stack under it).
+                    // it shows the small banner instead.
                     maybeShowUpdateBanner(result.info)
                 }
             }
@@ -644,12 +660,14 @@ class MainActivity : AppCompatActivity(), RemoteBus.Listener, LauncherServer.Lis
     // ---------------- Update banner (v1.4.3) ----------------
     //
     // A SMALL dismissible notification card on the home screen, IN
-    // ADDITION to the gold badge (which is untouched). Only the
-    // periodic re-check shows it — the launch check already shows the
-    // full dialog, so the two never stack. No sound, no auto-download,
-    // no second network check: it reuses the check result it was
-    // shown from. Home-only by construction: the periodic check only
-    // runs while home is visible, and the show below re-checks that.
+    // ADDITION to the gold badge (which is untouched). v1.4.3 showed
+    // it only from the periodic re-check; v1.4.7 also shows it from
+    // the launch check — once the launch dialog closes, never while
+    // it is open (see onDismiss in handleUpdateCheckResult). No
+    // sound, no auto-download, no second network check: it reuses
+    // the check result it was shown from. Home-only by construction:
+    // the periodic check only runs while home is visible, and the
+    // show below re-checks that.
 
     /** Show the banner for [info], once per available version. A
      * version the user dismissed with "Later" never banners again,
@@ -1428,6 +1446,7 @@ class MainActivity : AppCompatActivity(), RemoteBus.Listener, LauncherServer.Lis
         findViewById<View>(R.id.navQuick).visibility = View.GONE
         findViewById<View>(R.id.navPrayer).visibility = View.GONE
         findViewById<View>(R.id.navSettings).visibility = View.GONE
+        findViewById<View>(R.id.navSystem).visibility = View.GONE
         findViewById<View>(R.id.navCloseAll).visibility = View.GONE
         settingPill.visibility = View.GONE
         updateBadge.visibility = View.GONE // v1.3.6: no update badge for kids
@@ -1471,6 +1490,7 @@ class MainActivity : AppCompatActivity(), RemoteBus.Listener, LauncherServer.Lis
         findViewById<View>(R.id.navQuick).visibility = View.VISIBLE
         findViewById<View>(R.id.navPrayer).visibility = View.VISIBLE
         findViewById<View>(R.id.navSettings).visibility = View.VISIBLE
+        findViewById<View>(R.id.navSystem).visibility = View.VISIBLE
         findViewById<View>(R.id.navCloseAll).visibility = View.VISIBLE
         settingPill.visibility = View.VISIBLE
         // v1.3.6: restore the update badge if an update is still pending
@@ -1655,6 +1675,23 @@ class MainActivity : AppCompatActivity(), RemoteBus.Listener, LauncherServer.Lis
     private fun openSettings() = startActivity(Intent(this, SettingsActivity::class.java))
     private fun openQuickControl() = startActivity(Intent(this, QuickControlActivity::class.java))
     private fun openPrayerTimes() = startActivity(Intent(this, PrayerTimesActivity::class.java))
+
+    /** v1.4.7: the TV's own Android Settings app — the launcher only
+     *  shows its own settings; picture, sound, network and the rest
+     *  live in the system app. Never crashes and never silently does
+     *  nothing: no handler (or a throw) shows a toast instead. */
+    private fun openSystemSettings() {
+        try {
+            val intent = Intent(Settings.ACTION_SETTINGS)
+            if (intent.resolveActivity(packageManager) == null) {
+                Toast.makeText(this, getString(R.string.toast_open_settings_failed), Toast.LENGTH_LONG).show()
+            } else {
+                startActivity(intent)
+            }
+        } catch (e: Exception) {
+            Toast.makeText(this, getString(R.string.toast_open_settings_failed), Toast.LENGTH_LONG).show()
+        }
+    }
 
     /** Favorites fast access: focus the dock's first tile. */
     private fun focusFavorites() {

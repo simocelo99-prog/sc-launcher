@@ -3,6 +3,7 @@ package com.sc.launcher
 import android.content.Context
 import android.os.Build
 import android.os.Bundle
+import android.view.KeyEvent
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
@@ -27,7 +28,7 @@ import androidx.appcompat.app.AppCompatActivity
  * - All measuring runs on a background thread; the UI never blocks.
  *   Fully remote-operable: every row is focusable with the Neon frame.
  */
-class StorageCleanerActivity : AppCompatActivity() {
+class StorageCleanerActivity : AppCompatActivity(), RemoteBus.Listener {
 
     private lateinit var rows: LinearLayout
     private lateinit var repo: AppRepository
@@ -64,9 +65,49 @@ class StorageCleanerActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        // PHONE REMOTE (v1.4.7): same listener pattern as
+        // MainActivity/KidsPinActivity — without it, phone-remote keys
+        // died here while MainActivity was paused.
+        RemoteBus.listener = this
         // Re-measure on return: the user may have just granted usage
         // access, or cleared an app's cache from its system page.
         load()
+    }
+
+    override fun onPause() {
+        super.onPause()
+        if (RemoteBus.listener == this) RemoteBus.listener = null
+    }
+
+    // ---------------- RemoteBus (phone remote, v1.4.7) ----------------
+    // OK clicks the focused row (clear own cache / open an app's
+    // system page); arrows go through the shared synthetic-key path
+    // (RemoteBus) so they behave exactly like the physical remote —
+    // the rows ScrollView moves focus. Back/Home leave the cleaner.
+    override fun onRemoteKey(key: String) {
+        when (key) {
+            "up" -> RemoteBus.dispatchSyntheticKey(this, KeyEvent.KEYCODE_DPAD_UP)
+            "down" -> RemoteBus.dispatchSyntheticKey(this, KeyEvent.KEYCODE_DPAD_DOWN)
+            "left" -> RemoteBus.dispatchSyntheticKey(this, KeyEvent.KEYCODE_DPAD_LEFT)
+            "right" -> RemoteBus.dispatchSyntheticKey(this, KeyEvent.KEYCODE_DPAD_RIGHT)
+            "ok" -> window.decorView.findFocus()?.performClick()
+            "back" -> onBackPressedDispatcher.onBackPressed()
+            // Extended phone keys (v1.3.8, same mapping as MainActivity):
+            // no-ops on this screen, routed the same way.
+            "0", "1", "2", "3", "4", "5", "6", "7", "8", "9",
+            "play_pause", "rewind", "fast_forward", "stop",
+            "channel_up", "channel_down",
+            "red", "green", "yellow", "blue",
+            "menu", "guide", "info", "exit",
+            "tv_input" -> {
+                val code = RemoteBus.keyCodeFor(key)
+                if (code != KeyEvent.KEYCODE_UNKNOWN) RemoteBus.dispatchSyntheticKey(this, code)
+            }
+        }
+    }
+
+    override fun onHomeRequested() {
+        finish()
     }
 
     private fun load() {

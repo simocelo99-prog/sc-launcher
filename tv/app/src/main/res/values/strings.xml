@@ -307,8 +307,15 @@
     <string name="power_disable_admin">✕  Disable device admin</string>
     <string name="power_admin_disabled">Device admin disabled</string>
     <string name="power_admin_failed">Could not open the activation screen</string>
+    <string name="power_admin_unavailable">Activation screen not available on this TV — opening Security settings</string>
     <string name="power_admin_explanation">SC Launcher uses the device admin only to turn the TV screen off when you press Power Off on the phone. It cannot wipe the device or change passwords.</string>
     <string name="power_uninstall_note">Note: Android will not let you uninstall SC Launcher while the device admin is active — disable it here first.</string>
+
+    <!-- Settings: System settings (v1.4.7) — the TV's own Android
+         Settings app. The launcher only shows its OWN settings. -->
+    <string name="system_settings">System settings</string>
+    <string name="system_settings_note">The TV\'s own Android settings — picture, sound, network, apps and more. SC Launcher only shows its own settings; everything else lives here.</string>
+    <string name="system_settings_open">📺  Open system settings</string>
 
     <!-- Settings: switch launcher. -->
     <string name="switch_launcher_note">SC Launcher never sets itself as default silently. Use this to go back to your previous launcher at any time.</string>

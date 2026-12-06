@@ -38,7 +38,7 @@ import java.util.Locale
  * the launcher is in the foreground — so it never fights the
  * system's own screensaver while another app is in front.
  */
-class ScreensaverActivity : AppCompatActivity() {
+class ScreensaverActivity : AppCompatActivity(), RemoteBus.Listener {
 
     private lateinit var prefs: Prefs
     private lateinit var wallpaper: WallpaperView
@@ -226,6 +226,31 @@ class ScreensaverActivity : AppCompatActivity() {
             this, weatherRow, weatherIconView, weatherTempView,
             prayerBlock, prayerNameView, prayerCountdownView
         )
+    }
+
+    override fun onResume() {
+        super.onResume()
+        // PHONE REMOTE (v1.4.7): the screensaver dismisses on ANY key,
+        // but it never registered a listener, so a phone-remote key
+        // died in RemoteBus.dispatch while the screensaver was up.
+        // Same pattern as MainActivity/KidsPinActivity.
+        RemoteBus.listener = this
+    }
+
+    override fun onPause() {
+        super.onPause()
+        if (RemoteBus.listener == this) RemoteBus.listener = null
+    }
+
+    // ---------------- RemoteBus (phone remote, v1.4.7) ----------------
+    // Any phone key dismisses the screensaver, exactly like any
+    // physical key (see dispatchKeyEvent below). Home does the same.
+    override fun onRemoteKey(key: String) {
+        finish()
+    }
+
+    override fun onHomeRequested() {
+        finish()
     }
 
     /** ANY keypress exits the screensaver. */

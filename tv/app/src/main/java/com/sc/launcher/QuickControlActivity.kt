@@ -40,7 +40,7 @@ import androidx.appcompat.app.AppCompatActivity
  *
  * Fully D-pad operable (focusable rows, glowing frame, ← → sliders).
  */
-class QuickControlActivity : AppCompatActivity() {
+class QuickControlActivity : AppCompatActivity(), RemoteBus.Listener {
 
     private lateinit var prefs: Prefs
     private lateinit var repo: AppRepository
@@ -137,6 +137,10 @@ class QuickControlActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        // PHONE REMOTE (v1.4.7): Quick Control never registered a
+        // listener, so phone-remote keys died here — same pattern as
+        // MainActivity/KidsPinActivity.
+        RemoteBus.listener = this
         // Bluetooth quick-connect (v1.4.0) — HOOK: (re)bind the A2DP proxy
         // and receiver, then rebuild the panel so the list is fresh.
         bluetoothQuickConnect.start()
@@ -148,6 +152,39 @@ class QuickControlActivity : AppCompatActivity() {
         // no stale state is kept while Quick Control is not on screen.
         bluetoothQuickConnect.stop()
         super.onPause()
+        if (RemoteBus.listener == this) RemoteBus.listener = null
+    }
+
+    // ---------------- RemoteBus (phone remote, v1.4.7) ----------------
+    // OK clicks the focused row; arrows go through the shared
+    // synthetic-key path (RemoteBus) so they behave exactly like the
+    // physical remote — the panel ScrollView moves focus, and the
+    // volume/brightness sliders step with left/right through the same
+    // key handling. Back/Home leave Quick Control.
+    override fun onRemoteKey(key: String) {
+        when (key) {
+            "up" -> RemoteBus.dispatchSyntheticKey(this, KeyEvent.KEYCODE_DPAD_UP)
+            "down" -> RemoteBus.dispatchSyntheticKey(this, KeyEvent.KEYCODE_DPAD_DOWN)
+            "left" -> RemoteBus.dispatchSyntheticKey(this, KeyEvent.KEYCODE_DPAD_LEFT)
+            "right" -> RemoteBus.dispatchSyntheticKey(this, KeyEvent.KEYCODE_DPAD_RIGHT)
+            "ok" -> window.decorView.findFocus()?.performClick()
+            "back" -> onBackPressedDispatcher.onBackPressed()
+            // Extended phone keys (v1.3.8, same mapping as MainActivity):
+            // no-ops on this screen, routed the same way.
+            "0", "1", "2", "3", "4", "5", "6", "7", "8", "9",
+            "play_pause", "rewind", "fast_forward", "stop",
+            "channel_up", "channel_down",
+            "red", "green", "yellow", "blue",
+            "menu", "guide", "info", "exit",
+            "tv_input" -> {
+                val code = RemoteBus.keyCodeFor(key)
+                if (code != KeyEvent.KEYCODE_UNKNOWN) RemoteBus.dispatchSyntheticKey(this, code)
+            }
+        }
+    }
+
+    override fun onHomeRequested() {
+        finish()
     }
 
     private fun buildPanel() {

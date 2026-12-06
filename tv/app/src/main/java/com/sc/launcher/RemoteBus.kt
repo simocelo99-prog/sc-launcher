@@ -1,5 +1,6 @@
 package com.sc.launcher
 
+import android.app.Activity
 import android.media.AudioManager
 import android.os.Handler
 import android.os.Looper
@@ -236,6 +237,35 @@ object RemoteBus {
         val current = root?.findFocus() ?: return false
         val next = current.focusSearch(direction) ?: return false
         return next.requestFocus()
+    }
+
+    /**
+     * Phone-remote D-pad key for a launcher SUB-screen (v1.4.7).
+     * Dispatches a synthetic DOWN+UP pair to the Activity's window so
+     * the key goes through exactly the same handlers as the physical
+     * remote (RecyclerView / ScrollView navigation, sliders, the
+     * CastViewer's dispatchKeyEvent, the search field's key listener,
+     * MENU in the app grid). A synthetic key injected at the Activity
+     * level never gets the framework's default focus movement (see
+     * MainActivity), so when no view consumed the DOWN event the focus
+     * is moved explicitly with [moveFocus] — the same fallback
+     * KidsPinActivity uses for its arrows. A consumed key did its own
+     * thing (slider step, list scroll, cursor move) and is left alone,
+     * so the phone remote ends up behaving exactly like the physical
+     * remote on every sub-screen.
+     */
+    fun dispatchSyntheticKey(activity: Activity, keyCode: Int) {
+        val consumed = activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, keyCode))
+        activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, keyCode))
+        if (consumed) return
+        val direction = when (keyCode) {
+            KeyEvent.KEYCODE_DPAD_UP -> View.FOCUS_UP
+            KeyEvent.KEYCODE_DPAD_DOWN -> View.FOCUS_DOWN
+            KeyEvent.KEYCODE_DPAD_LEFT -> View.FOCUS_LEFT
+            KeyEvent.KEYCODE_DPAD_RIGHT -> View.FOCUS_RIGHT
+            else -> return
+        }
+        moveFocus(activity.window.decorView, direction)
     }
 
     fun adjustVolume(context: android.content.Context, key: String) {
