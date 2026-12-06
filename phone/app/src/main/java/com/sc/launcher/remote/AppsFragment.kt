@@ -1,5 +1,6 @@
 package com.sc.launcher.remote
 
+import android.content.Context
 import android.os.Bundle
 import android.text.InputType
 import android.text.SpannableString
@@ -52,9 +53,22 @@ class AppsFragment : Fragment() {
     private lateinit var iptvSpinner: Spinner
     private lateinit var videoSpinner: Spinner
     private lateinit var defaultsNote: TextView
+    private lateinit var defaultsBody: View
+    private lateinit var defaultsChevron: ImageView
     private var apps: MutableList<AppInfo> = ArrayList()
     private var editMode = false
     private var defaultsUiReady = false
+
+    /** Collapsed/expanded state of the Default-apps card (v1.2.8):
+     *  collapsed by default, persisted so it survives rotation and
+     *  reopening. The dropdowns keep working while collapsed — they
+     *  are only hidden, never removed. */
+    private var defaultsExpanded = false
+
+    companion object {
+        private const val PREFS_NAME = "sc_launcher_settings"
+        private const val KEY_DEFAULTS_EXPANDED = "defaults_expanded"
+    }
 
     private fun activity(): MainActivity = requireActivity() as MainActivity
 
@@ -70,6 +84,23 @@ class AppsFragment : Fragment() {
         iptvSpinner = view.findViewById(R.id.spinner_iptv)
         videoSpinner = view.findViewById(R.id.spinner_video)
         defaultsNote = view.findViewById(R.id.defaults_note)
+        defaultsBody = view.findViewById(R.id.defaults_body)
+        defaultsChevron = view.findViewById(R.id.defaults_chevron)
+
+        // Default-apps card (v1.2.8): collapsed by default — tap the
+        // header to expand/collapse. State persists across rotation
+        // and reopening; the dropdowns work either way.
+        defaultsExpanded = requireContext()
+            .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getBoolean(KEY_DEFAULTS_EXPANDED, false)
+        applyDefaultsCardState()
+        view.findViewById<View>(R.id.defaults_header).setOnClickListener {
+            defaultsExpanded = !defaultsExpanded
+            requireContext()
+                .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .edit().putBoolean(KEY_DEFAULTS_EXPANDED, defaultsExpanded).apply()
+            applyDefaultsCardState()
+        }
 
         val recycler = view.findViewById<RecyclerView>(R.id.apps_recycler)
         recycler.layoutManager = LinearLayoutManager(requireContext())
@@ -128,6 +159,15 @@ class AppsFragment : Fragment() {
     override fun onResume() {
         super.onResume()
         refresh()
+    }
+
+    /** Show/hide the Default-apps body + point the chevron. */
+    private fun applyDefaultsCardState() {
+        defaultsBody.visibility = if (defaultsExpanded) View.VISIBLE else View.GONE
+        defaultsChevron.setImageResource(
+            if (defaultsExpanded) R.drawable.ic_chevron_up
+            else R.drawable.ic_chevron_down
+        )
     }
 
     // ------------------------------------------------------------ data load

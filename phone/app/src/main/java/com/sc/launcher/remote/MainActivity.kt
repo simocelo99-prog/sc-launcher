@@ -22,6 +22,7 @@ import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.fragment.app.Fragment
+import org.json.JSONObject
 
 /**
  * Single-activity host for the phone companion.
@@ -44,6 +45,9 @@ class MainActivity : AppCompatActivity() {
     private lateinit var statusText: TextView
     private lateinit var statusDot: View
     private lateinit var connectButton: Button
+    /** TV version line under the connection card (v1.2.8): the TV's
+     *  real version from GET /api/ping, or GONE when unknown. */
+    private lateinit var tvVersionText: TextView
     private lateinit var tabRemote: Button
     private lateinit var tabApps: Button
     private lateinit var tabWallpaper: Button
@@ -98,6 +102,11 @@ class MainActivity : AppCompatActivity() {
         const val TAB_MODES = 5
         const val TAB_BACKUP = 6
         const val TAB_CAST = 7
+
+        /** TV v1.4.4 (versionCode 19) added the real volume level
+         *  (GET /api/volume + volume fields in /api/ping). A TV
+         *  older than this shows the update hint under its version. */
+        private const val TV_REAL_VOLUME_MIN_CODE = 19
     }
 
     override fun attachBaseContext(newBase: Context) {
@@ -115,6 +124,7 @@ class MainActivity : AppCompatActivity() {
         statusText = findViewById(R.id.status_text)
         statusDot = findViewById(R.id.status_dot)
         connectButton = findViewById(R.id.connect_button)
+        tvVersionText = findViewById(R.id.tv_version_text)
         tabRemote = findViewById(R.id.tab_remote)
         tabApps = findViewById(R.id.tab_apps)
         tabWallpaper = findViewById(R.id.tab_wallpaper)
@@ -327,6 +337,38 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    /**
+     * TV version line under the connection card (v1.2.8): the TV's
+     * REAL version from a successful GET /api/ping — "version"
+     * (versionName) + "versionCode", available since TV v1.4.3.
+     * A ping with no version fields hides the line: a version is
+     * never invented. A TV older than v1.4.4 (code 19, the version
+     * that added the real volume) also gets the update hint, so the
+     * user can see at a glance why the volume bar is an estimate.
+     * Safe to call from a background thread; shows the last known
+     * version until the next successful ping replaces it.
+     */
+    fun updateTvVersionDisplay(pingJson: JSONObject) {
+        runOnUiThread {
+            val version = pingJson.optString("version", "")
+            if (version.isBlank()) {
+                tvVersionText.visibility = View.GONE
+                return@runOnUiThread
+            }
+            val code = pingJson.optInt("versionCode", -1)
+            val text = getString(R.string.tv_version, version)
+            tvVersionText.text =
+                if (code > 0 && code < TV_REAL_VOLUME_MIN_CODE) {
+                    // One line ("TV 1.4.3 • Update the TV …") so the
+                    // line never eats a second row of app space.
+                    "$text • ${getString(R.string.tv_version_old_hint)}"
+                } else {
+                    text
+                }
+            tvVersionText.visibility = View.VISIBLE
+        }
+    }
+
     /** Connect to a TV: ping it; pair first if we have no stored token. */
     fun connectTo(device: TvDevice, auto: Boolean = false) {
         val storedToken = TokenStore.getToken(this, device.host)
@@ -350,6 +392,7 @@ class MainActivity : AppCompatActivity() {
                 // then leaves the stored value unchanged.
                 val pingJson = TvClient(device, storedToken).ping()
                 UpdateChecker.recordTvVersion(this, pingJson)
+                updateTvVersionDisplay(pingJson)
                 runOnUiThread { setStatusConnected() }
             } catch (e: Exception) {
                 token = null
@@ -886,8 +929,11 @@ class MainActivity : AppCompatActivity() {
                 TokenStore.putLastTv(this, device)
                 // v1.4.3: same as connectTo — a successful ping learns
                 // the TV's installed version (see recordTvVersion).
+                // v1.2.8: the same ping fills the version line under
+                // the connection card.
                 val pingJson = TvClient(device, newToken).ping()
                 UpdateChecker.recordTvVersion(this, pingJson)
+                updateTvVersionDisplay(pingJson)
                 runOnUiThread {
                     setStatusConnected()
                     showToast(getString(R.string.paired))

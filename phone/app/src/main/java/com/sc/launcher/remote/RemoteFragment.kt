@@ -36,12 +36,16 @@ import androidx.recyclerview.widget.RecyclerView
  * (Device Admin lockNow()); TV unreachable -> IR wake from the
  * phone's blaster (Sharp power codes, see SharpIrCodes / IrPower).
  *
- * Volume level: the TV's REAL volume (GET /api/volume, falling back
- * to GET /api/ping — STREAM_MUSIC on the TV). The bar is read when the
- * remote tab opens and re-read ~300 ms after every vol/mute press, so
- * it always shows the TV's real level. When the TV reports no volume
- * fields at all, the bar stays empty with no percentage — never a
- * guessed number.
+ * Volume level: the TV's REAL volume when it reports one (GET
+ * /api/volume, falling back to GET /api/ping — STREAM_MUSIC on the
+ * TV, since TV v1.4.4). The bar is read when the remote tab opens
+ * and re-read ~300 ms after every vol/mute press, so it always
+ * shows the TV's real level. When the TV reports no volume fields
+ * at all (older than v1.4.4), the bar falls back to a SESSION-LOCAL
+ * estimate (restored v1.4.3 logic: 15 STREAM_MUSIC steps, starting
+ * at the midpoint) and the label says "(estimate)" — the estimate
+ * is never presented as the TV's real level, and the connection
+ * card hints to update the TV for the real volume.
  */
 class RemoteFragment : Fragment() {
 
@@ -55,12 +59,24 @@ class RemoteFragment : Fragment() {
         /** Delay before re-reading the real volume after a vol/mute
          *  press, so the TV has applied the key first. */
         private const val VOLUME_REFETCH_DELAY_MS = 300L
+        /** STREAM_MUSIC steps (v1.4.3 estimate): the session-local
+         *  volume estimate moves one step per vol press. */
+        private const val VOLUME_STEPS = 15
     }
 
     private lateinit var volBar: ProgressBar
     private lateinit var volLabel: TextView
     private lateinit var quickAdapter: QuickAdapter
     private var quickApps: MutableList<AppInfo> = ArrayList()
+
+    /** Session-local volume estimate (0..VOLUME_STEPS); null = unknown.
+     *  Used ONLY when the TV reports no real volume (older than
+     *  v1.4.4) — and seeded from the last real level whenever one was
+     *  read, so the estimate continues from the truth, not mid-scale. */
+    private var volLevel: Int? = null
+
+    /** True when the last volume read returned the TV's real level. */
+    private var hasRealVolume = false
 
     /** IR wake state: which variant is being tried, attempts left. */
     private var irWakeIndex = 0
@@ -99,9 +115,11 @@ class RemoteFragment : Fragment() {
         }
 
         // Volume -/+ and Mute: send the key, then re-read the TV's
-        // real volume (see fetchRealVolume) — the bar never guesses.
-        bindVolumeKey(view, R.id.btn_vol_up, "vol_up")
-        bindVolumeKey(view, R.id.btn_vol_down, "vol_down")
+        // real volume (see fetchRealVolume). On a TV with no real
+        // volume the bar nudges the local estimate immediately, so
+        // the bar always shows a percentage.
+        bindVolumeKey(view, R.id.btn_vol_up, "vol_up", +1)
+        bindVolumeKey(view, R.id.btn_vol_down, "vol_down", -1)
         view.findViewById<View>(R.id.btn_mute).setOnClickListener { button ->
             button.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
             activity().sendKey("mute")
@@ -165,21 +183,45 @@ class RemoteFragment : Fragment() {
 
     /**
      * Volume keys send the key, then re-read the TV's real volume
-     * after a short delay so the TV has applied the key first.
+     * after a short delay so the TV has applied the key first. On a
+     * TV with no real volume ([hasRealVolume] false) the local
+     * estimate moves at once, so the bar answers immediately.
      */
-    private fun bindVolumeKey(view: View, buttonId: Int, key: String) {
+    private fun bindVolumeKey(view: View, buttonId: Int, key: String, delta: Int) {
         view.findViewById<Button>(buttonId).setOnClickListener { button ->
             button.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
             activity().sendKey(key)
+            if (!hasRealVolume) nudgeVolume(delta)
             view.postDelayed({ if (isAdded) fetchRealVolume() }, VOLUME_REFETCH_DELAY_MS)
         }
     }
 
     /**
+     * Move the session-local estimate one step (restored v1.4.3
+     * logic). Shown ONLY when the TV reports no real volume — the
+     * label says "(estimate)", never the TV's real level.
+     */
+    private fun nudgeVolume(delta: Int) {
+        val level = ((volLevel ?: VOLUME_STEPS / 2) + delta).coerceIn(0, VOLUME_STEPS)
+        volLevel = level
+        showVolumeEstimate()
+    }
+
+    /** Show the current estimate on the bar + label, "(estimate)". */
+    private fun showVolumeEstimate() {
+        val level = volLevel ?: (VOLUME_STEPS / 2).also { volLevel = it }
+        val percent = level * 100 / VOLUME_STEPS
+        volBar.progress = percent
+        volLabel.text = getString(R.string.volume_level_estimate, percent)
+    }
+
+    /**
      * Read the TV's REAL volume (TvClient.getVolume: /api/volume,
      * falling back to /api/ping) and show it on the bar + label.
-     * Unknown (no fields on either endpoint) = empty bar, plain
-     * "Volume" label with no percentage — never a guessed number.
+     * Unknown (no fields on either endpoint) = the session-local
+     * estimate, labeled "(estimate)" — the bar is never empty.
+     * A real read also seeds [volLevel] from the true level, so a
+     * later fallback continues from the truth.
      */
     private fun fetchRealVolume() {
         if (!isAdded) return
@@ -193,9 +235,12 @@ class RemoteFragment : Fragment() {
             activity().runOnUiThread {
                 if (!isAdded) return@runOnUiThread
                 if (info == null) {
-                    volBar.progress = 0
-                    volLabel.text = getString(R.string.volume_label)
+                    hasRealVolume = false
+                    showVolumeEstimate()
                 } else {
+                    hasRealVolume = true
+                    volLevel = (info.volumePercent * VOLUME_STEPS / 100)
+                        .coerceIn(0, VOLUME_STEPS)
                     volBar.progress = info.volumePercent
                     volLabel.text = getString(R.string.volume_level, info.volumePercent)
                 }
@@ -305,7 +350,11 @@ class RemoteFragment : Fragment() {
             val reachable = try {
                 // v1.4.3: a successful ping also learns the TV's
                 // installed version (for TV update notifications).
-                UpdateChecker.recordTvVersion(activity(), client.ping())
+                // v1.2.8: the same ping refreshes the version line
+                // under the connection card.
+                val pingJson = client.ping()
+                UpdateChecker.recordTvVersion(activity(), pingJson)
+                if (isAdded) activity().updateTvVersionDisplay(pingJson)
                 true
             } catch (e: Exception) {
                 false
@@ -383,7 +432,11 @@ class RemoteFragment : Fragment() {
             val awake = client != null && try {
                 // v1.4.3: a successful ping also learns the TV's
                 // installed version (for TV update notifications).
-                UpdateChecker.recordTvVersion(appContext, client.ping())
+                // v1.2.8: the same ping refreshes the version line
+                // under the connection card.
+                val pingJson = client.ping()
+                UpdateChecker.recordTvVersion(appContext, pingJson)
+                if (isAdded) activity().updateTvVersionDisplay(pingJson)
                 true
             } catch (e: Exception) {
                 false
@@ -463,6 +516,10 @@ class RemoteFragment : Fragment() {
                 Thread {
                     try {
                         // The real input id is sent — never the label.
+                        // The OK toast is deliberately neutral
+                        // (v1.2.8): on this Sharp, resolveActivity +
+                        // no-throw does NOT prove the input switched,
+                        // so it must never claim a completed switch.
                         when (client.switchInput(input.id)) {
                             InputSwitchResult.OK ->
                                 activity().showToast(
@@ -511,7 +568,14 @@ class RemoteFragment : Fragment() {
             labelText.text = app.label
             val client = activity().makeClient()
             if (client != null) {
-                AppIconCache.load(requireContext(), client, app.packageName, iconView)
+                // No CENTER_CROP here (v1.2.8): a white-background
+                // icon (e.g. YouTube's) must sit inset on the dark
+                // tile with its frame visible — never fill the whole
+                // tile as a blank white box. See item_quick.xml.
+                AppIconCache.load(
+                    requireContext(), client, app.packageName, iconView,
+                    centerCrop = false
+                )
             }
             itemView.setOnClickListener { onQuickAppTapped(app) }
         }

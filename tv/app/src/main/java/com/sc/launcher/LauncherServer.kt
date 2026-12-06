@@ -535,7 +535,11 @@ class LauncherServer(
      *     KEYCODE_TV_INPUT (the physical INPUT button's key) through
      *     RemoteBus and answer {"ok": true, "fallback":
      *     "tv_input_osd"} so the phone can tell the user to pick the
-     *     input on the TV screen.
+     *     input on the TV screen — but only when dispatch() reports
+     *     a listener was present (v1.4.5): backgrounded, the key is
+     *     dropped and the answer is {"ok": false, "error":
+     *     "tv_input_unavailable"} so the phone shows the failure
+     *     toast, never the OSD toast for an OSD that never opened.
      *  2. Otherwise fire on the MAIN thread (mainCall) from the
      *     foreground launcher activity when it is resumed
      *     (ServerHub.foregroundActivity), application context only
@@ -583,8 +587,17 @@ class LauncherServer(
         }
         if (handler == null) {
             Log.w(TAG, "no handler for passthrough input $inputId — opening TV input picker OSD")
-            RemoteBus.dispatch("tv_input")
-            return "200 OK" to JSONObject().put("ok", true).put("fallback", "tv_input_osd")
+            // v1.4.5: dispatch() drops the key when the launcher is
+            // backgrounded (no foreground window for the synthetic
+            // KEYCODE_TV_INPUT to reach), so only claim the OSD
+            // fallback when it actually had a listener; otherwise
+            // answer ok:false so the phone shows the failure toast,
+            // not the "pick on the TV" toast.
+            return if (RemoteBus.dispatch("tv_input")) {
+                "200 OK" to JSONObject().put("ok", true).put("fallback", "tv_input_osd")
+            } else {
+                "200 OK" to JSONObject().put("ok", false).put("error", "tv_input_unavailable")
+            }
         }
         val fired = mainCall {
             try {

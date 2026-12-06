@@ -106,6 +106,20 @@
             android:textColor="@color/gold_light" />
     </LinearLayout>
 
+    <!-- TV version (v1.2.8): the TV's real version from GET /api/ping,
+         e.g. "TV 1.4.4" — plus an update hint when the TV is older
+         than v1.4.4 (no real volume yet). Hidden until a ping with
+         version fields arrives; a version is never invented. -->
+    <TextView
+        android:id="@+id/tv_version_text"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="16dp"
+        android:layout_marginTop="2dp"
+        android:textColor="@color/muted"
+        android:textSize="12sp"
+        android:visibility="gone" />
+
     <!-- Active tab -->
     <FrameLayout
         android:id="@+id/fragment_container"

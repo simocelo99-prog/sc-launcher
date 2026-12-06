@@ -48,6 +48,11 @@
     <string name="status_unreachable">تعذّر الوصول إلى التلفاز على %1$s — تأكد أن الجهازين على نفس الواي فاي</string>
     <string name="status_unreachable_short">تعذّر الوصول إلى التلفاز — تحقق من الواي فاي واضغط إعادة المحاولة</string>
     <string name="status_pairing_expired">انتهت صلاحية الاقتران — أدخل الرمز الجديد من التلفاز</string>
+    <!-- إصدار التلفاز، يظهر تحت بطاقة الاتصال (v1.2.8): الإصدار الحقيقي
+         من GET /api/ping — لا يُخترع أبدًا. التلميح يظهر فقط عندما يكون
+         التلفاز أقدم من v1.4.4، الإصدار الذي أضاف مستوى الصوت الحقيقي. -->
+    <string name="tv_version">التلفاز %1$s</string>
+    <string name="tv_version_old_hint">حدّث التلفاز للصوت الحقيقي</string>
     <string name="switch_tv">تبديل التلفاز</string>
     <string name="connect">اتصال</string>
     <string name="retry">إعادة المحاولة</string>
@@ -97,6 +102,10 @@
     <string name="channel_down">قناة −</string>
     <string name="volume_label">الصوت</string>
     <string name="volume_level">الصوت %1$d%%</string>
+    <!-- تقدير الصوت (v1.2.8): يظهر فقط عندما لا يبلّغ التلفاز عن مستوى
+         صوت حقيقي (أقدم من تلفاز v1.4.4) — تقدير محلي للجلسة، ولا يُعرض
+         أبدًا على أنه مستوى التلفاز الحقيقي. -->
+    <string name="volume_level_estimate">الصوت %1$d%% (تقديري)</string>
     <string name="remote_hint">اضغط على لوحة الاتجاهات للتنقل • اضغط مطولًا على OK للخيارات</string>
     <string name="section_remote">الريموت</string>
     <string name="section_quick_launch">فتح سريع</string>
@@ -126,7 +135,9 @@
     <string name="source_empty">هذا التلفاز لا يعرض أي مصادر قابلة للتبديل</string>
     <string name="source_unsupported">إصدار التلفاز هذا لا يدعم تبديل المصادر بعد</string>
     <string name="source_failed">تعذّر تبديل المصدر</string>
-    <string name="source_switched">تم التبديل إلى %1$s</string>
+    <!-- v1.2.8: صياغة محايدة عمدًا — على هذا التلفاز، نجاح الأمر لا
+         يثبت أن المصدر تبدّل فعلًا، فلا يجب أن تدّعي الرسالة تبديلًا تم. -->
+    <string name="source_switched">تم اختيار %1$s — تحقق من الشاشة</string>
     <string name="source_pick_on_tv">اختر المصدر من شاشة التلفاز</string>
 
     <!-- Apps -->

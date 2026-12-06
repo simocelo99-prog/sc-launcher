@@ -132,6 +132,7 @@
     <string name="toast_default_iptv">Default IPTV: %1$s</string>
     <string name="toast_default_video">Default video: %1$s</string>
     <string name="toast_move_mode">Move mode: ← → to move, OK to confirm</string>
+    <string name="toast_digit_shortcut">Digit %1$d: jumped to app %1$d — press OK to open</string>
     <string name="toast_theme_applied">Theme applied: %1$s</string>
     <string name="toast_screensaver_off">Screensaver off</string>
     <string name="toast_screensaver_on">Screensaver: %1$s</string>

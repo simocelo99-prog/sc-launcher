@@ -140,6 +140,7 @@
     <string name="toast_default_iptv">مشغّل IPTV الافتراضي: %1$s</string>
     <string name="toast_default_video">تطبيق الفيديو الافتراضي: %1$s</string>
     <string name="toast_move_mode">وضع النقل: ← → للنقل، وOK للتأكيد</string>
+    <string name="toast_digit_shortcut">الرقم %1$d: انتقل إلى التطبيق %1$d — اضغط OK للفتح</string>
     <string name="toast_theme_applied">تم تطبيق الثيم: %1$s</string>
     <string name="toast_screensaver_off">شاشة التوقف متوقفة</string>
     <string name="toast_screensaver_on">شاشة التوقف: %1$s</string>

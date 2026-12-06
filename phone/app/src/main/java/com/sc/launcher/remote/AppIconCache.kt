@@ -39,12 +39,18 @@ object AppIconCache {
      * Load the icon for [packageName] into [target]: placeholder
      * immediately, real icon when it arrives (memory / disk / TV).
      * Safe to call from onBindViewHolder for every visible row.
+     * [centerCrop] fills the view with the bitmap (app rows); false
+     * keeps FIT_CENTER so a white-background icon sits inset on the
+     * dark tile instead of filling it as a blank white box (Quick
+     * Launch, v1.2.8). A failed load always leaves the dark
+     * placeholder tile — never a white box.
      */
     fun load(
         context: Context,
         client: TvClient,
         packageName: String,
-        target: ImageView
+        target: ImageView,
+        centerCrop: Boolean = true
     ) {
         target.tag = packageName
         target.setScaleType(ImageView.ScaleType.FIT_CENTER)
@@ -52,7 +58,10 @@ object AppIconCache {
         val cached = synchronized(memory) { memory.get(packageName) }
         if (cached != null) {
             target.setImageBitmap(cached)
-            target.setScaleType(ImageView.ScaleType.CENTER_CROP)
+            target.setScaleType(
+                if (centerCrop) ImageView.ScaleType.CENTER_CROP
+                else ImageView.ScaleType.FIT_CENTER
+            )
             return
         }
         if (missing.contains(packageName)) return
@@ -67,7 +76,10 @@ object AppIconCache {
                     // Recycled holder? Only apply to the same package.
                     if (target.tag == packageName) {
                         target.setImageBitmap(bitmap)
-                        target.setScaleType(ImageView.ScaleType.CENTER_CROP)
+                        target.setScaleType(
+                            if (centerCrop) ImageView.ScaleType.CENTER_CROP
+                            else ImageView.ScaleType.FIT_CENTER
+                        )
                     }
                 }
             } catch (e: Exception) {

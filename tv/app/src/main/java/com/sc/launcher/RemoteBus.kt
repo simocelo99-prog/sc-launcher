@@ -3,6 +3,7 @@ package com.sc.launcher
 import android.media.AudioManager
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.view.KeyEvent
 import android.view.View
 
@@ -25,10 +26,90 @@ object RemoteBus {
     }
 
     var listener: Listener? = null
+        set(value) {
+            field = value
+            // v1.4.5: a digit pressed in the gap between MainActivity
+            // pausing and the PIN screen resuming was posted to a null
+            // listener and lost. Flush a held digit to the new
+            // listener as soon as one registers (see flushPendingDigit).
+            if (value != null) flushPendingDigit()
+        }
     private val main = Handler(Looper.getMainLooper())
 
-    fun dispatch(key: String) {
-        main.post { listener?.onRemoteKey(key) }
+    /**
+     * Last digit received while no listener was registered, plus when
+     * it arrived (v1.4.5, digits only — see [dispatch]). A digit has
+     * exactly one meaningful late recipient: the PIN screen, which
+     * registers as listener when it resumes. Any other key held this
+     * way would be a surprise (e.g. an arrow pressed inside another
+     * app firing on home after the user returns), so only digits are
+     * ever held, and only the latest one — a stale digit is discarded
+     * after [PENDING_DIGIT_WINDOW_MS]. Digits delivered late to home
+     * jump focus to the Nth dock app (v1.4.5 digit shortcuts), which
+     * is harmless — focus only, never a launch — so the flush is safe
+     * whichever launcher screen registers next.
+     */
+    private var pendingDigit: String? = null
+    private var pendingDigitAtMs: Long = 0L
+    private const val PENDING_DIGIT_WINDOW_MS = 1000L
+
+    /** Post a remote key to the foreground launcher window.
+     *  Returns true when a listener was registered at call time, so
+     *  the key will reach a window; false when the launcher is
+     *  backgrounded and the key is dropped (digits are the exception
+     *  — they are held briefly, see below). Callers that report a
+     *  result to the phone (e.g. the SOURCE OSD fallback) must use
+     *  this return value instead of assuming the key landed. The
+     *  posted delivery itself is unchanged. */
+    fun dispatch(key: String): Boolean {
+        val hadListener = listener != null
+        main.post {
+            val l = listener
+            if (l != null) {
+                l.onRemoteKey(key)
+            } else if (key.length == 1 && key[0] in '0'..'9') {
+                // No listener (launcher backgrounded, or mid-transition
+                // to the PIN screen): hold the digit briefly instead of
+                // dropping it — the listener setter flushes it.
+                pendingDigit = key
+                pendingDigitAtMs = SystemClock.uptimeMillis()
+            }
+            // Every other key with no listener is dropped, as before:
+            // with no launcher window foreground there is nothing
+            // Activity-level dispatch could reach (see the digit
+            // diagnosis in MainActivity / LauncherServer.handleKey).
+            // v1.4.5 CASE 1 VERDICT (digits inside another app, e.g.
+            // Live TV com.smartdevice.livetv): NO global digit path
+            // exists for a third-party app on this TV, so nothing is
+            // implemented here — do not "fix" this by holding or
+            // re-firing digits, they would only surprise the user on
+            // return to home. The only system-wide key-injection API,
+            // AccessibilityService.dispatchKeyEvent, was added in API
+            // 33 (Android 13) and this Sharp 4T runs Android TV 11
+            // (API 30); INJECT_EVENTS is signature-level,
+            // Instrumentation needs an instrumented process, and
+            // dispatchMediaKeyEvent carries media keys only. The
+            // LiveTV app also exposes no documented channel-tune
+            // intent or deep link (Skyworth OEM app — web search
+            // 2026-12-06 found only the package name, no API). What
+            // would be needed: a TV running Android 13+ AND the
+            // launcher shipping an AccessibilityService (user-enabled
+            // in Settings > Accessibility) that calls
+            // dispatchKeyEvent. On this TV the physical remote's
+            // digits still reach LiveTV through the system input
+            // pipeline, which no third-party app can inject into.
+        }
+        return hadListener
+    }
+
+    /** Deliver a held digit to the listener that just registered, if
+     * it is still fresh; otherwise drop it. Main thread only. */
+    private fun flushPendingDigit() {
+        val key = pendingDigit ?: return
+        pendingDigit = null
+        if (SystemClock.uptimeMillis() - pendingDigitAtMs <= PENDING_DIGIT_WINDOW_MS) {
+            listener?.onRemoteKey(key)
+        }
     }
 
     fun dispatchHome() {

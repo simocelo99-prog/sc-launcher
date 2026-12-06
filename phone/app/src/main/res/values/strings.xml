@@ -42,6 +42,12 @@
     <string name="status_unreachable">TV unreachable at %1$s — check both devices are on the same Wi-Fi</string>
     <string name="status_unreachable_short">TV unreachable — check the Wi-Fi and tap Retry</string>
     <string name="status_pairing_expired">Pairing expired — enter the new code from the TV</string>
+    <!-- TV version, shown under the connection card (v1.2.8): the real
+         version from GET /api/ping — never invented. The hint shows
+         only when the TV is older than v1.4.4, the version that added
+         the real volume level. -->
+    <string name="tv_version">TV %1$s</string>
+    <string name="tv_version_old_hint">Update the TV for the real volume</string>
     <string name="switch_tv">Switch TV</string>
     <string name="connect">Connect</string>
     <string name="retry">Retry</string>
@@ -91,6 +97,10 @@
     <string name="channel_down">CH −</string>
     <string name="volume_label">Volume</string>
     <string name="volume_level">Volume %1$d%%</string>
+    <!-- Volume estimate (v1.2.8): shown ONLY when the TV reports no
+         real volume (older than TV v1.4.4) — a session-local estimate,
+         never presented as the TV's real level. -->
+    <string name="volume_level_estimate">Volume %1$d%% (estimate)</string>
     <string name="remote_hint">Tap the D-pad to navigate • Long-press OK for options</string>
     <string name="section_remote">Remote Control</string>
     <string name="section_quick_launch">Quick Launch</string>
@@ -120,7 +130,10 @@
     <string name="source_empty">This TV shows no switchable inputs</string>
     <string name="source_unsupported">This TV version does not support input switching yet</string>
     <string name="source_failed">Could not switch input</string>
-    <string name="source_switched">Switched to %1$s</string>
+    <!-- v1.2.8: deliberately neutral — on this Sharp, resolveActivity
+         + no-throw does NOT prove the input switched, so the toast
+         must never claim a completed switch. -->
+    <string name="source_switched">%1$s selected — check the TV</string>
     <string name="source_pick_on_tv">Pick the input on the TV screen</string>
 
     <!-- Apps -->

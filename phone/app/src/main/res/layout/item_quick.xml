@@ -9,12 +9,17 @@
     android:orientation="vertical"
     android:padding="8dp">
 
+    <!-- v1.2.8: 6dp padding insets the bitmap inside the dark tile,
+         so a white-background icon (e.g. YouTube's real icon) reads
+         as an icon on a dark tile, never as a blank white box. A
+         failed load leaves the dark placeholder — also never white. -->
     <ImageView
         android:id="@+id/quick_icon"
         android:layout_width="52dp"
         android:layout_height="52dp"
         android:background="@drawable/bg_icon_tile"
         android:contentDescription="@string/app_icon_desc"
+        android:padding="6dp"
         android:scaleType="fitCenter"
         android:src="@drawable/ic_app_placeholder" />
 

@@ -302,6 +302,11 @@ class MainActivity : AppCompatActivity(), RemoteBus.Listener, LauncherServer.Lis
     private var moveTarget: AppInfo? = null
     private var moveList: MutableList<AppInfo> = mutableListOf()
 
+    /** v1.4.5 DIGIT SHORTCUTS: true once the first-use hint toast has
+     * been shown this activity lifetime — the hint is shown once per
+     * session, never again (see handleDigitShortcut). */
+    private var digitShortcutHintShown = false
+
     /**
      * Focus state — what was focused when the user left the home screen.
      * Recorded continuously by the global focus listener and re-read in
@@ -948,9 +953,11 @@ class MainActivity : AppCompatActivity(), RemoteBus.Listener, LauncherServer.Lis
             // the rest do nothing on this screen); media keys are
             // already tried against the system media session first
             // (see LauncherServer.handleKey), so by the time they
-            // arrive here the session path has failed. Digits only
-            // matter on the PIN screen, which registers its own
-            // listener while it is foreground.
+            // arrive here the session path has failed. Digits jump
+            // focus to the Nth dock app on home (v1.4.5, see
+            // handleDigitShortcut in onKeyDown) and type the PIN on
+            // the PIN screen, which registers its own listener while
+            // it is foreground.
             "0", "1", "2", "3", "4", "5", "6", "7", "8", "9",
             "play_pause", "rewind", "fast_forward", "stop",
             "channel_up", "channel_down",
@@ -1720,6 +1727,63 @@ class MainActivity : AppCompatActivity(), RemoteBus.Listener, LauncherServer.Lis
     }
 
     /**
+     * DIGIT SHORTCUTS (v1.4.5): pressing 1–9 on home moves FOCUS to
+     * the Nth visible dock app in dock order (1 = first, 9 = ninth);
+     * 0 is the tenth, if it exists. Focus ONLY — never auto-launch:
+     * a single digit must never open an app by accident, OK still
+     * launches. Rationale: digits must do something visible and
+     * useful on home, and dock-position shortcuts are the standard
+     * TV-launcher convention for number keys. Reached from BOTH
+     * remotes through onKeyDown: the physical remote's digits arrive
+     * there directly, the phone's arrive as synthetic KEYCODE_0..9
+     * via onRemoteKey -> dispatchSyntheticKey (one mapping for both,
+     * as with the direction keys).
+     *
+     * Guards (all must hold, otherwise a silent no-op):
+     * - not Kids Mode: digits there belong to the PIN screen, which
+     *   registers its own RemoteBus listener while foreground;
+     * - no move mode active, sidebar closed (home in its normal
+     *   state — a digit must never fight a move or steal focus
+     *   from the open sidebar);
+     * - the activity window has focus: a dialog (tile menu, update
+     *   dialog, Game Mode / exact-alarm prompt) owns its own window
+     *   and takes window focus, so hasWindowFocus() is false while
+     *   one is open. This matters for the PHONE path, which calls
+     *   dispatchKeyEvent directly and would otherwise reach onKeyDown
+     *   underneath the dialog; physical keys never reach here while
+     *   a dialog is open (the dialog's window owns them).
+     * - the digit is within the dock: beyond the dock count is a
+     *   silent no-op (and shows no hint — a hint for a jump that
+     *   did not happen would be a lie).
+     *
+     * Discoverability: a short toast the FIRST time a digit jumps in
+     * a session, never again that session (digitShortcutHintShown).
+     * Home has no persistent hints bar to reuse (removed in v1.3),
+     * so the one-time toast is the minimal option — no help screen.
+     * A digit held by RemoteBus and flushed late (v1.4.5 pending
+     * digit) lands here too when home re-registers; that is harmless
+     * — focus only, never a launch.
+     */
+    private fun handleDigitShortcut(digit: Int): Boolean {
+        if (prefs.kidsMode) return false
+        if (moveTarget != null) return false
+        if (isSidebarOpen()) return false
+        if (!hasWindowFocus()) return false
+        val count = dockAdapter?.itemCount ?: 0
+        val index = if (digit == 0) 9 else digit - 1
+        if (index >= count) return false
+        if (!digitShortcutHintShown) {
+            digitShortcutHintShown = true
+            Toast.makeText(
+                this,
+                getString(R.string.toast_digit_shortcut, index + 1),
+                Toast.LENGTH_SHORT
+            ).show()
+        }
+        return focusTile(dockRow, index)
+    }
+
+    /**
      * Restore focus EXACTLY where the user left it (same section +
      * position + package). Called on every resume, after the dock is
      * rebuilt. Fallbacks, in order: same package in the dock -> same
@@ -1891,6 +1955,16 @@ class MainActivity : AppCompatActivity(), RemoteBus.Listener, LauncherServer.Lis
                     cancelMoveMode(); refreshRows(); return true
                 }
             }
+        }
+        // v1.4.5 DIGIT SHORTCUTS: 1–9 / 0 jump focus to the Nth dock
+        // app (see handleDigitShortcut). Runs AFTER the move-mode
+        // block above, so digits never act during a move; the guards
+        // inside handleDigitShortcut (Kids Mode, sidebar, dialog,
+        // dock size) decide whether the digit does anything at all.
+        // Both remotes land here: physical digits arrive via the
+        // framework, phone digits via dispatchSyntheticKey.
+        if (keyCode in KeyEvent.KEYCODE_0..KeyEvent.KEYCODE_9) {
+            if (handleDigitShortcut(keyCode - KeyEvent.KEYCODE_0)) return true
         }
         // MENU key opens the same context menu as long-press OK.
         if (keyCode == KeyEvent.KEYCODE_MENU) {
