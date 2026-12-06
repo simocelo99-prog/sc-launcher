@@ -806,6 +806,10 @@ class MainActivity : AppCompatActivity(), RemoteBus.Listener, LauncherServer.Lis
             return
         }
         RemoteBus.listener = this
+        // v1.4.4: publish the foreground activity so the phone server
+        // can fire intents (HDMI switch) from this context on the main
+        // thread — see ServerHub.foregroundActivity.
+        ServerHub.foregroundActivity = this
         // Refresh: app list may have changed (uninstall confirm, etc.).
         prefs = Prefs(this)
         // v1.4.0 AUTO GAME MODE: the user just exited a game back to
@@ -876,6 +880,7 @@ class MainActivity : AppCompatActivity(), RemoteBus.Listener, LauncherServer.Lis
         prayerCountdown.stop() // v1.4.0: stop the countdown tick
         hijriDate.stop() // v1.4.0: stop the Hijri date (incl. midnight refresh)
         if (RemoteBus.listener == this) RemoteBus.listener = null
+        if (ServerHub.foregroundActivity == this) ServerHub.foregroundActivity = null
     }
 
     override fun onDestroy() {
@@ -950,7 +955,14 @@ class MainActivity : AppCompatActivity(), RemoteBus.Listener, LauncherServer.Lis
             "play_pause", "rewind", "fast_forward", "stop",
             "channel_up", "channel_down",
             "red", "green", "yellow", "blue",
-            "menu", "guide", "info", "exit" -> {
+            "menu", "guide", "info", "exit",
+            // v1.4.4: SOURCE fallback — KEYCODE_TV_INPUT opens the
+            // TV's own source-picker OSD (same key as the physical
+            // INPUT button). Synthetic dispatch only reaches this
+            // window, so whether the OSD opens depends on the Sharp
+            // firmware intercepting the key system-wide; the field
+            // test decides. Dispatched like every other extended key.
+            "tv_input" -> {
                 val code = RemoteBus.keyCodeFor(key)
                 if (code != KeyEvent.KEYCODE_UNKNOWN) dispatchSyntheticKey(code)
             }

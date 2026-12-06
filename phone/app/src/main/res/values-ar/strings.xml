@@ -126,6 +126,8 @@
     <string name="source_empty">هذا التلفاز لا يعرض أي مصادر قابلة للتبديل</string>
     <string name="source_unsupported">إصدار التلفاز هذا لا يدعم تبديل المصادر بعد</string>
     <string name="source_failed">تعذّر تبديل المصدر</string>
+    <string name="source_switched">تم التبديل إلى %1$s</string>
+    <string name="source_pick_on_tv">اختر المصدر من شاشة التلفاز</string>
 
     <!-- Apps -->
     <string name="apps_title">تطبيقات التلفاز</string>
@@ -133,8 +135,6 @@
     <string name="app_icon_desc">أيقونة التطبيق</string>
     <string name="favorite">مفضل</string>
     <string name="lock">قفل</string>
-    <string name="tag_favorite">مفضل</string>
-    <string name="tag_locked">مقفل</string>
     <string name="apps_empty">لا توجد تطبيقات على التلفاز</string>
     <string name="apps_hint">اضغط على أي تطبيق لفتحه على التلفاز فورًا. اضغط مطولًا على أي صف للتعديل. اسحب الصفوف لإعادة ترتيبها.</string>
     <string name="edit">تعديل</string>

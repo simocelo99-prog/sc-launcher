@@ -120,6 +120,8 @@
     <string name="source_empty">This TV shows no switchable inputs</string>
     <string name="source_unsupported">This TV version does not support input switching yet</string>
     <string name="source_failed">Could not switch input</string>
+    <string name="source_switched">Switched to %1$s</string>
+    <string name="source_pick_on_tv">Pick the input on the TV screen</string>
 
     <!-- Apps -->
     <string name="apps_title">Apps on the TV</string>
@@ -127,8 +129,6 @@
     <string name="app_icon_desc">App icon</string>
     <string name="favorite">Favorite</string>
     <string name="lock">Lock</string>
-    <string name="tag_favorite">Favorite</string>
-    <string name="tag_locked">Locked</string>
     <string name="apps_empty">No apps found on the TV</string>
     <string name="apps_hint">Tap an app to open it on the TV instantly. Long-press a row to edit. Drag rows to reorder.</string>
     <string name="edit">Edit</string>

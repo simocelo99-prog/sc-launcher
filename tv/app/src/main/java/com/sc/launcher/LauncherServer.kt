@@ -189,6 +189,12 @@ class LauncherServer(
                 method == "GET" && path == "/api/inputs" -> "200 OK" to inputsJson()
                 method == "POST" && path == "/api/inputs/switch" -> switchInput(body)
 
+                // v1.4.4: the TV's REAL volume (STREAM_MUSIC — the
+                // stream RemoteBus.adjustVolume raises/lowers). The
+                // phone's old session-local estimate drifted from the
+                // TV (60% vs 21%), so the phone reads this instead.
+                method == "GET" && path == "/api/volume" -> "200 OK" to volumeJson()
+
                 method == "GET" && path == "/api/power/admin" ->
                     "200 OK" to JSONObject().put("active", PowerAdmin.isActive(context))
                 method == "POST" && path == "/api/power/off" -> powerOff()
@@ -393,7 +399,40 @@ class LauncherServer(
             Log.e(TAG, "ping version lookup failed", e)
             j.put("version", "1.4.0")
         }
+        // v1.4.4: the TV's real volume, same values as GET /api/volume.
+        putVolumeFields(j)
         return j
+    }
+
+    /**
+     * GET /api/volume — the TV's REAL volume from AudioManager
+     * STREAM_MUSIC (the stream the volume keys adjust):
+     * {"ok": true, "volume": v, "volumeMax": m, "volumePercent": p}.
+     * volumePercent is volume*100/volumeMax (0 when volumeMax <= 0).
+     * If the AudioManager read fails for any reason the volume fields
+     * are OMITTED — never invented or faked (standing rule: every
+     * number the TV reports comes from a real Android API).
+     */
+    private fun volumeJson(): JSONObject {
+        val j = JSONObject().put("ok", true)
+        putVolumeFields(j)
+        return j
+    }
+
+    /** Reads STREAM_MUSIC volume/max and puts volume, volumeMax and
+     * volumePercent on [j]. On any failure the fields are left off. */
+    private fun putVolumeFields(j: JSONObject) {
+        try {
+            val am = context.getSystemService(Context.AUDIO_SERVICE)
+                as android.media.AudioManager
+            val max = am.getStreamMaxVolume(android.media.AudioManager.STREAM_MUSIC)
+            val vol = am.getStreamVolume(android.media.AudioManager.STREAM_MUSIC)
+            j.put("volume", vol)
+            j.put("volumeMax", max)
+            j.put("volumePercent", if (max > 0) vol * 100 / max else 0)
+        } catch (e: Exception) {
+            Log.e(TAG, "volume read failed", e)
+        }
     }
 
     /** GET /api/apps returns a bare JSON array per the contract. */
@@ -478,11 +517,37 @@ class LauncherServer(
     }
 
     /**
-     * POST /api/inputs/switch {"inputId": "..."} — fires ACTION_VIEW
-     * with TvContract.buildChannelUriForPassthroughInput(inputId) and
-     * lets the system TV app do the switch. try/catch everything:
-     * an unknown id or a TV with no handler answers {"ok": false}
-     * instead of crashing or hanging the server thread.
+     * POST /api/inputs/switch {"inputId": "..."} — switches the TV to
+     * a passthrough input (HDMI 1-2-3) via ACTION_VIEW with
+     * TvContract.buildChannelUriForPassthroughInput(inputId), letting
+     * the system TV app do the switch.
+     *
+     * v1.4.4 — the old code fired the intent from the server thread
+     * on the bare application context and answered {"ok": true}
+     * whenever startActivity() did not throw. On this Sharp Google TV
+     * the intent is silently dropped, so the phone reported success
+     * and nothing switched. Never claim a switch that did not happen:
+     *  1. resolveActivity FIRST (the manifest <queries> entry for the
+     *     passthrough VIEW intent makes the handler visible to it —
+     *     without it, targetSdk 34 package visibility hides the TV
+     *     app and the check would always fail). No handler -> fall
+     *     back to the TV's own source-picker OSD: inject
+     *     KEYCODE_TV_INPUT (the physical INPUT button's key) through
+     *     RemoteBus and answer {"ok": true, "fallback":
+     *     "tv_input_osd"} so the phone can tell the user to pick the
+     *     input on the TV screen.
+     *  2. Otherwise fire on the MAIN thread (mainCall) from the
+     *     foreground launcher activity when it is resumed
+     *     (ServerHub.foregroundActivity), application context only
+     *     when the launcher is backgrounded. FLAG_ACTIVITY_NEW_TASK
+     *     is kept in both cases.
+     *  3. ok:true means the intent was fired at a resolved handler
+     *     (or the OSD fallback ran); a startActivity throw answers
+     *     {"ok": false, "error": "switch_failed"}.
+     * There is no Android API for a third-party app to read back
+     * which input the TV is actually on, so a fired intent cannot be
+     * verified from here — the field test on the Sharp decides
+     * whether the activity-context fire actually switches.
      */
     private fun switchInput(body: String): Pair<String, Any> {
         val inputId = try {
@@ -493,15 +558,52 @@ class LauncherServer(
         if (inputId.isBlank()) {
             return "200 OK" to JSONObject().put("ok", false).put("error", "missing_input_id")
         }
-        return try {
-            val uri = android.media.tv.TvContract.buildChannelUriForPassthroughInput(inputId)
-            val intent = android.content.Intent(android.content.Intent.ACTION_VIEW, uri)
-                .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
-            context.startActivity(intent)
-            "200 OK" to JSONObject().put("ok", true)
+        val uri = android.media.tv.TvContract.buildChannelUriForPassthroughInput(inputId)
+        val intent = android.content.Intent(android.content.Intent.ACTION_VIEW, uri)
+            .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+        val handler = try {
+            if (android.os.Build.VERSION.SDK_INT >=
+                android.os.Build.VERSION_CODES.TIRAMISU
+            ) {
+                context.packageManager.resolveActivity(
+                    intent,
+                    android.content.pm.PackageManager.ResolveInfoFlags.of(
+                        android.content.pm.PackageManager.MATCH_DEFAULT_ONLY.toLong()
+                    )
+                )
+            } else {
+                @Suppress("DEPRECATION")
+                context.packageManager.resolveActivity(
+                    intent, android.content.pm.PackageManager.MATCH_DEFAULT_ONLY
+                )
+            }
         } catch (e: Exception) {
-            Log.e(TAG, "input switch failed", e)
-            "200 OK" to JSONObject().put("ok", false).put("error", e.message ?: e.javaClass.simpleName)
+            Log.e(TAG, "input resolve failed", e)
+            null
+        }
+        if (handler == null) {
+            Log.w(TAG, "no handler for passthrough input $inputId — opening TV input picker OSD")
+            RemoteBus.dispatch("tv_input")
+            return "200 OK" to JSONObject().put("ok", true).put("fallback", "tv_input_osd")
+        }
+        val fired = mainCall {
+            try {
+                val activity = ServerHub.foregroundActivity
+                if (activity != null && !activity.isFinishing) {
+                    activity.startActivity(intent)
+                } else {
+                    context.startActivity(intent)
+                }
+                true
+            } catch (e: Exception) {
+                Log.e(TAG, "input switch failed", e)
+                false
+            }
+        }
+        return if (fired) {
+            "200 OK" to JSONObject().put("ok", true)
+        } else {
+            "200 OK" to JSONObject().put("ok", false).put("error", "switch_failed")
         }
     }
 
@@ -843,6 +945,9 @@ class LauncherServer(
                 if (!RemoteBus.dispatchMediaKey(context, key)) RemoteBus.dispatch(key)
             }
             "home" -> RemoteBus.dispatchHome()
+            // v1.4.4: SOURCE fallback key (see switchInput) — also
+            // sendable directly via POST /api/key {"key":"tv_input"}.
+            "tv_input" -> RemoteBus.dispatch(key)
             "up", "down", "left", "right", "ok", "back",
             "0", "1", "2", "3", "4", "5", "6", "7", "8", "9",
             "channel_up", "channel_down",

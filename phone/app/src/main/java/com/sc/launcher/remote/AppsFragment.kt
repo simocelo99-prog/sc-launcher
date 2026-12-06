@@ -417,8 +417,6 @@ class AppsFragment : Fragment() {
         private val iconView: ImageView = view.findViewById(R.id.app_icon)
         private val labelText: TextView = view.findViewById(R.id.app_label)
         private val packageText: TextView = view.findViewById(R.id.app_package)
-        private val tagFavorite: TextView = view.findViewById(R.id.tag_favorite)
-        private val tagLocked: TextView = view.findViewById(R.id.tag_locked)
         private val starButton: ImageButton = view.findViewById(R.id.btn_favorite)
         private val lockButton: ImageButton = view.findViewById(R.id.btn_lock)
         private val hideButton: Button = view.findViewById(R.id.btn_hide)
@@ -435,13 +433,14 @@ class AppsFragment : Fragment() {
             if (client != null) {
                 AppIconCache.load(requireContext(), client, app.packageName, iconView)
             }
-            // Favorite: gold filled star + FAVORITE tag + gold card border.
+            // Favorite: gold filled star + gold card border.
+            // (v1.2.7: the FAVORITE tag pill is gone — the star and
+            // the border carry the state, so the row stays compact.)
             starButton.setImageResource(
                 if (app.favorite) R.drawable.ic_star else R.drawable.ic_star_outline
             )
-            tagFavorite.visibility = if (app.favorite) View.VISIBLE else View.GONE
-            // Locked: gold padlock + blue LOCKED tag (vector, no emoji).
-            tagLocked.visibility = if (app.locked) View.VISIBLE else View.GONE
+            // Locked: gold padlock (no LOCKED tag pill since v1.2.7 —
+            // the closed gold padlock carries the state).
             lockButton.setImageResource(
                 if (app.locked) R.drawable.ic_lock else R.drawable.ic_lock_open
             )

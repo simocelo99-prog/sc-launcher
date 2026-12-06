@@ -36,10 +36,12 @@ import androidx.recyclerview.widget.RecyclerView
  * (Device Admin lockNow()); TV unreachable -> IR wake from the
  * phone's blaster (Sharp power codes, see SharpIrCodes / IrPower).
  *
- * Volume level: the TV offers no volume-query endpoint, so the bar
- * is a SESSION-LOCAL estimate — it starts unknown (empty bar, no
- * percentage) and moves one step per vol press (Android
- * STREAM_MUSIC has 15 steps). It is not the TV's real level.
+ * Volume level: the TV's REAL volume (GET /api/volume, falling back
+ * to GET /api/ping — STREAM_MUSIC on the TV). The bar is read when the
+ * remote tab opens and re-read ~300 ms after every vol/mute press, so
+ * it always shows the TV's real level. When the TV reports no volume
+ * fields at all, the bar stays empty with no percentage — never a
+ * guessed number.
  */
 class RemoteFragment : Fragment() {
 
@@ -49,17 +51,16 @@ class RemoteFragment : Fragment() {
 
         private val YOUTUBE_PACKAGES = listOf("com.google.android.youtube.tv")
         private const val NETFLIX_PACKAGE = "com.netflix.ninja"
-        private const val VOLUME_STEPS = 15
         private const val IR_WAKE_WAIT_MS = 4000L
+        /** Delay before re-reading the real volume after a vol/mute
+         *  press, so the TV has applied the key first. */
+        private const val VOLUME_REFETCH_DELAY_MS = 300L
     }
 
     private lateinit var volBar: ProgressBar
     private lateinit var volLabel: TextView
     private lateinit var quickAdapter: QuickAdapter
     private var quickApps: MutableList<AppInfo> = ArrayList()
-
-    /** Session-local volume estimate (0..VOLUME_STEPS); null = unknown. */
-    private var volLevel: Int? = null
 
     /** IR wake state: which variant is being tried, attempts left. */
     private var irWakeIndex = 0
@@ -97,10 +98,15 @@ class RemoteFragment : Fragment() {
             onSourceButton()
         }
 
-        // Volume -/+ (also nudge the local level bar) and Mute.
-        bindVolumeKey(view, R.id.btn_vol_up, "vol_up", +1)
-        bindVolumeKey(view, R.id.btn_vol_down, "vol_down", -1)
-        bindKey(view, R.id.btn_mute, "mute")
+        // Volume -/+ and Mute: send the key, then re-read the TV's
+        // real volume (see fetchRealVolume) — the bar never guesses.
+        bindVolumeKey(view, R.id.btn_vol_up, "vol_up")
+        bindVolumeKey(view, R.id.btn_vol_down, "vol_down")
+        view.findViewById<View>(R.id.btn_mute).setOnClickListener { button ->
+            button.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+            activity().sendKey("mute")
+            view.postDelayed({ if (isAdded) fetchRealVolume() }, VOLUME_REFETCH_DELAY_MS)
+        }
 
         // Play / Pause + transport + channels.
         bindKey(view, R.id.btn_play_pause, "play_pause")
@@ -146,6 +152,7 @@ class RemoteFragment : Fragment() {
     override fun onResume() {
         super.onResume()
         loadQuickLaunch()
+        fetchRealVolume()
     }
 
     private fun bindKey(view: View, buttonId: Int, key: String) {
@@ -157,23 +164,43 @@ class RemoteFragment : Fragment() {
     }
 
     /**
-     * Volume keys also move the local level bar (see the class doc:
-     * session-local estimate only — the TV reports no real level).
+     * Volume keys send the key, then re-read the TV's real volume
+     * after a short delay so the TV has applied the key first.
      */
-    private fun bindVolumeKey(view: View, buttonId: Int, key: String, delta: Int) {
+    private fun bindVolumeKey(view: View, buttonId: Int, key: String) {
         view.findViewById<Button>(buttonId).setOnClickListener { button ->
             button.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
             activity().sendKey(key)
-            nudgeVolume(delta)
+            view.postDelayed({ if (isAdded) fetchRealVolume() }, VOLUME_REFETCH_DELAY_MS)
         }
     }
 
-    private fun nudgeVolume(delta: Int) {
-        val level = ((volLevel ?: VOLUME_STEPS / 2) + delta).coerceIn(0, VOLUME_STEPS)
-        volLevel = level
-        val percent = level * 100 / VOLUME_STEPS
-        volBar.progress = percent
-        volLabel.text = getString(R.string.volume_level, percent)
+    /**
+     * Read the TV's REAL volume (TvClient.getVolume: /api/volume,
+     * falling back to /api/ping) and show it on the bar + label.
+     * Unknown (no fields on either endpoint) = empty bar, plain
+     * "Volume" label with no percentage — never a guessed number.
+     */
+    private fun fetchRealVolume() {
+        if (!isAdded) return
+        val client = activity().makeClient() ?: return
+        Thread {
+            val info = try {
+                client.getVolume()
+            } catch (e: Exception) {
+                null
+            }
+            activity().runOnUiThread {
+                if (!isAdded) return@runOnUiThread
+                if (info == null) {
+                    volBar.progress = 0
+                    volLabel.text = getString(R.string.volume_label)
+                } else {
+                    volBar.progress = info.volumePercent
+                    volLabel.text = getString(R.string.volume_level, info.volumePercent)
+                }
+            }
+        }.start()
     }
 
     // ------------------------------------------------------------ quick launch
@@ -435,8 +462,20 @@ class RemoteFragment : Fragment() {
                 val input = inputs[which]
                 Thread {
                     try {
-                        if (!client.switchInput(input.id)) {
-                            activity().showToast(getString(R.string.source_failed))
+                        // The real input id is sent — never the label.
+                        when (client.switchInput(input.id)) {
+                            InputSwitchResult.OK ->
+                                activity().showToast(
+                                    getString(R.string.source_switched, input.label)
+                                )
+                            InputSwitchResult.FALLBACK_OSD ->
+                                // The TV opened its own source-picker
+                                // OSD: the user picks the input there.
+                                activity().showToast(
+                                    getString(R.string.source_pick_on_tv)
+                                )
+                            InputSwitchResult.FAILED ->
+                                activity().showToast(getString(R.string.source_failed))
                         }
                     } catch (e: Exception) {
                         activity().showToast(getString(R.string.source_failed))

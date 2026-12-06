@@ -69,6 +69,10 @@ object RemoteBus {
         "guide" -> KeyEvent.KEYCODE_GUIDE
         "info" -> KeyEvent.KEYCODE_INFO
         "exit" -> KeyEvent.KEYCODE_ESCAPE
+        // v1.4.4: SOURCE fallback — the physical INPUT button's key.
+        // Opens the TV's own source-picker OSD when the HDMI
+        // passthrough intent has no handler (see switchInput).
+        "tv_input" -> KeyEvent.KEYCODE_TV_INPUT
         "rewind" -> KeyEvent.KEYCODE_MEDIA_REWIND
         "fast_forward" -> KeyEvent.KEYCODE_MEDIA_FAST_FORWARD
         "stop" -> KeyEvent.KEYCODE_MEDIA_STOP

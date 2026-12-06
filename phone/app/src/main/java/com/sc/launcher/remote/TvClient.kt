@@ -38,6 +38,14 @@ enum class LaunchResult {
     OK, PIN_REQUIRED, WRONG_PIN, FAILED
 }
 
+/** Result of POST /api/inputs/switch (v1.2.7). */
+enum class InputSwitchResult {
+    OK, FALLBACK_OSD, FAILED
+}
+
+/** Real TV volume, as returned by GET /api/volume (v1.2.7). */
+data class VolumeInfo(val volume: Int, val volumeMax: Int, val volumePercent: Int)
+
 /** Per-action defaults remembered by the launcher (GET/POST /api/defaults). */
 data class Defaults(val iptv: String?, val video: String?)
 
@@ -589,10 +597,57 @@ class TvClient(private val device: TvDevice, private val token: String?) {
         return out
     }
 
-    /** POST /api/inputs/switch {"inputId":"..."} */
-    fun switchInput(inputId: String): Boolean {
+    /** POST /api/inputs/switch {"inputId":"..."}.
+     *  {"ok":true} -> OK; {"ok":true,"fallback":"tv_input_osd"} -> the TV
+     *  opened its own source-picker OSD instead of switching directly,
+     *  so the user picks the input on the TV screen; anything else ->
+     *  FAILED. A malformed 200 body without "ok" is FAILED (default
+     *  false), never a false success. */
+    fun switchInput(inputId: String): InputSwitchResult {
         val body = JSONObject().put("inputId", inputId)
-        return request("/api/inputs/switch", "POST", body).optBoolean("ok", true)
+        val o = request("/api/inputs/switch", "POST", body)
+        if (!o.optBoolean("ok", false)) return InputSwitchResult.FAILED
+        return if (o.optString("fallback", "") == "tv_input_osd") {
+            InputSwitchResult.FALLBACK_OSD
+        } else {
+            InputSwitchResult.OK
+        }
+    }
+
+    // ------------------------------------------------------------ Volume
+    // v1.2.7: the TV reports its REAL volume (STREAM_MUSIC) — the phone
+    // used to show a session-local estimate that drifted from the TV.
+
+    /**
+     * GET /api/volume -> {"ok":true,"volume":v,"volumeMax":m,
+     * "volumePercent":p}. Older TV builds have no /api/volume (404):
+     * fall back to the same fields on GET /api/ping. Returns null when
+     * neither answer carries real volume fields — the caller shows the
+     * bar empty with no percentage, never a guessed number.
+     */
+    fun getVolume(): VolumeInfo? {
+        val fromVolume = try {
+            volumeFromJson(request("/api/volume"))
+        } catch (e: Exception) {
+            null
+        }
+        if (fromVolume != null) return fromVolume
+        return try {
+            volumeFromJson(ping())
+        } catch (e: Exception) {
+            null
+        }
+    }
+
+    private fun volumeFromJson(o: JSONObject): VolumeInfo? {
+        if (!o.has("volume") || !o.has("volumeMax")) return null
+        val volume = o.optInt("volume", 0)
+        val max = o.optInt("volumeMax", 0)
+        if (max <= 0) return null
+        val percent = if (o.has("volumePercent")) o.optInt("volumePercent", -1) else -1
+        val p = if (percent in 0..100) percent
+        else (volume * 100 / max).coerceIn(0, 100)
+        return VolumeInfo(volume, max, p)
     }
 
     // ------------------------------------------------------------ App icons

@@ -95,6 +95,20 @@
              PictureMode.kt, even if the maker moved Settings out of the
              system image (system apps are normally visible anyway). -->
         <package android:name="com.android.tv.settings" />
+        <!-- HDMI switching (v1.4.4): lets resolveActivity() see the
+             system TV app that handles ACTION_VIEW with a
+             TvContract passthrough URI (content://android.media.tv/
+             passthrough/<inputId>). Without this, targetSdk 34 package
+             visibility hides the handler and the switchInput check
+             would always report "no handler" even when the TV app
+             can switch. -->
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data
+                android:scheme="content"
+                android:host="android.media.tv"
+                android:pathPrefix="/passthrough" />
+        </intent>
     </queries>
 
     <application
