@@ -13,9 +13,12 @@ import java.io.BufferedInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileOutputStream
+import java.io.RandomAccessFile
 import java.net.HttpURLConnection
 import java.net.URL
 import java.security.MessageDigest
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
 
 /**
  * In-app self-update (v1.2) — checks the public GitHub releases API for a
@@ -54,6 +57,16 @@ object UpdateChecker {
     const val TV_ASSET_NAME = "SC-Launcher-TV.apk"
     const val PATCH_META_NAME = "SC-Launcher-TV-patch.json"
     const val PATCH_FILE_NAME = "SC-Launcher-TV.patch"
+
+    // Parallel download (v1.4.1): chunked download is used when at
+    // least CHUNK_MIN_BYTES remain; smaller remainders (and servers
+    // without Range support) use the single-threaded path. A chunk
+    // is never split below CHUNK_MIN_SPLIT_BYTES.
+    private const val CHUNK_MIN_BYTES = 1024L * 1024L
+    private const val CHUNK_COUNT = 4
+    private const val CHUNK_MIN_SPLIT_BYTES = 256L * 1024L
+    private const val CHUNK_BUFFER_BYTES = 64 * 1024
+    private const val SINGLE_BUFFER_BYTES = 8192
 
     data class UpdateInfo(
         val versionCode: Int?,
@@ -379,7 +392,8 @@ object UpdateChecker {
      * [onProgress] gets 0..100 (-1 while the size is unknown, reported
      * once); [onDone] gets the file, or null on failure / cancellation.
      * Callbacks run on the main thread. [isCancelled] is polled while
-     * downloading; a cancelled download deletes the partial file.
+     * downloading; a cancelled download keeps the partial file so a
+     * retry resumes instead of restarting (v1.4.1).
      */
     fun downloadApk(
         context: Context,
@@ -394,6 +408,34 @@ object UpdateChecker {
     /**
      * Same download as [downloadApk] but to an arbitrary cache file
      * name — used for the delta patch file (v1.3.5).
+     *
+     * Download strategy (v1.4.1; same signature and callback
+     * contract as the v1.2 single-threaded version):
+     * - A HEAD probe (falling back to a 1-byte Range probe) learns
+     *   the total size and whether the server supports Range.
+     * - When Range is supported and at least ~1 MB remains, the file
+     *   is downloaded in 4 parallel Range chunks (64 KB buffer each)
+     *   writing to the right offsets of the same file; progress is
+     *   aggregated across chunks.
+     * - When a partial file for the same URL already exists in the
+     *   cache dir (0 < length < total) and the server supports Range
+     *   with a matching size, the download resumes from the partial
+     *   length instead of restarting — the remaining bytes are
+     *   chunked the same way, or fetched with a single Range request
+     *   when under ~1 MB.
+     * - A chunk failure, a server without Range, an unknown size, or
+     *   a small file all fall back silently to the original
+     *   single-threaded download (10 s connect / 30 s read timeout,
+     *   User-Agent "SC-Launcher", redirects followed) — the download
+     *   never fails just because chunking did.
+     * - A cancelled download, a failed download, and a download whose
+     *   final length does not match the advertised size all report
+     *   null through [onDone] but KEEP the partial file, so the next
+     *   attempt resumes. A partial file is only discarded by
+     *   truncating it when a fresh (non-resume) download starts, or
+     *   when its length is >= the advertised total (a stale file from
+     *   another release — the same cache name is reused across
+     *   releases).
      */
     fun downloadFile(
         context: Context,
@@ -407,52 +449,317 @@ object UpdateChecker {
             val file = File(context.cacheDir, fileName)
             var result: File? = null
             try {
-                val conn = (URL(url).openConnection() as HttpURLConnection).apply {
-                    connectTimeout = 10000
-                    readTimeout = 30000
-                    instanceFollowRedirects = true
-                    setRequestProperty("User-Agent", "SC-Launcher")
-                }
-                try {
-                    if (conn.responseCode == HttpURLConnection.HTTP_OK) {
-                        val total = conn.contentLength
-                        var downloaded = 0L
-                        var lastReported = -2
-                        BufferedInputStream(conn.inputStream).use { input ->
-                            FileOutputStream(file).use { out ->
-                                val buf = ByteArray(8192)
-                                while (true) {
-                                    if (isCancelled()) break
-                                    val n = input.read(buf)
-                                    if (n < 0) break
-                                    out.write(buf, 0, n)
-                                    downloaded += n
-                                    val pct = if (total > 0) {
-                                        ((downloaded * 100) / total).toInt().coerceIn(0, 100)
-                                    } else {
-                                        -1
-                                    }
-                                    if (pct != lastReported) {
-                                        lastReported = pct
-                                        val p = pct
-                                        mainHandler.post { onProgress(p) }
-                                    }
-                                }
-                            }
-                        }
-                        if (!isCancelled() && file.exists() && file.length() > 0) {
-                            result = file
-                        }
+                val probe = probeDownload(url)
+                val total = probe?.first ?: -1L
+                val rangeSupported = probe?.second ?: false
+                val existing = if (file.exists()) file.length() else 0L
+                // Resume only when the partial file is strictly
+                // shorter than the advertised total: length >= total
+                // means a stale file from another release, which must
+                // be re-downloaded from scratch.
+                val startFrom =
+                    if (total > 0 && rangeSupported && existing > 0 && existing < total) {
+                        existing
+                    } else {
+                        0L
                     }
-                } finally {
-                    conn.disconnect()
+                result = if (total > 0 && rangeSupported &&
+                    total - startFrom >= CHUNK_MIN_BYTES
+                ) {
+                    // Parallel chunks over the remaining bytes; any
+                    // chunk failure falls back to a fresh
+                    // single-threaded download (never a failed
+                    // download). No fallback when the user cancelled:
+                    // the partial file is kept and the retry resumes.
+                    downloadChunked(url, file, total, startFrom, onProgress, isCancelled)
+                        ?: if (isCancelled()) {
+                            null
+                        } else {
+                            downloadSingle(url, file, 0L, total, onProgress, isCancelled)
+                        }
+                } else {
+                    // Small remainder, no Range support, or unknown
+                    // size — the original single-threaded download,
+                    // resuming when possible.
+                    downloadSingle(url, file, startFrom, total, onProgress, isCancelled)
                 }
             } catch (e: Exception) {
                 result = null
             }
-            if (result == null && file.exists()) file.delete()
+            // v1.4.1: the partial file is NEVER deleted here — on
+            // cancel, on failure, and on a length mismatch it stays
+            // so the next attempt resumes instead of restarting.
             val done = result
             mainHandler.post { onDone(done) }
         }.start()
+    }
+
+    /**
+     * Learns (total size, Range supported) for [url] without
+     * downloading the file: a HEAD request first, then a 1-byte Range
+     * probe (GET bytes=0-0) for servers that refuse HEAD or omit the
+     * length. Returns null when neither probe answers — the caller
+     * then downloads single-threaded with an unknown size, as before.
+     * Never throws.
+     */
+    private fun probeDownload(url: String): Pair<Long, Boolean>? {
+        var conn: HttpURLConnection? = null
+        try {
+            conn = (URL(url).openConnection() as HttpURLConnection).apply {
+                connectTimeout = 10000
+                readTimeout = 10000
+                instanceFollowRedirects = true
+                setRequestProperty("User-Agent", "SC-Launcher")
+                requestMethod = "HEAD"
+            }
+            if (conn.responseCode == HttpURLConnection.HTTP_OK) {
+                val total = conn.getHeaderField("Content-Length")?.toLongOrNull() ?: -1L
+                val ranges = conn.getHeaderField("Accept-Ranges")
+                    ?.contains("bytes", ignoreCase = true) ?: false
+                if (total > 0) return total to ranges
+                if (!ranges) return -1L to false
+                // Range advertised but no length — the Range probe
+                // below reads the total from Content-Range.
+            }
+        } catch (e: Exception) {
+            // Fall through to the Range probe.
+        } finally {
+            conn?.disconnect()
+        }
+        var rangeConn: HttpURLConnection? = null
+        try {
+            rangeConn = (URL(url).openConnection() as HttpURLConnection).apply {
+                connectTimeout = 10000
+                readTimeout = 10000
+                instanceFollowRedirects = true
+                setRequestProperty("User-Agent", "SC-Launcher")
+                setRequestProperty("Range", "bytes=0-0")
+            }
+            if (rangeConn.responseCode == HttpURLConnection.HTTP_PARTIAL) {
+                val total = rangeConn.getHeaderField("Content-Range")
+                    ?.substringAfter("/", "")
+                    ?.toLongOrNull() ?: -1L
+                if (total > 0) return total to true
+            }
+        } catch (e: Exception) {
+            // No usable probe — caller falls back to single-threaded.
+        } finally {
+            rangeConn?.disconnect()
+        }
+        return null
+    }
+
+    /**
+     * The original single-threaded download (v1.2), extended in
+     * v1.4.1 with resume and a length check. When [resumeFrom] > 0
+     * the request carries `Range: bytes=<resumeFrom>-` and expects
+     * 206; a 200 means the server ignored the Range, so the file is
+     * truncated and downloaded from scratch. Returns the file only
+     * when the download finished (and, when the total is known, the
+     * final length matches it); returns null on cancel, failure, or
+     * a length mismatch — the partial file is always KEPT for the
+     * next attempt. Never throws.
+     */
+    private fun downloadSingle(
+        url: String,
+        file: File,
+        resumeFrom: Long,
+        total: Long,
+        onProgress: (Int) -> Unit,
+        isCancelled: () -> Boolean
+    ): File? {
+        var conn: HttpURLConnection? = null
+        try {
+            conn = (URL(url).openConnection() as HttpURLConnection).apply {
+                connectTimeout = 10000
+                readTimeout = 30000
+                instanceFollowRedirects = true
+                setRequestProperty("User-Agent", "SC-Launcher")
+                if (resumeFrom > 0) setRequestProperty("Range", "bytes=$resumeFrom-")
+            }
+            val code = conn.responseCode
+            val resumed = resumeFrom > 0 && code == HttpURLConnection.HTTP_PARTIAL
+            if (code != HttpURLConnection.HTTP_OK && !resumed) return null
+            if (resumed && file.length() != resumeFrom) return null
+            // Total for progress / the final length check: the probe's
+            // value when known, else this response's length (a 206
+            // reports only the remaining bytes, so add the offset).
+            val effectiveTotal = when {
+                total > 0 -> total
+                resumed -> {
+                    val remaining =
+                        conn.getHeaderField("Content-Length")?.toLongOrNull() ?: -1L
+                    if (remaining > 0) resumeFrom + remaining else -1L
+                }
+                else -> conn.getHeaderField("Content-Length")?.toLongOrNull() ?: -1L
+            }
+            var downloaded = if (resumed) resumeFrom else 0L
+            var lastReported = -2
+            BufferedInputStream(conn.inputStream).use { input ->
+                FileOutputStream(file, resumed).use { out ->
+                    val buf = ByteArray(SINGLE_BUFFER_BYTES)
+                    while (true) {
+                        if (isCancelled()) return null
+                        val n = input.read(buf)
+                        if (n < 0) break
+                        out.write(buf, 0, n)
+                        downloaded += n
+                        val pct = if (effectiveTotal > 0) {
+                            ((downloaded * 100) / effectiveTotal).toInt().coerceIn(0, 100)
+                        } else {
+                            -1
+                        }
+                        if (pct != lastReported) {
+                            lastReported = pct
+                            val p = pct
+                            mainHandler.post { onProgress(p) }
+                        }
+                    }
+                }
+            }
+            if (isCancelled()) return null
+            if (effectiveTotal > 0 && file.length() != effectiveTotal) return null
+            return if (file.exists() && file.length() > 0) file else null
+        } catch (e: Exception) {
+            return null
+        } finally {
+            conn?.disconnect()
+        }
+    }
+
+    /**
+     * Parallel chunked download (v1.4.1): splits [startFrom, total)
+     * into up to 4 contiguous ranges, each fetched on its own thread
+     * with a Range request (64 KB buffer) and written to the right
+     * offset of [file] via a per-thread RandomAccessFile. Progress
+     * is aggregated across chunks through a shared counter and
+     * posted on the main thread, deduplicated and in order. Returns
+     * the file only when every chunk wrote its full range and the
+     * final length matches [total]; returns null on any chunk
+     * failure, on cancel, or on a length mismatch — the caller falls
+     * back to a fresh single-threaded download (or, when cancelled,
+     * keeps the partial file for the next attempt). Never throws;
+     * every stream and connection is closed and every chunk thread
+     * is joined before returning.
+     */
+    private fun downloadChunked(
+        url: String,
+        file: File,
+        total: Long,
+        startFrom: Long,
+        onProgress: (Int) -> Unit,
+        isCancelled: () -> Boolean
+    ): File? {
+        // Guard against a file that changed under us: resuming into
+        // a file whose length is not the resume offset would leave a
+        // zero-filled hole the length check cannot see.
+        if (startFrom > 0 && (!file.exists() || file.length() != startFrom)) return null
+        val remaining = total - startFrom
+        if (remaining <= 0) return null
+        val chunkCount = minOf(
+            CHUNK_COUNT,
+            maxOf(1, (remaining / CHUNK_MIN_SPLIT_BYTES).toInt())
+        )
+        val downloaded = AtomicLong(startFrom)
+        val failed = AtomicBoolean(false)
+        val progressLock = Any()
+        var lastReported = -2
+        fun reportProgress() {
+            synchronized(progressLock) {
+                val pct = ((downloaded.get() * 100) / total).toInt().coerceIn(0, 100)
+                if (pct != lastReported) {
+                    lastReported = pct
+                    val p = pct
+                    mainHandler.post { onProgress(p) }
+                }
+            }
+        }
+        val chunkSize = remaining / chunkCount
+        val threads = (0 until chunkCount).map { i ->
+            val start = startFrom + i * chunkSize
+            val end = if (i == chunkCount - 1) total - 1 else start + chunkSize - 1
+            Thread {
+                if (!downloadRange(
+                        url, file, start, end, downloaded, failed,
+                        { reportProgress() }, isCancelled
+                    )
+                ) {
+                    failed.set(true)
+                }
+            }.also { it.start() }
+        }
+        try {
+            threads.forEach { it.join() }
+        } catch (e: InterruptedException) {
+            // Stop the chunks, wait for them, then report failure.
+            failed.set(true)
+            threads.forEach { runCatching { it.join() } }
+            Thread.currentThread().interrupt()
+            return null
+        }
+        if (isCancelled() || failed.get()) return null
+        if (!file.exists() || file.length() != total) return null
+        return file
+    }
+
+    /**
+     * One chunk of a parallel download: GET [start]-[end] with a
+     * Range request, writing exactly those bytes at offset [start].
+     * Adds every byte read to [downloaded] (shared progress) and
+     * stops early when [failed] is set by another chunk or when
+     * [isCancelled] is true. Returns true only when the full range
+     * was written. Never throws; the connection and the file are
+     * always closed.
+     */
+    private fun downloadRange(
+        url: String,
+        file: File,
+        start: Long,
+        end: Long,
+        downloaded: AtomicLong,
+        failed: AtomicBoolean,
+        reportProgress: () -> Unit,
+        isCancelled: () -> Boolean
+    ): Boolean {
+        var conn: HttpURLConnection? = null
+        var raf: RandomAccessFile? = null
+        try {
+            conn = (URL(url).openConnection() as HttpURLConnection).apply {
+                connectTimeout = 10000
+                readTimeout = 30000
+                instanceFollowRedirects = true
+                setRequestProperty("User-Agent", "SC-Launcher")
+                setRequestProperty("Range", "bytes=$start-$end")
+            }
+            if (conn.responseCode != HttpURLConnection.HTTP_PARTIAL) return false
+            raf = RandomAccessFile(file, "rw")
+            raf.seek(start)
+            val expected = end - start + 1
+            var written = 0L
+            BufferedInputStream(conn.inputStream).use { input ->
+                val buf = ByteArray(CHUNK_BUFFER_BYTES)
+                while (written < expected) {
+                    if (isCancelled() || failed.get()) return false
+                    val toRead = minOf(buf.size.toLong(), expected - written).toInt()
+                    val n = input.read(buf, 0, toRead)
+                    if (n < 0) break
+                    raf.write(buf, 0, n)
+                    written += n
+                    downloaded.addAndGet(n.toLong())
+                    reportProgress()
+                }
+            }
+            return written == expected
+        } catch (e: Exception) {
+            return false
+        } finally {
+            try {
+                raf?.close()
+            } catch (e: Exception) {
+                // Ignore close errors — the chunk result is decided
+                // by the byte count, not by the close.
+            }
+            conn?.disconnect()
+        }
     }
 }

@@ -255,7 +255,10 @@ object UpdateDialog {
                                 dialog.dismiss()
                                 installApk(activity, rebuilt)
                             } else if (rebuilt == null && !downloadCancelled) {
-                                // Patch did not verify — full APK instead.
+                                // Patch did not verify — delete the
+                                // corrupt patch so it is never reused,
+                                // then fall back to the full APK.
+                                patchFile.delete()
                                 progressBar.isIndeterminate = false
                                 startFullDownload()
                             }
