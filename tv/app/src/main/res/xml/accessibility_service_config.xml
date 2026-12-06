@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Accessibility service config (v1.4.6): GLOBAL Back + Home ONLY for
+     the phone remote inside other apps. Minimal on purpose:
+     - accessibilityEventTypes is typeWindowStateChanged only — the
+       smallest event type the build accepts. The service needs NO
+       event callbacks at all (onAccessibilityEvent is a no-op); it
+       only performs the two global actions on demand from RemoteBus.
+       typeAllMask is deliberately NOT used.
+     - canRetrieveWindowContent is false: the service never reads the
+       screen, collects no data, performs no gestures and filters no
+       key events (no accessibilityFlags, no canPerformGestures, no
+       canRequestFilterKeyEvents). -->
+<accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
+    android:description="@string/remote_in_apps_service_desc"
+    android:accessibilityEventTypes="typeWindowStateChanged"
+    android:canRetrieveWindowContent="false" />

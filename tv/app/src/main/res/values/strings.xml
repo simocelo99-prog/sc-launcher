@@ -367,4 +367,15 @@
     <string name="device_connected">Connected</string>
     <string name="device_android_value">Android %1$s  (API %2$d)</string>
     <string name="device_refresh">↻  Refresh</string>
+
+    <!-- Phone remote inside other apps (v1.4.6): global Back + Home via
+         the accessibility service. Plain language, no jargon, no
+         mention of "accessibility service" internals to the user. -->
+    <string name="remote_in_apps_service_desc">Lets the SC Launcher phone remote\u2019s Back and Home buttons work inside other apps. It does not read the screen or collect any data.</string>
+    <string name="remote_in_apps_row">Phone remote inside other apps: %1$s</string>
+    <string name="remote_in_apps_note">When this is on, the phone remote\u2019s Back and Home buttons also work while you are inside another app (for example YouTube or Netflix). It does not read the screen or collect any data \u2014 it only presses Back and Home.</string>
+    <string name="remote_in_apps_prompt_title">Phone remote inside other apps</string>
+    <string name="remote_in_apps_prompt_message">Right now the phone remote\u2019s Back and Home buttons only work on the home screen. Turn this on once in the TV settings and they will also work inside other apps. It does not read the screen or collect any data.</string>
+    <string name="remote_in_apps_prompt_open">Open settings</string>
+    <string name="remote_in_apps_prompt_not_now">Not now</string>
 </resources>

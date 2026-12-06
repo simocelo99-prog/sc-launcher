@@ -368,6 +368,16 @@ class Prefs(context: Context) {
         get() = sp.getBoolean(KEY_ADHAN_EXACT_ALARM_PROMPT_SHOWN, false)
         set(v) = sp.edit().putBoolean(KEY_ADHAN_EXACT_ALARM_PROMPT_SHOWN, v).apply()
 
+    /**
+     * v1.4.6 PHONE REMOTE INSIDE OTHER APPS: true once the one-time
+     * prompt offering system Settings > Accessibility (so the phone's
+     * Back/Home buttons work inside other apps) has been shown.
+     * Shown at most once ever — never nagging, never blocking.
+     */
+    var remoteInAppsPromptShown: Boolean
+        get() = sp.getBoolean(KEY_REMOTE_IN_APPS_PROMPT_SHOWN, false)
+        set(v) = sp.edit().putBoolean(KEY_REMOTE_IN_APPS_PROMPT_SHOWN, v).apply()
+
     // ---- Phone pairing ----
     var pairingCode: String
         get() = sp.getString(KEY_PAIR_CODE, null) ?: generatePairCode()
@@ -427,6 +437,7 @@ class Prefs(context: Context) {
         const val KEY_DISMISSED_UPDATE_CODE = "dismissed_update_code"
         const val KEY_UPDATE_BANNER_SHOWN_CODE = "update_banner_shown_code"
         const val KEY_ADHAN_EXACT_ALARM_PROMPT_SHOWN = "adhan_exact_alarm_prompt_shown"
+        const val KEY_REMOTE_IN_APPS_PROMPT_SHOWN = "remote_in_apps_prompt_shown"
         const val KEY_PAIR_CODE = "pairing_code"
         const val KEY_TOKEN = "phone_token"
 

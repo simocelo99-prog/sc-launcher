@@ -226,6 +226,28 @@
             android:exported="false"
             android:foregroundServiceType="dataSync" />
 
+        <!-- Accessibility service (v1.4.6): GLOBAL Back + Home ONLY for
+             the phone remote inside other apps. The phone keys drop at
+             the null RemoteBus listener when the launcher is not
+             foreground, and dispatchKeyEvent needs API 33 while this
+             Sharp 4T runs Android TV 11 (API 30) — so the service uses
+             performGlobalAction(GLOBAL_ACTION_BACK / GLOBAL_ACTION_HOME)
+             instead. It requests no window content, no gestures and no
+             key filtering (see res/xml/accessibility_service_config.xml)
+             and does nothing until the user enables it once in system
+             Settings > Accessibility. -->
+        <service
+            android:name=".ScAccessibilityService"
+            android:exported="true"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/accessibility_service_config" />
+        </service>
+
         <!-- In-app self-update (v1.2): share the downloaded APK in the
              cache dir with the system installer. Authority must match
              UpdateDialog ("<package>.fileprovider"); paths in

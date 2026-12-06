@@ -623,6 +623,23 @@ class SettingsActivity : AppCompatActivity() {
         }
         panelContent.addView(codeView)
         note(if (prefs.phoneToken == null) getString(R.string.pairing_status_not_paired) else getString(R.string.pairing_status_paired))
+        // v1.4.6 — Phone remote inside other apps: the phone's Back /
+        // Home buttons only reach the launcher while it is foreground.
+        // Enabling the service once in system Settings > Accessibility
+        // lets them work inside other apps too (Back + Home only — it
+        // never reads the screen). onResume re-runs showSection, so
+        // the state refreshes after returning from the system screen.
+        note(getString(R.string.remote_in_apps_note))
+        val remoteEnabled = ScAccessibilityService.isEnabled(this)
+        val remoteState = getString(if (remoteEnabled) R.string.on else R.string.off)
+        optionRow(getString(R.string.remote_in_apps_row, remoteState), remoteEnabled) {
+            try {
+                startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+            } catch (e: Exception) {
+                // No system accessibility screen (should not happen):
+                // nothing to fall back to, stay on this screen.
+            }
+        }
         optionRow(getString(R.string.pairing_new_code), false) {
             prefs.generatePairCode()
             prefs.phoneToken = null

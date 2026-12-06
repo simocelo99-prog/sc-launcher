@@ -375,4 +375,15 @@
     <string name="device_connected">متصل</string>
     <string name="device_android_value">أندرويد %1$s  (API %2$d)</string>
     <string name="device_refresh">↻  تحديث</string>
+
+    <!-- ريموت الهاتف داخل التطبيقات الأخرى (v1.4.6): زرا الرجوع
+         والرئيسية العامان عبر خدمة إمكانية الوصول. لغة بسيطة بدون
+         مصطلحات تقنية وبدون ذكر تفاصيل الخدمة للمستخدم. -->
+    <string name="remote_in_apps_service_desc">يسمح لزري الرجوع والرئيسية في ريموت الهاتف الخاص بـ SC Launcher بالعمل داخل التطبيقات الأخرى. لا يقرأ الشاشة ولا يجمع أي بيانات.</string>
+    <string name="remote_in_apps_row">ريموت الهاتف داخل التطبيقات الأخرى: %1$s</string>
+    <string name="remote_in_apps_note">عند تفعيل هذا الخيار، يعمل زرا الرجوع والرئيسية في ريموت الهاتف أيضًا أثناء وجودك داخل تطبيق آخر (مثل يوتيوب أو نتفليكس). لا يقرأ الشاشة ولا يجمع أي بيانات — بل يضغط زري الرجوع والرئيسية فقط.</string>
+    <string name="remote_in_apps_prompt_title">ريموت الهاتف داخل التطبيقات الأخرى</string>
+    <string name="remote_in_apps_prompt_message">حاليًا يعمل زرا الرجوع والرئيسية في ريموت الهاتف على الشاشة الرئيسية فقط. فعّل هذا الخيار مرة واحدة من إعدادات التلفاز وسيعملان أيضًا داخل التطبيقات الأخرى. لا يقرأ الشاشة ولا يجمع أي بيانات.</string>
+    <string name="remote_in_apps_prompt_open">فتح الإعدادات</string>
+    <string name="remote_in_apps_prompt_not_now">ليس الآن</string>
 </resources>

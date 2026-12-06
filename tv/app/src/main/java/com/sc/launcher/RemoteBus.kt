@@ -60,7 +60,9 @@ object RemoteBus {
      *  — they are held briefly, see below). Callers that report a
      *  result to the phone (e.g. the SOURCE OSD fallback) must use
      *  this return value instead of assuming the key landed. The
-     *  posted delivery itself is unchanged. */
+     *  posted delivery itself routes "back" through the accessibility
+     *  service when no listener is registered (v1.4.6, see below);
+     *  every other non-digit key is still dropped with no listener. */
     fun dispatch(key: String): Boolean {
         val hadListener = listener != null
         main.post {
@@ -73,6 +75,17 @@ object RemoteBus {
                 // dropping it — the listener setter flushes it.
                 pendingDigit = key
                 pendingDigitAtMs = SystemClock.uptimeMillis()
+            } else if (key == "back") {
+                // v1.4.6 GLOBAL BACK: no listener means the launcher is
+                // backgrounded, so the synthetic-key path has no window
+                // to reach — route Back through the accessibility
+                // service's performGlobalAction instead (works inside
+                // any app; API 30-safe, unlike dispatchKeyEvent which
+                // needs API 33). Only "back" takes this path — every
+                // other non-digit key is still dropped below. The
+                // service returns false when it is not enabled, in
+                // which case Back behaves exactly as before (dropped).
+                ScAccessibilityService.performGlobalBack()
             }
             // Every other key with no listener is dropped, as before:
             // with no launcher window foreground there is nothing
@@ -98,6 +111,10 @@ object RemoteBus {
             // dispatchKeyEvent. On this TV the physical remote's
             // digits still reach LiveTV through the system input
             // pipeline, which no third-party app can inject into.
+            // v1.4.6 UPDATE: that AccessibilityService now exists —
+            // but only for Back + Home, via performGlobalAction
+            // (API 16+, works on this API 30 TV), NOT dispatchKeyEvent.
+            // Digits and every other key stay dropped here by design.
         }
         return hadListener
     }
@@ -112,8 +129,22 @@ object RemoteBus {
         }
     }
 
+    /**
+     * Deliver a Home request. When the launcher is foreground the
+     * listener handles it as today (MainActivity.onHomeRequested ->
+     * goHome). When it is backgrounded (listener null at DELIVERY time
+     * — decided inside the posted lambda, not at call time, so there
+     * is no race with MainActivity pausing), route Home through the
+     * accessibility service's performGlobalAction instead, so the
+     * phone's Home button works inside other apps too (v1.4.6).
+     * Returns false from the service when it is not enabled, in which
+     * case Home behaves exactly as before (dropped). */
     fun dispatchHome() {
-        main.post { listener?.onHomeRequested() }
+        main.post {
+            val l = listener
+            if (l != null) l.onHomeRequested()
+            else ScAccessibilityService.performGlobalHome()
+        }
     }
 
     /** Convert a protocol key name to an Android keycode for dispatch. */

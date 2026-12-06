@@ -724,18 +724,21 @@ class MainActivity : AppCompatActivity(), RemoteBus.Listener, LauncherServer.Lis
     // only when home is visible and never in Kids Mode — it opens
     // system Settings, which must not be reachable from Kids Mode.
     // It blocks nothing: "Not now" / Back just dismisses it.
-    private fun maybeShowExactAlarmPrompt() {
-        if (!prefs.adhanAlertEnabled || prefs.kidsMode) return
-        if (prefs.adhanExactAlarmPromptShown) return
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
-        if (!launcherResumed || isFinishing || isSidebarOpen()) return
+    // True when the dialog was actually shown (v1.4.6: onResume
+    // chains the two one-time prompts so at most one dialog shows
+    // per resume — the remote prompt runs only if this one did not).
+    private fun maybeShowExactAlarmPrompt(): Boolean {
+        if (!prefs.adhanAlertEnabled || prefs.kidsMode) return false
+        if (prefs.adhanExactAlarmPromptShown) return false
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return false
+        if (!launcherResumed || isFinishing || isSidebarOpen()) return false
         val canExact = try {
             val am = getSystemService(Context.ALARM_SERVICE) as? AlarmManager
             am?.canScheduleExactAlarms() ?: true
         } catch (e: Exception) {
             true // AlarmManager unavailable: do not prompt on a guess.
         }
-        if (canExact) return
+        if (canExact) return false
         prefs.adhanExactAlarmPromptShown = true
         val container = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -776,6 +779,85 @@ class MainActivity : AppCompatActivity(), RemoteBus.Listener, LauncherServer.Lis
                 }
             },
             getString(R.string.adhan_exact_alarm_not_now) to { }
+        )
+        var first: TextView? = null
+        for ((text, onPick) in entries) {
+            val row = TextView(this).apply {
+                this.text = text
+                setTextColor(Color.WHITE)
+                textSize = 20f
+                setPadding(24, 18, 24, 18)
+                isFocusable = true
+                isFocusableInTouchMode = true
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                )
+            }
+            FocusHelper.attach(row, 12f)
+            row.setOnClickListener { dialog.dismiss(); onPick() }
+            container.addView(row)
+            if (first == null) first = row
+        }
+        dialog.setOnShowListener { first?.requestFocus() }
+        dialog.show()
+        return true
+    }
+
+    // ---------------- Remote-inside-other-apps prompt (v1.4.6) ----------------
+    //
+    // The phone remote's Back/Home buttons only work on the home screen
+    // until the user enables the launcher's accessibility service once
+    // in system Settings > Accessibility — then they also work inside
+    // other apps (Back + Home only; the service never reads the screen
+    // or collects data). Same one-time pattern as the exact-alarm
+    // prompt above: shown AT MOST ONCE EVER (Prefs
+    // .remoteInAppsPromptShown, set the moment it shows), only when
+    // home is visible and never in Kids Mode — it opens system
+    // Settings, which must not be reachable from Kids Mode. It blocks
+    // nothing: "Not now" / Back just dismisses it, and Back/Home keep
+    // behaving exactly as today while the service stays disabled.
+    private fun maybeShowRemoteInAppsPrompt() {
+        if (prefs.kidsMode) return
+        if (prefs.remoteInAppsPromptShown) return
+        if (ScAccessibilityService.isEnabled(this)) return
+        if (!launcherResumed || isFinishing || isSidebarOpen()) return
+        prefs.remoteInAppsPromptShown = true
+        val container = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(32, 24, 32, 24)
+        }
+        val titleView = TextView(this).apply {
+            text = getString(R.string.remote_in_apps_prompt_title)
+            setTextColor(Color.WHITE)
+            textSize = 24f
+            setPadding(8, 0, 8, 12)
+        }
+        container.addView(titleView)
+        val messageView = TextView(this).apply {
+            text = getString(R.string.remote_in_apps_prompt_message)
+            setTextColor(Color.WHITE)
+            textSize = 18f
+            setPadding(8, 0, 8, 20)
+        }
+        container.addView(messageView)
+        // Same Neon dialog style as the exact-alarm prompt above: rows
+        // with the glowing focus frame, first row focused on open.
+        val dialog = AlertDialog.Builder(
+            this, android.R.style.Theme_Material_Dialog_NoActionBar
+        ).setView(container).create()
+        dialog.window?.setBackgroundDrawableResource(R.drawable.card_bg)
+        val entries = listOf(
+            getString(R.string.remote_in_apps_prompt_open) to {
+                try {
+                    startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+                } catch (e: Exception) {
+                    // No system screen for this (should not happen):
+                    // the prompt is already recorded as shown, so this
+                    // just silently does nothing.
+                }
+            },
+            getString(R.string.remote_in_apps_prompt_not_now) to { }
         )
         var first: TextView? = null
         for ((text, onPick) in entries) {
@@ -851,7 +933,11 @@ class MainActivity : AppCompatActivity(), RemoteBus.Listener, LauncherServer.Lis
         // v1.4.3 EXACT-ALARM PROMPT: posted after layout like the Game
         // Mode prompt above, so it never fights the focus restore.
         // One-time, never nagging — see maybeShowExactAlarmPrompt.
-        dockRow.post { maybeShowExactAlarmPrompt() }
+        // v1.4.6 REMOTE-INSIDE-OTHER-APPS PROMPT: chained after it in
+        // the SAME post, so at most one of the two one-time dialogs
+        // shows per resume (the remote one runs only when the alarm
+        // one did not show) — see maybeShowRemoteInAppsPrompt.
+        dockRow.post { if (!maybeShowExactAlarmPrompt()) maybeShowRemoteInAppsPrompt() }
         // v1.3.6: periodic update re-check while home is visible
         // (badge-only, first run 30 min after resume).
         if (prefs.autoUpdateCheck && !prefs.kidsMode) schedulePeriodicUpdateCheck()
