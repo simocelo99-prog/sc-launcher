@@ -139,7 +139,7 @@ class AppRepository(private val context: Context, private val prefs: Prefs) {
     /**
      * v1.4.10 — every app that can play video, for the Default apps
      * pickers (Settings > Default apps). ALL launcher apps UNION every
-     * installed ACTION_VIEW video/* handler, deduplicated by package,
+     * installed ACTION_VIEW video handler, deduplicated by package,
      * in dock order (non-launcher handlers sort after, by label).
      *
      * The old IPTV picker filtered on [isIptvApp] — a hardcoded list
@@ -149,7 +149,7 @@ class AppRepository(private val context: Context, private val prefs: Prefs) {
      * this list instead; the stored default is used by
      * [launchIptv]/[launchVideoDefault] and by MainActivity.openIptv.
      *
-     * HONEST LIMIT: the ACTION_VIEW video/* half needs a matching
+     * HONEST LIMIT: the ACTION_VIEW video half needs a matching
      * <queries> entry in the manifest to see anything on Android 11+
      * (targetSdk 34); the manifest declares only MAIN/LAUNCHER +
      * ACTION_VIEW passthrough today, so on this TV the union is
