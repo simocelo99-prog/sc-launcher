@@ -14,4 +14,12 @@
     <string name="adhan_next_alert">Next alert: %1$s at %2$s</string>
     <string name="adhan_next_alert_none">No prayer times saved yet — the alert will start working once the prayer times load (check your connection).</string>
     <string name="adhan_kids_note">The adhan alert never shows inside Kids Mode.</string>
+
+    <!-- v1.4.3 EXACT-ALARM PROMPT (one-time): shown when exact alarms
+         are revoked on Android 12+, so the prayer alert may arrive
+         late. Never nagging — once ever, then never again. -->
+    <string name="adhan_exact_alarm_title">Prayer alerts may be late</string>
+    <string name="adhan_exact_alarm_message">Exact alarms are turned off for SC Launcher, so the prayer-time alert may arrive a few minutes late. Turn exact alarms on to get the alert right on time.</string>
+    <string name="adhan_exact_alarm_open">Open settings</string>
+    <string name="adhan_exact_alarm_not_now">Not now</string>
 </resources>

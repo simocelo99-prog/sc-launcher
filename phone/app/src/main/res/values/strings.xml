@@ -309,6 +309,17 @@
     <string name="update_notification_channel_description">Notifies you when a new version of SC Launcher Remote is available</string>
     <string name="update_notification_title">Update available: %1$s</string>
     <string name="update_notification_text">Tap to see what’s new and update SC Launcher Remote</string>
+    <!-- v1.4.3: the notification also covers TV updates — it must name
+         which side has the update, in plain language. -->
+    <string name="update_notification_tv_title">TV update available: %1$s</string>
+    <string name="update_notification_tv_text">Tap to see how to update your TV from its Settings</string>
+    <string name="update_notification_both_title">Updates available for the TV and the phone</string>
+    <string name="update_notification_both_text">Tap to see what’s new — the phone update, and how to update the TV</string>
+    <!-- v1.4.3: tapping a TV-only notification shows this info dialog
+         (the phone cannot install a TV update itself). -->
+    <string name="update_tv_available_title">TV update available: %1$s</string>
+    <string name="update_tv_available_message">Version %1$s is available for your TV.\n\nTo install it, use the TV remote: on the TV, go to Settings → App updates and follow the steps on the screen.</string>
+    <string name="update_tv_up_to_date">Your TV already has the latest version</string>
     <string name="update_notification_permission_title">Get notified about updates</string>
     <string name="update_notification_permission_message">Allow notifications so SC Launcher Remote can tell you when a new version is available — even when the app isn’t open. You can turn this off anytime in the system settings.</string>
     <string name="update_notification_permission_allow">Allow</string>

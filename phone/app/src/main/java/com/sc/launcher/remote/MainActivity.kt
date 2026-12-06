@@ -193,6 +193,25 @@ class MainActivity : AppCompatActivity() {
             Thread { checkForUpdates(auto = true) }.start()
         }
 
+        // Update notifications (v1.4.3): the SAME shared check the
+        // background worker runs, on EVERY launch, regardless of the
+        // auto-check toggle — the toggle gates the launch DIALOG only,
+        // never the notification (v1.4.1 / v1.4.2 landed hours apart
+        // and the 6h worker could miss a release entirely). It never
+        // shows a dialog; the de-dup markers make a repeat
+        // notification for the same version impossible, so running it
+        // even when the dialog above is about to show is harmless.
+        // When an update is due but POST_NOTIFICATIONS is not
+        // granted, re-ask for the permission once for that version.
+        Thread {
+            val outcome = UpdateCheckWorker.checkNowAndNotify(this)
+            if (!outcome.posted && outcome.pendingCode > 0) {
+                runOnUiThread {
+                    maybeRequestNotificationPermissionForVersion(outcome.pendingCode)
+                }
+            }
+        }.start()
+
         // Update notifications (v1.2.2): the background worker checks
         // for a newer phone release even when the app is closed and
         // posts a system notification (one per version). Enqueued with
@@ -202,6 +221,7 @@ class MainActivity : AppCompatActivity() {
         // is denied the in-app dialog above stays the fallback.
         UpdateNotifier.ensureChannel(this)
         UpdateChecker.clearNotifiedVersionIfInstalled(this)
+        UpdateChecker.clearNotifiedTvVersionIfCaughtUp(this)
         UpdateCheckWorker.enqueue(this)
         maybeRequestNotificationPermission()
 
@@ -323,7 +343,13 @@ class MainActivity : AppCompatActivity() {
         setStatusConnecting()
         Thread {
             try {
-                TvClient(device, storedToken).ping()
+                // v1.4.3: a successful ping is where the TV's installed
+                // version becomes known — TV v1.4.3 returns the real
+                // versionCode here, so a TV update can notify later.
+                // Older TV builds have no such field; recordTvVersion
+                // then leaves the stored value unchanged.
+                val pingJson = TvClient(device, storedToken).ping()
+                UpdateChecker.recordTvVersion(this, pingJson)
                 runOnUiThread { setStatusConnected() }
             } catch (e: Exception) {
                 token = null
@@ -536,11 +562,20 @@ class MainActivity : AppCompatActivity() {
      * check as the launch check, so the tap opens the same update
      * dialog — no second updater. The extra is consumed once, so a
      * language-change recreate does not re-open the dialog.
+     * v1.4.3: the tap also carries WHICH side the notification was
+     * about ([UpdateNotifier.EXTRA_UPDATE_KIND]). A TV-only tap must
+     * lead somewhere useful: when no phone update exists, the check
+     * shows the TV update info dialog instead of silently doing
+     * nothing (see [checkForUpdates]).
      */
     private fun handleUpdateIntent(intent: Intent) {
         if (!intent.getBooleanExtra(UpdateNotifier.EXTRA_SHOW_UPDATE, false)) return
         intent.removeExtra(UpdateNotifier.EXTRA_SHOW_UPDATE)
-        Thread { checkForUpdates(auto = true) }.start()
+        val kind = UpdateNotifier.UpdateKind.fromExtra(
+            intent.getStringExtra(UpdateNotifier.EXTRA_UPDATE_KIND)
+        )
+        intent.removeExtra(UpdateNotifier.EXTRA_UPDATE_KIND)
+        Thread { checkForUpdates(auto = true, updateKind = kind) }.start()
     }
 
     /**
@@ -556,6 +591,32 @@ class MainActivity : AppCompatActivity() {
         if (UpdateNotifier.canPostNotifications(this)) return
         if (UpdateChecker.isNotificationPermissionAsked(this)) return
         UpdateChecker.setNotificationPermissionAsked(this, true)
+        showNotificationPermissionDialog()
+    }
+
+    /**
+     * Permission re-ask, once per version (v1.4.3): the once-ever ask
+     * above is not enough — one "Not now" used to silence the worker
+     * forever. When the shared launch check finds a newer version but
+     * cannot post its notification, the explanation dialog is shown
+     * ONE more time for that version code, then never again for it.
+     * Never blocks the remote on this prompt. Only runs after the
+     * first ask already happened (the first ask is owned by
+     * [maybeRequestNotificationPermission] in this same onCreate),
+     * so the two dialogs can never stack on one launch.
+     */
+    private fun maybeRequestNotificationPermissionForVersion(code: Int) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
+        if (UpdateNotifier.canPostNotifications(this)) return
+        if (!UpdateChecker.isNotificationPermissionAsked(this)) return
+        if (UpdateChecker.getNotificationPermissionAskedForCode(this) >= code) return
+        UpdateChecker.setNotificationPermissionAskedForCode(this, code)
+        showNotificationPermissionDialog()
+    }
+
+    /** The "why notifications" explanation dialog, shared by the
+     *  once-ever ask and the once-per-version re-ask above. */
+    private fun showNotificationPermissionDialog() {
         AlertDialog.Builder(this)
             .setTitle(R.string.update_notification_permission_title)
             .setMessage(R.string.update_notification_permission_message)
@@ -570,9 +631,35 @@ class MainActivity : AppCompatActivity() {
      * One update check (background thread). A manual check ([auto] =
      * false) always reports the outcome with a toast; an automatic
      * launch check stays silent unless a newer version exists.
+     * v1.4.3: [updateKind] is which side(s) the notification tap was
+     * about (PHONE for the launch / manual checks). When no PHONE
+     * update exists but the tap was for a TV update, the TV side is
+     * re-verified live first (see [isTvUpdateWaiting]) and the user
+     * gets the TV info dialog — a TV-only tap used to silently do
+     * nothing. When the TV has already caught up, the "up to date"
+     * toast shows instead of the dialog.
      */
-    private fun checkForUpdates(auto: Boolean) {
+    private fun checkForUpdates(
+        auto: Boolean,
+        updateKind: UpdateNotifier.UpdateKind = UpdateNotifier.UpdateKind.PHONE
+    ) {
         val info = UpdateChecker.fetchLatest()
+        // TV-only tap (v1.4.3): re-verify liveness BEFORE showing
+        // anything — the TV may have updated since the notification
+        // was posted. Runs here, on the background thread, never on
+        // the UI thread. null = "not a TV tap" (phone flow below).
+        val currentPhoneCode = UpdateChecker.currentVersionCode(this)
+        val currentPhoneName = UpdateChecker.currentVersionName(this)
+        val tvUpdateWaiting: Boolean? =
+            if (info != null &&
+                !UpdateChecker.isNewer(info, currentPhoneCode, currentPhoneName) &&
+                updateKind != UpdateNotifier.UpdateKind.PHONE &&
+                info.tvVersionCode != null
+            ) {
+                isTvUpdateWaiting(info.tvVersionCode)
+            } else {
+                null
+            }
         runOnUiThread {
             // Never show a dialog on a finishing/destroyed activity.
             if (isFinishing || isDestroyed) return@runOnUiThread
@@ -583,8 +670,12 @@ class MainActivity : AppCompatActivity() {
             val currentCode = UpdateChecker.currentVersionCode(this)
             val currentName = UpdateChecker.currentVersionName(this)
             if (!UpdateChecker.isNewer(info, currentCode, currentName)) {
-                if (!auto) {
-                    showToast(getString(R.string.update_up_to_date, currentName))
+                when (tvUpdateWaiting) {
+                    true -> showTvUpdateAvailableDialog(info)
+                    false -> showToast(getString(R.string.update_tv_up_to_date))
+                    null -> if (!auto) {
+                        showToast(getString(R.string.update_up_to_date, currentName))
+                    }
                 }
                 return@runOnUiThread
             }
@@ -595,6 +686,48 @@ class MainActivity : AppCompatActivity() {
             }
             showUpdateAvailableDialog(info)
         }
+    }
+
+    /**
+     * TV-only tap liveness check (v1.4.3, background thread): is the
+     * TV still behind [tvCode]? When connected, ping the TV and read
+     * its LIVE versionCode — that is the truth, and it also refreshes
+     * the stored known version. When not connected, or the ping fails,
+     * or the TV build reports no version (older than v1.4.3), fall
+     * back to the last-known TV version; with no known version at
+     * all, assume the update is still waiting — there is no evidence
+     * it caught up, and the notification itself was posted when the
+     * version was known.
+     */
+    private fun isTvUpdateWaiting(tvCode: Int): Boolean {
+        if (isConnected()) {
+            try {
+                val pingJson = makeClient()?.ping()
+                if (pingJson != null) {
+                    UpdateChecker.recordTvVersion(this, pingJson)
+                    val liveCode = pingJson.optInt("versionCode", -1)
+                    if (liveCode > 0) return liveCode < tvCode
+                }
+            } catch (e: Exception) {
+                // Ping failed: fall through to the last-known version.
+            }
+        }
+        val lastKnown = UpdateChecker.getLastKnownTvVersionCode(this)
+        if (lastKnown <= 0) return true
+        return lastKnown < tvCode
+    }
+
+    /**
+     * TV update info (v1.4.3): the phone cannot install a TV update
+     * itself — say which version is waiting and how to install it
+     * from the TV (Settings → App updates, with the TV remote).
+     */
+    private fun showTvUpdateAvailableDialog(info: ReleaseInfo) {
+        AlertDialog.Builder(this)
+            .setTitle(getString(R.string.update_tv_available_title, info.versionName))
+            .setMessage(getString(R.string.update_tv_available_message, info.versionName))
+            .setPositiveButton(R.string.dialog_ok, null)
+            .show()
     }
 
     /** Newer version found: version + release notes + the honest limit. */
@@ -751,7 +884,10 @@ class MainActivity : AppCompatActivity() {
                 token = newToken
                 currentDevice = device
                 TokenStore.putLastTv(this, device)
-                TvClient(device, newToken).ping()
+                // v1.4.3: same as connectTo — a successful ping learns
+                // the TV's installed version (see recordTvVersion).
+                val pingJson = TvClient(device, newToken).ping()
+                UpdateChecker.recordTvVersion(this, pingJson)
                 runOnUiThread {
                     setStatusConnected()
                     showToast(getString(R.string.paired))

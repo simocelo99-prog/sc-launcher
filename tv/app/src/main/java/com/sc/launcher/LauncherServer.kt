@@ -156,8 +156,7 @@ class LauncherServer(
         return try {
             when {
                 method == "GET" && path == "/api/ping" ->
-                    "200 OK" to JSONObject()
-                        .put("ok", true).put("name", "SC Launcher").put("version", "1.4.0")
+                    "200 OK" to pingJson()
 
                 method == "GET" && path == "/api/themes" -> "200 OK" to Themes.toJsonArray()
                 method == "POST" && path == "/api/themes/apply" -> {
@@ -360,6 +359,41 @@ class LauncherServer(
         val token = bytes.joinToString("") { "%02x".format(it) }
         prefs.phoneToken = token
         return "200 OK" to JSONObject().put("token", token)
+    }
+
+    /**
+     * GET /api/ping — the phone companion reads this to learn the TV's
+     * installed version (v1.4.3: the phone's own update notice needs
+     * the REAL version, not a hardcoded string — the old handler
+     * always answered "1.4.0" even after updates). "version" stays the
+     * versionName string (compat with older phone builds) and
+     * "versionCode" is the int versionCode. Never throws: when
+     * PackageManager fails, the old hardcoded version string is the
+     * fallback (and versionCode is omitted rather than faked).
+     */
+    private fun pingJson(): JSONObject {
+        val j = JSONObject().put("ok", true).put("name", "SC Launcher")
+        try {
+            val info = context.packageManager.getPackageInfo(context.packageName, 0)
+            val name = info.versionName ?: "1.4.0"
+            j.put("version", name)
+            // longVersionCode needs API 28+; minSdk is 21, so read the
+            // old int versionCode below that (both are the same number
+            // in practice — versionCode was never > 2^31 here).
+            val code = if (android.os.Build.VERSION.SDK_INT >=
+                android.os.Build.VERSION_CODES.P
+            ) {
+                info.longVersionCode.toInt()
+            } else {
+                @Suppress("DEPRECATION")
+                info.versionCode
+            }
+            j.put("versionCode", code)
+        } catch (e: Exception) {
+            Log.e(TAG, "ping version lookup failed", e)
+            j.put("version", "1.4.0")
+        }
+        return j
     }
 
     /** GET /api/apps returns a bare JSON array per the contract. */

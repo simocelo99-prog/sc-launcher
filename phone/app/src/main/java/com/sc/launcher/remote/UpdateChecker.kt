@@ -16,6 +16,10 @@ import java.util.regex.Pattern
  * NO update to offer (the TV's `versionCode:` line and the tag
  * versionName must never be used as the phone's version — that is
  * what made the phone offer the same update on every launch).
+ * [tvVersionCode] (v1.4.3) comes from the TV's `versionCode:` line in
+ * the same body — the TV's OWN versionCode, used ONLY to decide
+ * whether the TV has an update waiting (never as the phone's
+ * version). It is null when the release carries no such line.
  * [versionName] is the release tag without its leading "v"; [notes]
  * is the release body with both machine-readable lines removed;
  * [downloadUrl] is the browser download URL of the
@@ -26,7 +30,8 @@ data class ReleaseInfo(
     val versionCode: Int?,
     val versionName: String,
     val notes: String,
-    val downloadUrl: String?
+    val downloadUrl: String?,
+    val tvVersionCode: Int? = null
 )
 
 /**
@@ -41,7 +46,9 @@ data class ReleaseInfo(
  *  - Release body contains a machine-readable line
  *    `remoteVersionCode: <code>` (the phone's own versionCode) plus
  *    human release notes. The TV's `versionCode:` line is NOT the
- *    phone's version and is never used here.
+ *    phone's version and is never used here as the phone's version
+ *    (v1.4.3: it IS read, as [ReleaseInfo.tvVersionCode], only to
+ *    decide whether the TV has an update waiting).
  *  - The phone app downloads the asset named `SC-Launcher-Remote.apk`
  *    (the TV app downloads `SC-Launcher-TV.apk`).
  *  - Newer-version rule: the `remoteVersionCode` from the release
@@ -68,10 +75,26 @@ object UpdateChecker {
     // posted a notification for — one notification per available
     // version, never spam. -1 means "nothing notified yet".
     private const val KEY_LAST_NOTIFIED_CODE = "last_notified_version_code"
+    // TV version tracking (v1.4.3): the TV's installed versionCode as
+    // last seen in a successful /api/ping (TV v1.4.3 returns the real
+    // versionCode there; older TV builds have no such field). -1 means
+    // "unknown — never notify for a TV update, that would be a guess".
+    private const val KEY_LAST_KNOWN_TV_CODE = "last_known_tv_version_code"
+    // TV update notification (v1.4.3): the TV versionCode we already
+    // posted a notification for — one notification per TV version,
+    // mirroring the phone marker above. -1 means "nothing notified yet".
+    private const val KEY_LAST_NOTIFIED_TV_CODE = "last_notified_tv_version_code"
     // POST_NOTIFICATIONS (Android 13+) was asked once already, so the
     // request is never looped.
     private const val KEY_NOTIFICATION_PERMISSION_ASKED =
         "notification_permission_asked"
+    // Notification-permission re-ask (v1.4.3): the newest version code
+    // (max of the phone / TV codes involved) for which the permission
+    // prompt was already shown. The prompt is shown again only when a
+    // strictly newer version is waiting — once per version, no nagging.
+    // -1 means "never re-asked for any version".
+    private const val KEY_NOTIFICATION_PERMISSION_ASKED_FOR_CODE =
+        "notification_permission_asked_for_code"
 
     /** One line in the release body, e.g. `remoteVersionCode: 4`. */
     private val REMOTE_VERSION_CODE_PATTERN =
@@ -119,6 +142,13 @@ object UpdateChecker {
         val codeMatcher = REMOTE_VERSION_CODE_PATTERN.matcher(body)
         val versionCode =
             if (codeMatcher.find()) codeMatcher.group(1)?.toIntOrNull() else null
+        // v1.4.3: the TV's OWN code comes from its `versionCode:` line.
+        // It is read for real now (previously it was only stripped from
+        // the notes) — but it is NEVER used as the phone's version; it
+        // only decides whether the TV has an update waiting.
+        val tvCodeMatcher = TV_VERSION_CODE_PATTERN.matcher(body)
+        val tvVersionCode =
+            if (tvCodeMatcher.find()) tvCodeMatcher.group(1)?.toIntOrNull() else null
         // The release notes shown to the user are the body without
         // both machine-readable lines.
         val notes = REMOTE_VERSION_CODE_PATTERN.matcher(
@@ -138,7 +168,7 @@ object UpdateChecker {
                 }
             }
         }
-        return ReleaseInfo(versionCode, versionName, notes, downloadUrl)
+        return ReleaseInfo(versionCode, versionName, notes, downloadUrl, tvVersionCode)
     }
 
     /**
@@ -243,5 +273,72 @@ object UpdateChecker {
     fun setNotificationPermissionAsked(context: Context, asked: Boolean) {
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             .edit().putBoolean(KEY_NOTIFICATION_PERMISSION_ASKED, asked).apply()
+    }
+
+    // -------------------------------------------------- TV version tracking
+    // (v1.4.3) — the TV's installed versionCode, learned from a
+    // successful /api/ping. Without it the phone cannot tell whether
+    // a TV release is newer than the installed TV build, so a TV
+    // update never notifies while the version is unknown.
+
+    /** The TV's installed versionCode as last seen, or -1 = unknown. */
+    fun getLastKnownTvVersionCode(context: Context): Int =
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getInt(KEY_LAST_KNOWN_TV_CODE, -1)
+
+    fun setLastKnownTvVersionCode(context: Context, code: Int) {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit().putInt(KEY_LAST_KNOWN_TV_CODE, code).apply()
+    }
+
+    /** The TV versionCode already notified about, or -1. */
+    fun getLastNotifiedTvVersionCode(context: Context): Int =
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getInt(KEY_LAST_NOTIFIED_TV_CODE, -1)
+
+    fun setLastNotifiedTvVersionCode(context: Context, code: Int) {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit().putInt(KEY_LAST_NOTIFIED_TV_CODE, code).apply()
+    }
+
+    /**
+     * Record the TV's installed versionCode from a successful ping
+     * response. TV v1.4.3 returns the REAL versionCode in the ping
+     * JSON; older TV builds have no such field, and then the stored
+     * value is left unchanged (never overwritten with "unknown").
+     * A missing or non-positive value is ignored for the same reason.
+     */
+    fun recordTvVersion(context: Context, pingJson: JSONObject) {
+        val code = pingJson.optInt("versionCode", -1)
+        if (code > 0) setLastKnownTvVersionCode(context, code)
+    }
+
+    /**
+     * Clear the TV notified marker once the TV has caught up (its
+     * known installed code reached the notified one), so a future TV
+     * release notifies again. Mirrors
+     * [clearNotifiedVersionIfInstalled] for the phone side.
+     */
+    fun clearNotifiedTvVersionIfCaughtUp(context: Context) {
+        val notified = getLastNotifiedTvVersionCode(context)
+        if (notified != -1 && getLastKnownTvVersionCode(context) >= notified) {
+            context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .edit().remove(KEY_LAST_NOTIFIED_TV_CODE).apply()
+        }
+    }
+
+    // --------------------------------------- notification-permission re-ask
+    // (v1.4.3) — the newest version code for which the permission
+    // prompt was already shown. The prompt is shown again only for a
+    // strictly newer version, so it never nags for the same release.
+
+    /** Newest version code the permission prompt was shown for, or -1. */
+    fun getNotificationPermissionAskedForCode(context: Context): Int =
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getInt(KEY_NOTIFICATION_PERMISSION_ASKED_FOR_CODE, -1)
+
+    fun setNotificationPermissionAskedForCode(context: Context, code: Int) {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit().putInt(KEY_NOTIFICATION_PERMISSION_ASKED_FOR_CODE, code).apply()
     }
 }

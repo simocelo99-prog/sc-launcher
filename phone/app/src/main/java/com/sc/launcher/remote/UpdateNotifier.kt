@@ -17,12 +17,20 @@ import androidx.core.content.ContextCompat
  * update — a system notification that appears even when the app is not
  * open, posted by [UpdateCheckWorker] after a background check.
  *
+ * v1.4.3: the notification also covers TV updates — the release's TV
+ * `versionCode:` line is compared against the TV's installed code
+ * (learned from /api/ping, see [UpdateChecker.recordTvVersion]), so a
+ * TV-only release notifies too. The notification names WHICH side has
+ * the update ([UpdateKind]), and tapping it carries that kind to
+ * MainActivity so a TV-only tap leads somewhere useful instead of
+ * silently doing nothing.
+ *
  * Tapping the notification opens MainActivity with [EXTRA_SHOW_UPDATE],
  * which reuses the existing in-app update dialog / download flow — no
  * second updater exists. The notification is posted at most once per
- * available remote versionCode (see [UpdateChecker]
- * get/setLastNotifiedVersionCode); the marker is cleared once the
- * installed build catches up.
+ * available versionCode per side (see [UpdateChecker]
+ * get/setLastNotifiedVersionCode and get/setLastNotifiedTvVersionCode);
+ * the marker is cleared once the installed build catches up.
  *
  * Android 13+ needs the POST_NOTIFICATIONS runtime permission: without
  * it [notifyUpdateAvailable] silently does nothing and the marker is
@@ -34,9 +42,31 @@ object UpdateNotifier {
     const val CHANNEL_ID = "sc_update"
     private const val NOTIFICATION_ID = 1001
 
+    /** Which side(s) the update is for (v1.4.3). */
+    enum class UpdateKind {
+        PHONE, TV, BOTH;
+
+        /** The value carried in the tap intent extra. */
+        val extraValue: String
+            get() = name.lowercase()
+
+        companion object {
+            /** Parse the tap intent extra; anything unknown is PHONE. */
+            fun fromExtra(value: String?): UpdateKind = when (value) {
+                "tv" -> TV
+                "both" -> BOTH
+                else -> PHONE
+            }
+        }
+    }
+
     /** Intent extra: MainActivity opens the update flow when launched
      *  from the notification. */
     const val EXTRA_SHOW_UPDATE = "com.sc.launcher.remote.SHOW_UPDATE"
+
+    /** Intent extra: which side(s) the notification was about —
+     *  "phone" | "tv" | "both" (see [UpdateKind]). */
+    const val EXTRA_UPDATE_KIND = "com.sc.launcher.remote.UPDATE_KIND"
 
     /** Create the update channel once (no-op when it already exists). */
     fun ensureChannel(context: Context) {
@@ -67,14 +97,22 @@ object UpdateNotifier {
     /**
      * Post the "update available" notification. Silently does nothing
      * when the notification permission is not granted — never throws,
-     * never crashes. Callers record the notified versionCode only
+     * never crashes. Callers record the notified versionCode(s) only
      * when this actually posted (see [UpdateCheckWorker]).
+     * The title and text name WHICH side has the update ([kind]) in
+     * plain language, in the phone's language (AppLocale): a TV-only
+     * update says so, instead of implying a phone update exists.
      */
-    fun notifyUpdateAvailable(context: Context, info: ReleaseInfo) {
+    fun notifyUpdateAvailable(
+        context: Context,
+        info: ReleaseInfo,
+        kind: UpdateKind = UpdateKind.PHONE
+    ) {
         ensureChannel(context)
         if (!canPostNotifications(context)) return
         val intent = Intent(context, MainActivity::class.java).apply {
             putExtra(EXTRA_SHOW_UPDATE, true)
+            putExtra(EXTRA_UPDATE_KIND, kind.extraValue)
             // Bring the existing task forward instead of stacking a
             // second MainActivity on top of it.
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
@@ -83,12 +121,25 @@ object UpdateNotifier {
             context, 0, intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
+        // The release tag is the TV's versionName, which is also the
+        // version shown for a TV update; a phone update shows the same
+        // tag (the phone and TV ship in one release).
+        val titleRes = when (kind) {
+            UpdateKind.TV -> R.string.update_notification_tv_title
+            UpdateKind.BOTH -> R.string.update_notification_both_title
+            UpdateKind.PHONE -> R.string.update_notification_title
+        }
+        val textRes = when (kind) {
+            UpdateKind.TV -> R.string.update_notification_tv_text
+            UpdateKind.BOTH -> R.string.update_notification_both_text
+            UpdateKind.PHONE -> R.string.update_notification_text
+        }
+        // The BOTH title carries no version placeholder; passing the
+        // version anyway is harmless (String.format ignores extras).
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle(
-                context.getString(R.string.update_notification_title, info.versionName)
-            )
-            .setContentText(context.getString(R.string.update_notification_text))
+            .setContentTitle(context.getString(titleRes, info.versionName))
+            .setContentText(context.getString(textRes))
             .setContentIntent(pending)
             .setAutoCancel(true)
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)

@@ -347,6 +347,26 @@ class Prefs(context: Context) {
     var dismissedUpdateCode: Int
         get() = sp.getInt(KEY_DISMISSED_UPDATE_CODE, 0)
         set(v) = sp.edit().putInt(KEY_DISMISSED_UPDATE_CODE, v).apply()
+    /**
+     * v1.4.3 UPDATE BANNER: available versionCode the small home
+     * notification banner was last shown for (0 = none). Same pattern
+     * as [lastShownUpdateCode], but for the banner (which only the
+     * periodic re-check shows — the launch check shows the dialog
+     * instead). One banner per available version: a version already
+     * bannered is not re-announced. Cleared together with the badge
+     * state once the installed build is up to date.
+     */
+    var updateBannerShownCode: Int
+        get() = sp.getInt(KEY_UPDATE_BANNER_SHOWN_CODE, 0)
+        set(v) = sp.edit().putInt(KEY_UPDATE_BANNER_SHOWN_CODE, v).apply()
+    /**
+     * v1.4.3 EXACT-ALARM PROMPT: true once the one-time "exact alarms
+     * are off, the prayer alert may be late" prompt has been shown.
+     * Shown at most once ever — never nagging, never blocking.
+     */
+    var adhanExactAlarmPromptShown: Boolean
+        get() = sp.getBoolean(KEY_ADHAN_EXACT_ALARM_PROMPT_SHOWN, false)
+        set(v) = sp.edit().putBoolean(KEY_ADHAN_EXACT_ALARM_PROMPT_SHOWN, v).apply()
 
     // ---- Phone pairing ----
     var pairingCode: String
@@ -405,6 +425,8 @@ class Prefs(context: Context) {
         const val KEY_ADHAN_LAST_FIRED = "adhan_last_fired"
         const val KEY_LAST_SHOWN_UPDATE_CODE = "last_shown_update_code"
         const val KEY_DISMISSED_UPDATE_CODE = "dismissed_update_code"
+        const val KEY_UPDATE_BANNER_SHOWN_CODE = "update_banner_shown_code"
+        const val KEY_ADHAN_EXACT_ALARM_PROMPT_SHOWN = "adhan_exact_alarm_prompt_shown"
         const val KEY_PAIR_CODE = "pairing_code"
         const val KEY_TOKEN = "phone_token"
 

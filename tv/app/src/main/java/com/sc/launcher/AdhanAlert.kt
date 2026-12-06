@@ -191,6 +191,46 @@ object AdhanAlert {
             return
         }
         prefs.adhanLastFired = firedKey
+        showBanner(appContext, prayerKey, intent.getStringExtra(EXTRA_PRAYER_TIME) ?: "")
+        scheduleNext(appContext)
+    }
+
+    /**
+     * MISSED-PRAYER FALLBACK (v1.4.3): the exact alarm can be revoked
+     * on Android 12+ (SCHEDULE_EXACT_ALARM is user-revocable) and even
+     * the inexact fallback can be late or dropped — with no other
+     * safety net the prayer would pass silently. The home screen's
+     * 30 s PrayerCountdown tick calls this when a prayer time passed
+     * within the last 5 minutes and nothing fired for it yet (see
+     * PrayerCountdown.onMissedPrayer). Same dedupe ([Prefs.adhanLastFired]),
+     * same banner, same sound rules as the alarm path — the ONLY
+     * difference is the trigger (home-visible tick instead of the
+     * alarm). Never fires for a stale day's cache: the caller only
+     * passes keys from TODAY's cached times, and the fired key below
+     * is stamped with today's date key. Safe to call on every tick:
+     * the dedupe makes repeat calls for the same prayer a no-op.
+     */
+    fun fireMissedPrayer(context: Context, prayerKey: String, displayTime: String) {
+        val appContext = context.applicationContext
+        val prefs = Prefs(appContext)
+        if (!prefs.adhanAlertEnabled || prefs.kidsMode) return
+        if (prayerKey.isBlank()) return
+        val firedKey = "${PrayerTimes.todayKey()}|$prayerKey"
+        if (prefs.adhanLastFired == firedKey) return
+        prefs.adhanLastFired = firedKey
+        showBanner(appContext, prayerKey, displayTime)
+    }
+
+    /**
+     * Show the adhan banner for [prayerKey] over whatever app is in
+     * the foreground. Shared by the alarm path ([onAlarmReceived]) and
+     * the missed-prayer fallback ([fireMissedPrayer]) so the banner +
+     * sound behaviour is identical whichever trigger fires first.
+     * (Allowed: the alarm temporarily whitelists the app for a
+     * background activity start; the fallback only runs while home is
+     * visible, i.e. the launcher is already in the foreground.)
+     */
+    private fun showBanner(appContext: Context, prayerKey: String, prayerTime: String) {
         // Show the banner over whatever app is in the foreground.
         // (Allowed: the alarm temporarily whitelists the app for a
         // background activity start — see the header comment.)
@@ -199,10 +239,7 @@ object AdhanAlert {
                 Intent(appContext, AdhanBannerActivity::class.java).apply {
                     addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                     putExtra(EXTRA_PRAYER_KEY, prayerKey)
-                    putExtra(
-                        EXTRA_PRAYER_TIME,
-                        intent.getStringExtra(EXTRA_PRAYER_TIME) ?: ""
-                    )
+                    putExtra(EXTRA_PRAYER_TIME, prayerTime)
                 }
             )
         } catch (e: Exception) {
@@ -212,7 +249,6 @@ object AdhanAlert {
             // report it on — the chain still continues below, so the
             // NEXT prayer still alerts.
         }
-        scheduleNext(appContext)
     }
 
     // ---------------- Alarm plumbing ----------------

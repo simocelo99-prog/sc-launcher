@@ -218,6 +218,45 @@
         </LinearLayout>
     </LinearLayout>
 
+    <!-- v1.4.3 UPDATE BANNER: small gold-accented notification card,
+         top-center BELOW the top bar (marginTop clears the top bar:
+         28dp top padding + clock/date lines, ~150dp tall at most with
+         the Hijri + countdown lines showing). GONE until the periodic
+         re-check finds an update — the launch check shows the full
+         dialog instead, so the two never stack. One short line + ⬆,
+         same pill style and Neon frame as the update badge. Focusable:
+         OK opens the update dialog, Back dismisses it. -->
+    <LinearLayout
+        android:id="@+id/updateBanner"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="top|center_horizontal"
+        android:layout_marginTop="164dp"
+        android:orientation="horizontal"
+        android:gravity="center_vertical"
+        android:background="@drawable/tile_bg"
+        android:paddingStart="14dp"
+        android:paddingEnd="18dp"
+        android:paddingTop="8dp"
+        android:paddingBottom="8dp"
+        android:visibility="gone"
+        android:focusable="true"
+        android:focusableInTouchMode="true">
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="⬆"
+            android:textColor="@color/gold"
+            android:textSize="16sp" />
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="@string/updates_banner"
+            android:textColor="@color/gold_light"
+            android:textSize="16sp"
+            android:layout_marginStart="8dp" />
+    </LinearLayout>
+
     <!-- ============ BOTTOM DOCK (v1.3) ============
          Full-width row of SMALL tiles showing ALL visible apps
          (favorites first, then the rest alphabetically). The row sits on

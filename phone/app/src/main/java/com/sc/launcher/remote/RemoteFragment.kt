@@ -276,7 +276,9 @@ class RemoteFragment : Fragment() {
         }
         Thread {
             val reachable = try {
-                client.ping()
+                // v1.4.3: a successful ping also learns the TV's
+                // installed version (for TV update notifications).
+                UpdateChecker.recordTvVersion(activity(), client.ping())
                 true
             } catch (e: Exception) {
                 false
@@ -352,7 +354,9 @@ class RemoteFragment : Fragment() {
                 return@Thread
             }
             val awake = client != null && try {
-                client.ping()
+                // v1.4.3: a successful ping also learns the TV's
+                // installed version (for TV update notifications).
+                UpdateChecker.recordTvVersion(appContext, client.ping())
                 true
             } catch (e: Exception) {
                 false

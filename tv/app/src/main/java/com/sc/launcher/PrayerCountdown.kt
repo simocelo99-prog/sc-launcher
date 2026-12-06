@@ -50,11 +50,27 @@ class PrayerCountdown {
          * cached (offline / waiting for a fetch) — avoids queueing a
          * load attempt on every tick. */
         const val LOAD_RETRY_MS = 5 * 60_000L
+        /** v1.4.3 MISSED-PRAYER FALLBACK: a prayer counts as missed
+         * when its time passed this many minutes ago or less. */
+        const val MISSED_WINDOW_MINUTES = 5
+        /** The five prayers (Sunrise/Midnight excluded — same keys as
+         * PrayerTimes.nextPrayer, whose list is private). */
+        val MISSED_PRAYER_KEYS = listOf("Fajr", "Dhuhr", "Asr", "Maghrib", "Isha")
     }
 
     private val handler = Handler(Looper.getMainLooper())
     private var view: TextView? = null
     private var context: Context? = null
+
+    /**
+     * v1.4.3 MISSED-PRAYER FALLBACK: called (main thread) for a prayer
+     * whose time passed within the last 5 minutes — (prayerKey,
+     * displayTime). MainActivity wires it to
+     * [AdhanAlert.fireMissedPrayer], which dedupes via
+     * adhanLastFired, so repeat ticks for the same prayer are no-ops
+     * there. Null = no fallback (countdown display only).
+     */
+    var onMissedPrayer: ((prayerKey: String, displayTime: String) -> Unit)? = null
 
     /** Today's cached timings (null until PrayerTimes.load answers).
      * Kept across stop()/start() so a resume shows instantly. */
@@ -126,6 +142,17 @@ class PrayerCountdown {
             return
         }
         val now = Calendar.getInstance()
+        // v1.4.3 MISSED-PRAYER FALLBACK: the exact alarm can be
+        // revoked / dropped with no other safety net (see AdhanAlert).
+        // This tick runs every 30 s while home is visible, so it is
+        // the cheap safety net: TODAY's already-cached times only
+        // (the stale check above already returned), in-memory, no
+        // network, no new load. Any prayer that passed within the
+        // last 5 minutes is reported to onMissedPrayer — the
+        // dedupe there (adhanLastFired) means a prayer the alarm
+        // already fired for is never reported twice, and a prayer
+        // the alarm missed fires its banner at most ~5 min late.
+        checkMissedPrayers(cached, now)
         val (nextKey, nextIsTomorrow) = PrayerTimes.nextPrayer(cached, now)
         val name = prayerName(ctx, nextKey)
         val text = if (nextIsTomorrow) {
@@ -158,6 +185,29 @@ class PrayerCountdown {
     /** Remaining minutes -> "H:MM" (Western digits, as in "1:24"). */
     private fun formatRemaining(minutes: Int): String =
         String.format(Locale.US, "%d:%02d", minutes / 60, minutes % 60)
+
+    /**
+     * v1.4.3: report every prayer whose time passed within the last 5
+     * minutes to [onMissedPrayer]. [day] is TODAY's cached day (the
+     * caller already rejected a stale day) — never an earlier day's
+     * times, never an invented time. Sunrise/Midnight are not prayers
+     * and are never reported (same five keys as
+     * PrayerTimes.nextPrayer). Cheap by construction: [day] is already
+     * in memory and this does no I/O at all; the listener itself
+     * dedupes via adhanLastFired, so a prayer already alerted by the
+     * alarm is a no-op there.
+     */
+    private fun checkMissedPrayers(day: PrayerTimes.Day, now: Calendar) {
+        val listener = onMissedPrayer ?: return
+        val nowMinutes = now.get(Calendar.HOUR_OF_DAY) * 60 + now.get(Calendar.MINUTE)
+        for (key in MISSED_PRAYER_KEYS) {
+            val minutes = day.time(key)?.let { PrayerTimes.parseMinutes(it) } ?: continue
+            val passedMinutes = nowMinutes - minutes
+            if (passedMinutes in 0..MISSED_WINDOW_MINUTES) {
+                listener(key, day.time(key)?.let { PrayerTimes.displayTime(it) } ?: "")
+            }
+        }
+    }
 
     /** Localized prayer name — the same string resources the Prayer
      * Times panel uses, so the language always matches TvLocale. */

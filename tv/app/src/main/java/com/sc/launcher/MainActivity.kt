@@ -1,15 +1,19 @@
 package com.sc.launcher
 
+import android.app.AlarmManager
+import android.app.AlertDialog
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.graphics.Color
 import android.graphics.Rect
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.provider.Settings
 import android.view.KeyEvent
 import android.view.View
 import android.widget.ImageView
@@ -82,6 +86,12 @@ class MainActivity : AppCompatActivity(), RemoteBus.Listener, LauncherServer.Lis
     private lateinit var overlayDim: View
     private lateinit var settingPill: View
     private lateinit var updateBadge: View
+    /** v1.4.3 UPDATE BANNER: small home notification card (see
+     * activity_main.xml) — shown only by the periodic re-check. */
+    private lateinit var updateBanner: View
+    /** View that had focus before the banner took it (BACK on the
+     * banner returns focus here). */
+    private var bannerPreviousFocus: View? = null
     // v1.4.0 SEARCH: top-bar Search pill — OK opens AppSearchActivity.
     private lateinit var searchPill: View
     private lateinit var moveHint: TextView
@@ -361,6 +371,7 @@ class MainActivity : AppCompatActivity(), RemoteBus.Listener, LauncherServer.Lis
         overlayDim = findViewById(R.id.overlayDim)
         settingPill = findViewById(R.id.settingPill)
         updateBadge = findViewById(R.id.updateBadge)
+        updateBanner = findViewById(R.id.updateBanner)
         searchPill = findViewById(R.id.searchPill)
         moveHint = findViewById(R.id.moveModeHint)
         weatherTemp = findViewById(R.id.weatherTemp)
@@ -406,6 +417,26 @@ class MainActivity : AppCompatActivity(), RemoteBus.Listener, LauncherServer.Lis
         updateBadge.setOnClickListener { openUpdateDialogFromBadge() }
         FocusHelper.attach(updateBadge, 16f)
 
+        // v1.4.3 UPDATE BANNER: OK opens the update dialog (the banner
+        // hides first, so it never sits under the dialog); BACK
+        // dismisses the banner and returns focus where it was. The
+        // click listener is the OK path — exactly like the badge, so
+        // the physical remote and the phone remote behave the same.
+        // DPAD_DOWN needs no handler here: sectionOf() reports the
+        // banner as "topbar", so navigateVertical moves to the dock.
+        updateBanner.setOnClickListener { openUpdateDialogFromBanner() }
+        FocusHelper.attach(updateBanner, 16f)
+        updateBanner.setOnKeyListener { _, keyCode, event ->
+            if (event.action == KeyEvent.ACTION_DOWN &&
+                keyCode == KeyEvent.KEYCODE_BACK
+            ) {
+                dismissUpdateBannerView()
+                true
+            } else {
+                false
+            }
+        }
+
         // Sidebar overlay navigation.
         findViewById<View>(R.id.navHome).apply {
             isSelected = true
@@ -440,6 +471,16 @@ class MainActivity : AppCompatActivity(), RemoteBus.Listener, LauncherServer.Lis
         // chain self-heals here on every launcher start, so an alarm
         // lost to a reboot, an update or a force-stop comes back.
         AdhanAlert.scheduleNext(this)
+
+        // v1.4.3 MISSED-PRAYER FALLBACK: the PrayerCountdown 30 s tick
+        // reports prayers that passed within the last 5 minutes and
+        // nothing fired for — AdhanAlert.fireMissedPrayer dedupes via
+        // adhanLastFired, so this only ever fires the banner the alarm
+        // itself missed. The tick only runs while home is visible, so
+        // the fallback can never fire over another app.
+        prayerCountdown.onMissedPrayer = { key, time ->
+            AdhanAlert.fireMissedPrayer(this, key, time)
+        }
 
         // RECEIVER_NOT_EXPORTED / the 3-arg overload need API 26+; on
         // API 21-25 use the classic 2-arg registration (same receiver,
@@ -523,6 +564,12 @@ class MainActivity : AppCompatActivity(), RemoteBus.Listener, LauncherServer.Lis
                     UpdateDialog.showAvailable(this, result.info, onLater = {
                         dismissUpdateBadge(result.info.versionCode ?: 0)
                     })
+                } else {
+                    // v1.4.3: the periodic re-check never pops a dialog —
+                    // it shows the small banner instead (the launch
+                    // check above already showed the dialog, so the
+                    // banner must NOT stack under it).
+                    maybeShowUpdateBanner(result.info)
                 }
             }
             is UpdateChecker.CheckResult.UpToDate -> {
@@ -533,6 +580,10 @@ class MainActivity : AppCompatActivity(), RemoteBus.Listener, LauncherServer.Lis
                 updateBadge.visibility = View.GONE
                 prefs.lastShownUpdateCode = 0
                 prefs.dismissedUpdateCode = 0
+                // v1.4.3: same for the banner — hide it and clear its
+                // shown-code so the next version can banner again.
+                updateBanner.visibility = View.GONE
+                prefs.updateBannerShownCode = 0
             }
             is UpdateChecker.CheckResult.Failed -> { /* silent, as before */ }
         }
@@ -564,6 +615,11 @@ class MainActivity : AppCompatActivity(), RemoteBus.Listener, LauncherServer.Lis
      * back to the dialog (see UpdateDialog.onLater). */
     private fun dismissUpdateBadge(code: Int) {
         updateBadge.visibility = View.GONE
+        // v1.4.3: "Later" also hides the banner — the user said no to
+        // this version, so neither the badge nor the banner may
+        // re-announce it (the dismissed code already blocks the badge;
+        // the banner checks it too in maybeShowUpdateBanner).
+        updateBanner.visibility = View.GONE
         if (code != 0) prefs.dismissedUpdateCode = code
         // code == 0 (semver-only release) cannot be recorded as
         // dismissed, so at least drop the in-memory pending update —
@@ -578,6 +634,165 @@ class MainActivity : AppCompatActivity(), RemoteBus.Listener, LauncherServer.Lis
         UpdateDialog.showAvailable(this, info, onLater = {
             dismissUpdateBadge(info.versionCode ?: 0)
         })
+    }
+
+    // ---------------- Update banner (v1.4.3) ----------------
+    //
+    // A SMALL dismissible notification card on the home screen, IN
+    // ADDITION to the gold badge (which is untouched). Only the
+    // periodic re-check shows it — the launch check already shows the
+    // full dialog, so the two never stack. No sound, no auto-download,
+    // no second network check: it reuses the check result it was
+    // shown from. Home-only by construction: the periodic check only
+    // runs while home is visible, and the show below re-checks that.
+
+    /** Show the banner for [info], once per available version. A
+     * version the user dismissed with "Later" never banners again,
+     * and a version already bannered is never re-announced — even if
+     * the user dismissed the card with BACK (the gold badge stays as
+     * the way back to the dialog). A release with no versionCode
+     * (semver-only) cannot be de-duplicated, so it never banners —
+     * the badge is the fallback for those. Suppressed in Kids Mode,
+     * like the badge and the auto-check. */
+    private fun maybeShowUpdateBanner(info: UpdateChecker.UpdateInfo) {
+        if (prefs.kidsMode) return
+        val code = info.versionCode ?: 0
+        if (code == 0) return
+        if (code == prefs.dismissedUpdateCode) return
+        if (code == prefs.updateBannerShownCode) return
+        // Home-visible only: never over another app or video, never
+        // while the sidebar is open (the banner would sit under it
+        // and steal focus from the nav), never while finishing.
+        if (!launcherResumed || isFinishing || isSidebarOpen()) return
+        prefs.updateBannerShownCode = code
+        // Remember what had focus so BACK on the banner can return to
+        // it. Focus is only taken when the current focus is a home
+        // view (top bar / dock): if a dialog is open on top it owns
+        // its own window's focus, so taking focus in the activity
+        // window cannot steal keys from it — the banner just waits
+        // underneath until the dialog is gone.
+        val previous = window.decorView.findFocus()
+        bannerPreviousFocus =
+            if (previous != null && previous != updateBanner) previous else null
+        updateBanner.visibility = View.VISIBLE
+        val homeFocused = previous?.let { sectionOf(it) } in listOf("topbar", "dock")
+        if (homeFocused) updateBanner.requestFocus()
+    }
+
+    /** Hide the banner without touching focus (OK path + "Later" +
+     * up-to-date clear). The remembered focus is dropped: the dialog
+     * about to open owns focus next. */
+    private fun hideUpdateBanner() {
+        updateBanner.visibility = View.GONE
+        bannerPreviousFocus = null
+    }
+
+    /** BACK on the banner: hide it and return focus where it was (or
+     * restoreFocus() when that view is gone / hidden meanwhile). */
+    private fun dismissUpdateBannerView() {
+        updateBanner.visibility = View.GONE
+        val previous = bannerPreviousFocus
+        bannerPreviousFocus = null
+        if (previous != null && previous.visibility == View.VISIBLE) {
+            previous.requestFocus()
+        } else {
+            restoreFocus()
+        }
+    }
+
+    /** OK on the banner: hide it first, then open the update dialog
+     * for the pending version (same dialog the badge opens). */
+    private fun openUpdateDialogFromBanner() {
+        hideUpdateBanner()
+        openUpdateDialogFromBadge()
+    }
+
+    // ---------------- Exact-alarm prompt (v1.4.3) ----------------
+    //
+    // On Android 12+ SCHEDULE_EXACT_ALARM is user-revocable: when it
+    // is off, AdhanAlert.setAlarm falls back to setAndAllowWhileIdle
+    // and the prayer alert may arrive a few minutes late (the
+    // missed-prayer fallback above still catches it, at most ~5 min
+    // late). This one-time prompt tells the user why and offers the
+    // system exact-alarm screen. It is shown AT MOST ONCE EVER
+    // (Prefs.adhanExactAlarmPromptShown, set the moment it shows),
+    // only when home is visible and never in Kids Mode — it opens
+    // system Settings, which must not be reachable from Kids Mode.
+    // It blocks nothing: "Not now" / Back just dismisses it.
+    private fun maybeShowExactAlarmPrompt() {
+        if (!prefs.adhanAlertEnabled || prefs.kidsMode) return
+        if (prefs.adhanExactAlarmPromptShown) return
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
+        if (!launcherResumed || isFinishing || isSidebarOpen()) return
+        val canExact = try {
+            val am = getSystemService(Context.ALARM_SERVICE) as? AlarmManager
+            am?.canScheduleExactAlarms() ?: true
+        } catch (e: Exception) {
+            true // AlarmManager unavailable: do not prompt on a guess.
+        }
+        if (canExact) return
+        prefs.adhanExactAlarmPromptShown = true
+        val container = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(32, 24, 32, 24)
+        }
+        val titleView = TextView(this).apply {
+            text = getString(R.string.adhan_exact_alarm_title)
+            setTextColor(Color.WHITE)
+            textSize = 24f
+            setPadding(8, 0, 8, 12)
+        }
+        container.addView(titleView)
+        val messageView = TextView(this).apply {
+            text = getString(R.string.adhan_exact_alarm_message)
+            setTextColor(Color.WHITE)
+            textSize = 18f
+            setPadding(8, 0, 8, 20)
+        }
+        container.addView(messageView)
+        // Same Neon dialog style as GameMode.maybeShowPrompt: rows
+        // with the glowing focus frame, first row focused on open.
+        val dialog = AlertDialog.Builder(
+            this, android.R.style.Theme_Material_Dialog_NoActionBar
+        ).setView(container).create()
+        dialog.window?.setBackgroundDrawableResource(R.drawable.card_bg)
+        val entries = listOf(
+            getString(R.string.adhan_exact_alarm_open) to {
+                try {
+                    startActivity(
+                        Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM).apply {
+                            data = Uri.fromParts("package", packageName, null)
+                        }
+                    )
+                } catch (e: Exception) {
+                    // No system screen for this (should not happen on
+                    // Android 12+): the prompt is already recorded as
+                    // shown, so this just silently does nothing.
+                }
+            },
+            getString(R.string.adhan_exact_alarm_not_now) to { }
+        )
+        var first: TextView? = null
+        for ((text, onPick) in entries) {
+            val row = TextView(this).apply {
+                this.text = text
+                setTextColor(Color.WHITE)
+                textSize = 20f
+                setPadding(24, 18, 24, 18)
+                isFocusable = true
+                isFocusableInTouchMode = true
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                )
+            }
+            FocusHelper.attach(row, 12f)
+            row.setOnClickListener { dialog.dismiss(); onPick() }
+            container.addView(row)
+            if (first == null) first = row
+        }
+        dialog.setOnShowListener { first?.requestFocus() }
+        dialog.show()
     }
 
     override fun onResume() {
@@ -624,6 +839,10 @@ class MainActivity : AppCompatActivity(), RemoteBus.Listener, LauncherServer.Lis
         // never a launch gate: the game already ran; this only opens
         // the system picture settings.
         exitedGamePkg?.let { pkg -> dockRow.post { GameMode.maybeShowPrompt(this, prefs, pkg) } }
+        // v1.4.3 EXACT-ALARM PROMPT: posted after layout like the Game
+        // Mode prompt above, so it never fights the focus restore.
+        // One-time, never nagging — see maybeShowExactAlarmPrompt.
+        dockRow.post { maybeShowExactAlarmPrompt() }
         // v1.3.6: periodic update re-check while home is visible
         // (badge-only, first run 30 min after resume).
         if (prefs.autoUpdateCheck && !prefs.kidsMode) schedulePeriodicUpdateCheck()
@@ -895,6 +1114,8 @@ class MainActivity : AppCompatActivity(), RemoteBus.Listener, LauncherServer.Lis
         // not per focus change) to pick up accent / shape / style edits.
         FocusHelper.attach(settingPill, 16f)
         FocusHelper.attach(updateBadge, 16f)
+        // v1.4.3 UPDATE BANNER: re-attach like the badge above.
+        FocusHelper.attach(updateBanner, 16f)
         // v1.4.0 SEARCH: re-attach so the pill picks up accent / shape
         // / style edits, like the Setting pill above.
         FocusHelper.attach(searchPill, 16f)
@@ -1105,6 +1326,7 @@ class MainActivity : AppCompatActivity(), RemoteBus.Listener, LauncherServer.Lis
         findViewById<View>(R.id.navCloseAll).visibility = View.GONE
         settingPill.visibility = View.GONE
         updateBadge.visibility = View.GONE // v1.3.6: no update badge for kids
+        updateBanner.visibility = View.GONE // v1.4.3: no update banner for kids either
         findViewById<View>(R.id.navHome).setOnClickListener { goHome() }
         // Add the Exit tile if not present yet.
         if (sidebar.findViewWithTag<View>("exitKids") == null) {
@@ -1389,6 +1611,7 @@ class MainActivity : AppCompatActivity(), RemoteBus.Listener, LauncherServer.Lis
                 R.id.sidebar -> return "sidebar"
                 R.id.settingPill -> return "topbar"
                 R.id.updateBadge -> return "topbar"
+                R.id.updateBanner -> return "topbar" // v1.4.3 UPDATE BANNER
                 R.id.searchPill -> return "topbar" // v1.4.0 SEARCH
                 R.id.dockRow -> return "dock"
             }
