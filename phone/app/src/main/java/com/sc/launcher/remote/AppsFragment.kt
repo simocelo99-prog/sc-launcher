@@ -233,7 +233,11 @@ class AppsFragment : Fragment() {
     // ------------------------------------------------------------ data load
 
     private fun refresh() {
-        val client = activity().makeClient()
+        // v1.2.13: capture the activity on the UI thread BEFORE the
+        // background Thread — requireActivity() after a tab switch
+        // detaches this fragment throws IllegalStateException.
+        val act = activity()
+        val client = act.makeClient()
         if (client == null) {
             // Silent no-op when not connected (v1.2.4): the top
             // connection card is the single visible state.
@@ -247,14 +251,14 @@ class AppsFragment : Fragment() {
                 } catch (e: Exception) {
                     Defaults(null, null)
                 }
-                activity().runOnUiThread {
+                act.runOnUiThread {
                     if (!isAdded) return@runOnUiThread
                     apps.clear()
                     apps.addAll(loaded)
                     adapter.notifyDataSetChanged()
                     emptyText.visibility = if (apps.isEmpty()) View.VISIBLE else View.GONE
                     // Counts line (mock): "14 apps • 3 hidden • 4 favorites".
-                    appsCounts.text = getString(
+                    appsCounts.text = act.getString(
                         R.string.apps_counts,
                         apps.size,
                         apps.count { it.hidden },
@@ -263,8 +267,9 @@ class AppsFragment : Fragment() {
                     setupDefaultsSpinners(defaults)
                 }
             } catch (e: Exception) {
-                activity().handleApiError(e)
-                activity().showToast(getString(R.string.load_failed))
+                if (!isAdded) return@Thread
+                act.handleApiError(e)
+                act.showToast(act.getString(R.string.load_failed))
             }
         }.start()
     }
@@ -311,14 +316,17 @@ class AppsFragment : Fragment() {
             ) {
                 if (!defaultsUiReady) return
                 val pkg = packages[position]
-                val client = activity().makeClient() ?: return
+                // v1.2.13: capture the activity on the UI thread.
+                val act = activity()
+                val client = act.makeClient() ?: return
                 Thread {
                     try {
                         if (pkg == null) client.clearDefault(action) else client.setDefault(action, pkg)
-                        activity().showToast(getString(R.string.default_saved))
+                        if (isAdded) act.showToast(act.getString(R.string.default_saved))
                     } catch (e: Exception) {
-                        activity().handleApiError(e)
-                        activity().showToast(getString(R.string.save_failed))
+                        if (!isAdded) return@Thread
+                        act.handleApiError(e)
+                        act.showToast(act.getString(R.string.save_failed))
                     }
                 }.start()
             }
@@ -346,7 +354,9 @@ class AppsFragment : Fragment() {
 
     /** Sends the launch (with an optional PIN) and handles PIN failures. */
     private fun launchApp(app: AppInfo, pin: String?) {
-        val client = activity().makeClient()
+        // v1.2.13: capture the activity on the UI thread.
+        val act = activity()
+        val client = act.makeClient()
         if (client == null) {
             // Silent no-op when not connected (v1.2.4): the top
             // connection card is the single visible state.
@@ -358,17 +368,20 @@ class AppsFragment : Fragment() {
                     LaunchResult.OK -> {
                         // Launched on the TV.
                     }
-                    LaunchResult.PIN_REQUIRED -> activity().runOnUiThread {
-                        if (isAdded) showPinLaunchError(app, getString(R.string.lock_pin_required))
+                    LaunchResult.PIN_REQUIRED -> act.runOnUiThread {
+                        if (isAdded) showPinLaunchError(app, act.getString(R.string.lock_pin_required))
                     }
-                    LaunchResult.WRONG_PIN -> activity().runOnUiThread {
-                        if (isAdded) showPinLaunchError(app, getString(R.string.wrong_pin))
+                    LaunchResult.WRONG_PIN -> act.runOnUiThread {
+                        if (isAdded) showPinLaunchError(app, act.getString(R.string.wrong_pin))
                     }
-                    LaunchResult.FAILED -> activity().showToast(getString(R.string.launch_failed))
+                    LaunchResult.FAILED -> {
+                        if (isAdded) act.showToast(act.getString(R.string.launch_failed))
+                    }
                 }
             } catch (e: Exception) {
-                activity().handleApiError(e)
-                activity().showToast(getString(R.string.launch_failed))
+                if (!isAdded) return@Thread
+                act.handleApiError(e)
+                act.showToast(act.getString(R.string.launch_failed))
             }
         }.start()
     }
@@ -407,46 +420,55 @@ class AppsFragment : Fragment() {
 
     /** Lock/unlock one app (POST /api/apps/lock). */
     private fun toggleLocked(app: AppInfo) {
-        val client = activity().makeClient() ?: return
+        // v1.2.13: capture the activity on the UI thread.
+        val act = activity()
+        val client = act.makeClient() ?: return
         val newValue = !app.locked
         Thread {
             try {
                 client.setLocked(app.packageName, newValue)
                 app.locked = newValue
-                activity().runOnUiThread { adapter.notifyDataSetChanged() }
+                act.runOnUiThread { if (isAdded) adapter.notifyDataSetChanged() }
             } catch (e: Exception) {
-                activity().handleApiError(e)
-                activity().showToast(getString(R.string.save_failed))
+                if (!isAdded) return@Thread
+                act.handleApiError(e)
+                act.showToast(act.getString(R.string.save_failed))
             }
         }.start()
     }
 
     private fun toggleFavorite(app: AppInfo) {
-        val client = activity().makeClient() ?: return
+        // v1.2.13: capture the activity on the UI thread.
+        val act = activity()
+        val client = act.makeClient() ?: return
         val newValue = !app.favorite
         Thread {
             try {
                 client.setFavorite(app.packageName, newValue)
                 app.favorite = newValue
-                activity().runOnUiThread { adapter.notifyDataSetChanged() }
+                act.runOnUiThread { if (isAdded) adapter.notifyDataSetChanged() }
             } catch (e: Exception) {
-                activity().handleApiError(e)
-                activity().showToast(getString(R.string.save_failed))
+                if (!isAdded) return@Thread
+                act.handleApiError(e)
+                act.showToast(act.getString(R.string.save_failed))
             }
         }.start()
     }
 
     private fun toggleHidden(app: AppInfo) {
-        val client = activity().makeClient() ?: return
+        // v1.2.13: capture the activity on the UI thread.
+        val act = activity()
+        val client = act.makeClient() ?: return
         val newValue = !app.hidden
         Thread {
             try {
                 client.setHidden(app.packageName, newValue)
                 app.hidden = newValue
-                activity().runOnUiThread { adapter.notifyDataSetChanged() }
+                act.runOnUiThread { if (isAdded) adapter.notifyDataSetChanged() }
             } catch (e: Exception) {
-                activity().handleApiError(e)
-                activity().showToast(getString(R.string.save_failed))
+                if (!isAdded) return@Thread
+                act.handleApiError(e)
+                act.showToast(act.getString(R.string.save_failed))
             }
         }.start()
     }
@@ -461,14 +483,17 @@ class AppsFragment : Fragment() {
     }
 
     private fun postOrder() {
-        val client = activity().makeClient() ?: return
+        // v1.2.13: capture the activity on the UI thread.
+        val act = activity()
+        val client = act.makeClient() ?: return
         val order = apps.map { it.packageName }
         Thread {
             try {
                 client.setOrder(order)
             } catch (e: Exception) {
-                activity().handleApiError(e)
-                activity().showToast(getString(R.string.save_failed))
+                if (!isAdded) return@Thread
+                act.handleApiError(e)
+                act.showToast(act.getString(R.string.save_failed))
             }
         }.start()
     }
@@ -498,11 +523,13 @@ class AppsFragment : Fragment() {
             showSystemAppInfo(app)
             return
         }
-        val client = activity().makeClient() ?: return
+        // v1.2.13: capture the activity on the UI thread.
+        val act = activity()
+        val client = act.makeClient() ?: return
         Thread {
             try {
-                val code = resolveTvVersionCode(client)
-                activity().runOnUiThread {
+                val code = resolveTvVersionCode(client, act)
+                act.runOnUiThread {
                     if (!isAdded) return@runOnUiThread
                     if (code == null || code < MIN_TV_VERSION_CODE_FOR_UNINSTALL) {
                         showTvTooOldForUninstall()
@@ -511,8 +538,9 @@ class AppsFragment : Fragment() {
                     }
                 }
             } catch (e: Exception) {
-                activity().handleApiError(e)
-                activity().showToast(getString(R.string.save_failed))
+                if (!isAdded) return@Thread
+                act.handleApiError(e)
+                act.showToast(act.getString(R.string.save_failed))
             }
         }.start()
     }
@@ -523,12 +551,14 @@ class AppsFragment : Fragment() {
      * never downgrades); otherwise a live ping, recorded for later
      * via UpdateChecker.recordTvVersion, so the next tap is instant.
      * Throws when the ping itself fails (unreachable TV).
+     * v1.2.13: takes the Context as a parameter — this runs on a
+     * background thread, where requireContext() throws if detached.
      */
-    private fun resolveTvVersionCode(client: TvClient): Int? {
-        val stored = UpdateChecker.getLastKnownTvVersionCode(requireContext())
+    private fun resolveTvVersionCode(client: TvClient, context: Context): Int? {
+        val stored = UpdateChecker.getLastKnownTvVersionCode(context)
         if (stored >= MIN_TV_VERSION_CODE_FOR_UNINSTALL) return stored
         val pingJson = client.ping()
-        UpdateChecker.recordTvVersion(requireContext(), pingJson)
+        UpdateChecker.recordTvVersion(context, pingJson)
         val live = pingJson.optInt("versionCode", -1)
         return if (live > 0) live else null
     }
@@ -556,7 +586,10 @@ class AppsFragment : Fragment() {
             .setTitle(getString(R.string.uninstall_title, app.label))
             .setMessage(R.string.uninstall_message)
             .setPositiveButton(R.string.uninstall) { _, _ ->
-                val client = activity().makeClient() ?: return@setPositiveButton
+                // v1.2.13: capture the activity on the UI thread
+                // (this dialog-button callback runs on it).
+                val act = activity()
+                val client = act.makeClient() ?: return@setPositiveButton
                 Thread {
                     try {
                         // HONEST LIMIT: POST /api/apps/uninstall always
@@ -572,16 +605,21 @@ class AppsFragment : Fragment() {
                         // never claims success.
                         val sent = client.requestUninstall(app.packageName)
                         if (!sent) {
-                            activity().showToast(getString(R.string.uninstall_failed))
+                            if (!isAdded) return@Thread
+                            act.showToast(act.getString(R.string.uninstall_failed))
                             return@Thread
                         }
-                        activity().showToast(getString(R.string.uninstall_sent))
+                        if (isAdded) act.showToast(act.getString(R.string.uninstall_sent))
                         // The list refreshes after the user confirms on the TV.
                         Thread.sleep(UNINSTALL_REFRESH_DELAY_MS)
-                        refresh()
+                        // v1.2.13: refresh() must run on the UI thread
+                        // (it captures the activity up front) — never
+                        // call it straight from this background thread.
+                        act.runOnUiThread { if (isAdded) refresh() }
                     } catch (e: Exception) {
-                        activity().handleApiError(e)
-                        activity().showToast(getString(R.string.uninstall_failed))
+                        if (!isAdded) return@Thread
+                        act.handleApiError(e)
+                        act.showToast(act.getString(R.string.uninstall_failed))
                     }
                 }.start()
             }

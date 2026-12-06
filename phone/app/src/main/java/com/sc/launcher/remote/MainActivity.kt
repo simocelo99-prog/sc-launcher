@@ -60,7 +60,14 @@ class MainActivity : AppCompatActivity() {
     private lateinit var tabSendApk: Button
 
     private val discovered = linkedMapOf<String, TvDevice>()
-    private var currentTab = TAB_REMOTE
+    // v1.2.13: -1 (no tab yet), NOT TAB_REMOTE — onCreate's first
+    // showTab(TAB_REMOTE) must run, so the same-tab guard in showTab
+    // must not treat the initial tab as already shown.
+    private var currentTab = -1
+    /** The pairing dialog, if one is showing — never stack two
+     *  identical pairing dialogs (v1.2.13: rapid 401s from several
+     *  fragments used to open one dialog each). */
+    private var pairDialog: AlertDialog? = null
 
     // In-app self-update (v1.2.0): the release waiting for the one-time
     // "Install unknown apps" grant, and the download-cancel flag (set on
@@ -270,6 +277,10 @@ class MainActivity : AppCompatActivity() {
     // ------------------------------------------------------------------ tabs
 
     private fun showTab(tab: Int) {
+        // v1.2.13: re-tapping the active tab is a no-op — recreating
+        // the fragment on every tap detached the old one mid-fetch
+        // and crashed the app (APPS tab tapped 2-3x fast).
+        if (tab == currentTab) return
         currentTab = tab
         tabRemote.isSelected = tab == TAB_REMOTE
         tabApps.isSelected = tab == TAB_APPS
@@ -921,11 +932,13 @@ class MainActivity : AppCompatActivity() {
     // -------------------------------------------------------------- pairing
 
     private fun showPairDialog(device: TvDevice) {
+        // v1.2.13: never stack two identical pairing dialogs.
+        if (pairDialog?.isShowing == true) return
         val input = EditText(this).apply {
             hint = getString(R.string.pair_hint)
             inputType = InputType.TYPE_CLASS_NUMBER
         }
-        AlertDialog.Builder(this)
+        pairDialog = AlertDialog.Builder(this)
             .setTitle(getString(R.string.pair_title, device.displayName))
             .setMessage(R.string.pair_message)
             .setView(input)
@@ -939,6 +952,7 @@ class MainActivity : AppCompatActivity() {
             }
             .setNegativeButton(R.string.cancel, null)
             .setCancelable(false)
+            .setOnDismissListener { pairDialog = null }
             .show()
     }
 

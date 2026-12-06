@@ -226,14 +226,16 @@ class RemoteFragment : Fragment() {
      */
     private fun fetchRealVolume() {
         if (!isAdded) return
-        val client = activity().makeClient() ?: return
+        // v1.2.13: capture the activity on the UI thread.
+        val act = activity()
+        val client = act.makeClient() ?: return
         Thread {
             val info = try {
                 client.getVolume()
             } catch (e: Exception) {
                 null
             }
-            activity().runOnUiThread {
+            act.runOnUiThread {
                 if (!isAdded) return@runOnUiThread
                 if (info == null) {
                     hasRealVolume = false
@@ -243,7 +245,7 @@ class RemoteFragment : Fragment() {
                     volLevel = (info.volumePercent * VOLUME_STEPS / 100)
                         .coerceIn(0, VOLUME_STEPS)
                     volBar.progress = info.volumePercent
-                    volLabel.text = getString(R.string.volume_level, info.volumePercent)
+                    volLabel.text = act.getString(R.string.volume_level, info.volumePercent)
                 }
             }
         }.start()
@@ -257,7 +259,9 @@ class RemoteFragment : Fragment() {
      * Tapping one launches it on the TV (PIN prompt for locked apps).
      */
     private fun loadQuickLaunch() {
-        val client = activity().makeClient() ?: return
+        // v1.2.13: capture the activity on the UI thread.
+        val act = activity()
+        val client = act.makeClient() ?: return
         Thread {
             try {
                 val loaded = client.getApps()
@@ -267,7 +271,7 @@ class RemoteFragment : Fragment() {
                     if (row.any { it.packageName == pkg }) continue
                     loaded.firstOrNull { it.packageName == pkg }?.let { row.add(it) }
                 }
-                activity().runOnUiThread {
+                act.runOnUiThread {
                     if (!isAdded) return@runOnUiThread
                     quickApps.clear()
                     quickApps.addAll(row.take(8))
@@ -289,7 +293,9 @@ class RemoteFragment : Fragment() {
     }
 
     private fun launchQuickApp(app: AppInfo, pin: String?) {
-        val client = activity().makeClient()
+        // v1.2.13: capture the activity on the UI thread.
+        val act = activity()
+        val client = act.makeClient()
         if (client == null) {
             return
         }
@@ -298,15 +304,16 @@ class RemoteFragment : Fragment() {
                 when (client.launchDetailed(app.packageName, pin)) {
                     LaunchResult.OK -> { /* Launched on the TV. */ }
                     LaunchResult.PIN_REQUIRED ->
-                        activity().showToast(getString(R.string.lock_pin_required))
+                        if (isAdded) act.showToast(act.getString(R.string.lock_pin_required))
                     LaunchResult.WRONG_PIN ->
-                        activity().showToast(getString(R.string.wrong_pin))
+                        if (isAdded) act.showToast(act.getString(R.string.wrong_pin))
                     LaunchResult.FAILED ->
-                        activity().showToast(getString(R.string.launch_failed))
+                        if (isAdded) act.showToast(act.getString(R.string.launch_failed))
                 }
             } catch (e: Exception) {
-                activity().handleApiError(e)
-                activity().showToast(getString(R.string.launch_failed))
+                if (!isAdded) return@Thread
+                act.handleApiError(e)
+                act.showToast(act.getString(R.string.launch_failed))
             }
         }.start()
     }
@@ -351,7 +358,9 @@ class RemoteFragment : Fragment() {
      *    2026-12-07: exactly that happened).
      */
     private fun onPowerButton() {
-        val client = activity().makeClient()
+        // v1.2.13: capture the activity on the UI thread.
+        val act = activity()
+        val client = act.makeClient()
         if (client == null) {
             return
         }
@@ -362,30 +371,30 @@ class RemoteFragment : Fragment() {
                 // v1.2.8: the same ping refreshes the version line
                 // under the connection card.
                 val pingJson = client.ping()
-                UpdateChecker.recordTvVersion(activity(), pingJson)
-                if (isAdded) activity().updateTvVersionDisplay(pingJson)
+                UpdateChecker.recordTvVersion(act, pingJson)
+                if (isAdded) act.updateTvVersionDisplay(pingJson)
                 true
             } catch (e: Exception) {
                 false
             }
             if (!reachable) {
-                activity().runOnUiThread { if (isAdded) startIrWake() }
+                act.runOnUiThread { if (isAdded) startIrWake() }
                 return@Thread
             }
             val result = try {
                 client.powerOff()
             } catch (e: Exception) {
-                activity().handleApiError(e)
+                if (isAdded) act.handleApiError(e)
                 PowerOffResult.FAILED
             }
             when (result) {
                 PowerOffResult.OK -> {
                     // The TV screen goes off; nothing further to do.
                 }
-                PowerOffResult.ADMIN_INACTIVE -> activity().runOnUiThread {
+                PowerOffResult.ADMIN_INACTIVE -> act.runOnUiThread {
                     if (isAdded) showPowerAdminGuidance()
                 }
-                PowerOffResult.FAILED -> activity().runOnUiThread {
+                PowerOffResult.FAILED -> act.runOnUiThread {
                     // v1.4.11: a failed network power-off is NEVER the
                     // end of the story — fall through to the IR wake.
                     // The TV may be asleep with its server alive, or
@@ -466,6 +475,10 @@ class RemoteFragment : Fragment() {
      */
     private fun attemptIrWake() {
         val appContext = requireContext().applicationContext
+        // v1.2.13: capture the activity on the UI thread — this loop
+        // runs 12-15 s on a background thread, long past any tab
+        // switch that detaches this fragment.
+        val act = activity()
         Thread {
             var wokeIndex = -1
             for (index in irWakeIndex until SharpIrCodes.WAKE_CODES.size) {
@@ -473,7 +486,7 @@ class RemoteFragment : Fragment() {
                 val code = SharpIrCodes.WAKE_CODES[index]
                 val sent = IrPower.transmit(appContext, code)
                 Log.d(TAG, "IR wake: transmitting ${code.id} (${code.description}) -> sent=$sent")
-                activity().showToast(getString(R.string.ir_sending_code, code.description))
+                if (isAdded) act.showToast(act.getString(R.string.ir_sending_code, code.description))
                 // The TV needs a moment to wake and rejoin Wi-Fi.
                 try {
                     Thread.sleep(IR_WAKE_WAIT_MS)
@@ -481,7 +494,7 @@ class RemoteFragment : Fragment() {
                     irWakeInProgress = false
                     return@Thread
                 }
-                val client = activity().makeClient()
+                val client = act.makeClient()
                 val awake = client != null && try {
                     // v1.4.3: a successful ping also learns the TV's
                     // installed version (for TV update notifications).
@@ -489,7 +502,7 @@ class RemoteFragment : Fragment() {
                     // under the connection card.
                     val pingJson = client.ping()
                     UpdateChecker.recordTvVersion(appContext, pingJson)
-                    if (isAdded) activity().updateTvVersionDisplay(pingJson)
+                    if (isAdded) act.updateTvVersionDisplay(pingJson)
                     true
                 } catch (e: Exception) {
                     false
@@ -499,7 +512,7 @@ class RemoteFragment : Fragment() {
                     break
                 }
             }
-            activity().runOnUiThread {
+            act.runOnUiThread {
                 if (!isAdded) {
                     irWakeInProgress = false
                     return@runOnUiThread
@@ -508,7 +521,7 @@ class RemoteFragment : Fragment() {
                 if (wokeIndex >= 0) {
                     IrPower.saveVariantIndex(requireContext(), wokeIndex)
                     Log.d(TAG, "IR wake: TV answered after ${SharpIrCodes.WAKE_CODES[wokeIndex].id}")
-                    activity().showToast(getString(R.string.ir_tv_awake))
+                    act.showToast(act.getString(R.string.ir_tv_awake))
                 } else {
                     Log.d(TAG, "IR wake: exhausted all ${SharpIrCodes.WAKE_CODES.size} codes, TV never answered")
                     AlertDialog.Builder(requireContext())
@@ -530,23 +543,26 @@ class RemoteFragment : Fragment() {
      * not flip the connection status, so no handleApiError() here.
      */
     private fun onSourceButton() {
-        val client = activity().makeClient()
+        // v1.2.13: capture the activity on the UI thread.
+        val act = activity()
+        val client = act.makeClient()
         if (client == null) {
             return
         }
         Thread {
             try {
                 val inputs = client.getInputs()
-                activity().runOnUiThread {
+                act.runOnUiThread {
                     if (!isAdded) return@runOnUiThread
                     if (inputs.isEmpty()) {
-                        activity().showToast(getString(R.string.source_empty))
+                        act.showToast(act.getString(R.string.source_empty))
                     } else {
                         showInputPicker(client, inputs)
                     }
                 }
             } catch (e: Exception) {
-                activity().showToast(getString(R.string.source_unsupported))
+                if (!isAdded) return@Thread
+                act.showToast(act.getString(R.string.source_unsupported))
             }
         }.start()
     }
@@ -557,6 +573,9 @@ class RemoteFragment : Fragment() {
             .setTitle(R.string.source_title)
             .setItems(labels) { _, which ->
                 val input = inputs[which]
+                // v1.2.13: capture the activity on the UI thread
+                // (this picker-item callback runs on it).
+                val act = activity()
                 Thread {
                     try {
                         // The real input id is sent — never the label.
@@ -566,20 +585,21 @@ class RemoteFragment : Fragment() {
                         // so it must never claim a completed switch.
                         when (client.switchInput(input.id)) {
                             InputSwitchResult.OK ->
-                                activity().showToast(
-                                    getString(R.string.source_switched, input.label)
+                                if (isAdded) act.showToast(
+                                    act.getString(R.string.source_switched, input.label)
                                 )
                             InputSwitchResult.FALLBACK_OSD ->
                                 // The TV opened its own source-picker
                                 // OSD: the user picks the input there.
-                                activity().showToast(
-                                    getString(R.string.source_pick_on_tv)
+                                if (isAdded) act.showToast(
+                                    act.getString(R.string.source_pick_on_tv)
                                 )
                             InputSwitchResult.FAILED ->
-                                activity().showToast(getString(R.string.source_failed))
+                                if (isAdded) act.showToast(act.getString(R.string.source_failed))
                         }
                     } catch (e: Exception) {
-                        activity().showToast(getString(R.string.source_failed))
+                        if (!isAdded) return@Thread
+                        act.showToast(act.getString(R.string.source_failed))
                     }
                 }.start()
             }
