@@ -287,9 +287,9 @@ class Prefs(context: Context) {
     var toneEnabled: Boolean
         get() = sp.getBoolean(KEY_TONE_ENABLED, true)
         set(v) = sp.edit().putBoolean(KEY_TONE_ENABLED, v).apply()
-    /** Tone style: "soft" | "classic" | "pop" (names only, like the
-     *  color names — the WAV lives in res/raw, never in the label).
-     *  Unknown value -> "soft". */
+    /** Tone style: "soft" | "classic" | "pop" | "calm" | "gentle"
+     *  (names only, like the color names — the WAV lives in res/raw,
+     *  never in the label). Unknown value -> "soft". */
     var toneStyle: String
         get() = sp.getString(KEY_TONE_STYLE, ToneSounds.DEFAULT_STYLE)
             ?.takeIf { it in ToneSounds.STYLES } ?: ToneSounds.DEFAULT_STYLE

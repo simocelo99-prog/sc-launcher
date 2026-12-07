@@ -678,6 +678,34 @@
                     android:layout_marginStart="10dp" />
             </LinearLayout>
 
+            <!-- v1.4.23 SYSTEM QUICK MENU: the launcher's equivalent
+                 of the Sharp TV's MENU list (Picture Mode / Dolby
+                 Sound Mode / Sleep Timer / Source / More) — opens
+                 SystemQuickMenuActivity. Hidden in Kids Mode with
+                 the rest of the sidebar. -->
+            <LinearLayout
+                android:id="@+id/navSysMenu"
+                style="@style/NavItem"
+                android:paddingStart="12dp"
+                android:paddingEnd="8dp"
+                android:layout_marginTop="12dp">
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="☰"
+                    android:textColor="@color/white"
+                    android:textSize="24sp" />
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/sys_quick_menu"
+                    android:textColor="@color/white"
+                    android:textSize="17sp"
+                    android:maxLines="1"
+                    android:ellipsize="end"
+                    android:layout_marginStart="10dp" />
+            </LinearLayout>
+
             <!-- v1.3.8 PRAYER TIMES: today's times for Cairo (Aladhan
                  API, method 5) — opens PrayerTimesActivity. -->
             <LinearLayout

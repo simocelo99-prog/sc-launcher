@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- System quick menu (v1.4.23) — Arabic. -->
+    <string name="sys_quick_menu">قائمة النظام</string>
+    <string name="sysmenu_sound_mode">وضع صوت دولبي</string>
+    <string name="sysmenu_source">المصدر</string>
+    <string name="sysmenu_more">المزيد</string>
+    <string name="sysmenu_switching_to">جارٍ التبديل إلى %1$s…</string>
+    <string name="sysmenu_source_osd">اختار المصدر من الشاشة — ولو القايمة مفتحتش، دوس زرار INPUT في الريموت</string>
+    <string name="sysmenu_source_unavailable">مقدرش أفتح قايمة المصادر على الشاشة دي — دوس زرار INPUT في الريموت</string>
+</resources>

@@ -8,4 +8,7 @@
     <string name="tone_style_soft">هادئ</string>
     <string name="tone_style_classic">كلاسيكي</string>
     <string name="tone_style_pop">بوب</string>
+    <!-- v1.4.23: "هادئ" is already Soft's name, so Calm is "هادئ جدًا". -->
+    <string name="tone_style_calm">هادئ جدًا</string>
+    <string name="tone_style_gentle">لطيف</string>
 </resources>

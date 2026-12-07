@@ -8,4 +8,8 @@
     <string name="tone_style_soft">Soft</string>
     <string name="tone_style_classic">Classic</string>
     <string name="tone_style_pop">Pop</string>
+    <!-- v1.4.23: the calm ones — quieter WAVs + lower playback
+         volume/pitch (see ToneSounds.volumeScaleFor/rateScaleFor). -->
+    <string name="tone_style_calm">Calm</string>
+    <string name="tone_style_gentle">Gentle</string>
 </resources>

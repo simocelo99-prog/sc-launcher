@@ -197,6 +197,16 @@
             android:screenOrientation="landscape"
             android:theme="@style/Theme.SCLauncher" />
 
+        <!-- System quick menu (v1.4.23): the launcher's own
+             equivalent of the Sharp TV's MENU quick menu (Picture
+             Mode / Dolby Sound Mode / Sleep Timer / Source / More).
+             Internal only, never exported. -->
+        <activity
+            android:name=".SystemQuickMenuActivity"
+            android:exported="false"
+            android:screenOrientation="landscape"
+            android:theme="@style/Theme.SCLauncher" />
+
         <activity
             android:name=".PrayerTimesActivity"
             android:exported="false"

@@ -557,7 +557,9 @@ class SettingsActivity : AppCompatActivity(), RemoteBus.Listener {
         for ((style, labelRes) in listOf(
             "soft" to R.string.tone_style_soft,
             "classic" to R.string.tone_style_classic,
-            "pop" to R.string.tone_style_pop
+            "pop" to R.string.tone_style_pop,
+            "calm" to R.string.tone_style_calm,
+            "gentle" to R.string.tone_style_gentle
         )) {
             optionRow(getString(labelRes), prefs.toneStyle == style) {
                 prefs.toneStyle = style

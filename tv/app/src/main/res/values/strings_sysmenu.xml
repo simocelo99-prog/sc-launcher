@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- System quick menu (v1.4.23) — the launcher's own equivalent of
+     the Sharp TV's MENU quick menu (photo 200455_13_awgr.jpg):
+     Picture Mode / Dolby Sound Mode / Sleep Timer / Source / More.
+     The launcher cannot open Sharp's proprietary menu (no intent
+     exists for it), so this is a from-scratch panel with the same
+     items. English is the fallback; Arabic lives in
+     res/values-ar/strings_sysmenu.xml with the SAME names.
+     Picture Mode and Sleep timer reuse their existing strings
+     (qc_picture_mode_label, sleep_timer_title). -->
+<resources>
+    <string name="sys_quick_menu">System menu</string>
+    <string name="sysmenu_sound_mode">Dolby Sound Mode</string>
+    <string name="sysmenu_source">Source</string>
+    <string name="sysmenu_more">More</string>
+    <string name="sysmenu_switching_to">Switching to %1$s…</string>
+    <string name="sysmenu_source_osd">Pick the input on the TV — if the picker doesn\'t open, use the INPUT button on the remote</string>
+    <string name="sysmenu_source_unavailable">Couldn\'t open the source picker on this TV — use the INPUT button on the remote</string>
+</resources>

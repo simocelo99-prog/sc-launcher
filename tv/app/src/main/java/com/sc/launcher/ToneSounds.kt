@@ -39,8 +39,11 @@ object ToneSounds {
     enum class Action { MOVE, SELECT, BACK, MENU }
 
     /** Styles, in order — the names shown in Settings (names only,
-     *  same rule as the color names). "soft" is the default. */
-    val STYLES = listOf("soft", "classic", "pop")
+     *  same rule as the color names). "soft" is the default. v1.4.23
+     *  adds the two calm ones he asked for ("اصوات هادئه"): "calm"
+     *  is the quietest (low 440 Hz blip + volume/rate scale below)
+     *  and "gentle" sits between calm and soft. */
+    val STYLES = listOf("soft", "classic", "pop", "calm", "gentle")
     const val DEFAULT_STYLE = "soft"
 
     private const val MOVE_THROTTLE_MS = 60L
@@ -67,6 +70,8 @@ object ToneSounds {
     private fun resFor(style: String): Int = when (style) {
         "classic" -> R.raw.tone_classic
         "pop" -> R.raw.tone_pop
+        "calm" -> R.raw.tone_calm
+        "gentle" -> R.raw.tone_gentle
         else -> R.raw.tone_soft
     }
 
@@ -80,6 +85,25 @@ object ToneSounds {
     private fun volumeFor(action: Action): Float = when (action) {
         Action.MOVE -> 0.5f
         else -> 0.65f
+    }
+
+    /**
+     * v1.4.23 calm styles: the WAVs are already quieter, and the
+     * playback itself is scaled down too — "calm" plays at 60%
+     * volume and 0.9x pitch, "gentle" at 80% / 0.95x — so the calm
+     * styles stay unobtrusive on every action. The SoundPool rate
+     * is clamped to its 0.5–2.0 range in [playLoaded].
+     */
+    private fun volumeScaleFor(style: String): Float = when (style) {
+        "calm" -> 0.6f
+        "gentle" -> 0.8f
+        else -> 1.0f
+    }
+
+    private fun rateScaleFor(style: String): Float = when (style) {
+        "calm" -> 0.9f
+        "gentle" -> 0.95f
+        else -> 1.0f
     }
 
     /** Preload the current style's sound (MainActivity / Settings
@@ -136,7 +160,10 @@ object ToneSounds {
         try {
             val p = pool ?: return
             if (soundId == 0) return
-            p.play(soundId, volumeFor(action), volumeFor(action), 1, 0, rateFor(action))
+            val style = loadedStyle ?: DEFAULT_STYLE
+            val volume = (volumeFor(action) * volumeScaleFor(style)).coerceIn(0f, 1f)
+            val rate = (rateFor(action) * rateScaleFor(style)).coerceIn(0.5f, 2.0f)
+            p.play(soundId, volume, volume, 1, 0, rate)
         } catch (e: Exception) {
             // Silence, never a crash.
         }

@@ -445,7 +445,7 @@ class MainActivity : AppCompatActivity(), RemoteBus.Listener, LauncherServer.Lis
     private val sidebarIds = setOf(
         R.id.navHome, R.id.navIptv, R.id.navApps,
         R.id.navHidden, R.id.navUpdate, R.id.navAbout,
-        R.id.navQuick, R.id.navSettings,
+        R.id.navQuick, R.id.navSysMenu, R.id.navSettings,
         R.id.navPrayer, R.id.navSystem
     )
 
@@ -578,6 +578,9 @@ class MainActivity : AppCompatActivity(), RemoteBus.Listener, LauncherServer.Lis
         findViewById<View>(R.id.navUpdate).setOnClickListener { openUpdateFromSidebar() }
         findViewById<View>(R.id.navAbout).setOnClickListener { openAboutDialog() }
         findViewById<View>(R.id.navQuick).setOnClickListener { openQuickControl() }
+        // v1.4.23 SYSTEM QUICK MENU: the Sharp MENU equivalent
+        // (Picture Mode / Sound Mode / Sleep Timer / Source / More).
+        findViewById<View>(R.id.navSysMenu).setOnClickListener { openSystemQuickMenu() }
         // v1.3.8 PRAYER TIMES: opens the Cairo prayer-times panel.
         findViewById<View>(R.id.navPrayer).setOnClickListener { openPrayerTimes() }
         findViewById<View>(R.id.navSettings).setOnClickListener { openSettings() }
@@ -1667,6 +1670,7 @@ class MainActivity : AppCompatActivity(), RemoteBus.Listener, LauncherServer.Lis
         findViewById<View>(R.id.navUpdate).visibility = View.GONE // v1.4.10
         findViewById<View>(R.id.navAbout).visibility = View.GONE // v1.4.10
         findViewById<View>(R.id.navQuick).visibility = View.GONE
+        findViewById<View>(R.id.navSysMenu).visibility = View.GONE // v1.4.23
         findViewById<View>(R.id.navPrayer).visibility = View.GONE
         findViewById<View>(R.id.navSettings).visibility = View.GONE
         findViewById<View>(R.id.navSystem).visibility = View.GONE
@@ -1715,6 +1719,7 @@ class MainActivity : AppCompatActivity(), RemoteBus.Listener, LauncherServer.Lis
         findViewById<View>(R.id.navUpdate).visibility = View.VISIBLE // v1.4.10
         findViewById<View>(R.id.navAbout).visibility = View.VISIBLE // v1.4.10
         findViewById<View>(R.id.navQuick).visibility = View.VISIBLE
+        findViewById<View>(R.id.navSysMenu).visibility = View.VISIBLE // v1.4.23
         findViewById<View>(R.id.navPrayer).visibility = View.VISIBLE
         findViewById<View>(R.id.navSettings).visibility = View.VISIBLE
         findViewById<View>(R.id.navSystem).visibility = View.VISIBLE
@@ -1993,6 +1998,8 @@ class MainActivity : AppCompatActivity(), RemoteBus.Listener, LauncherServer.Lis
 
     private fun openSettings() = startActivity(Intent(this, SettingsActivity::class.java))
     private fun openQuickControl() = startActivity(Intent(this, QuickControlActivity::class.java))
+    /** v1.4.23: the system quick menu (Sharp MENU equivalent). */
+    private fun openSystemQuickMenu() = startActivity(Intent(this, SystemQuickMenuActivity::class.java))
     private fun openPrayerTimes() = startActivity(Intent(this, PrayerTimesActivity::class.java))
 
     /** v1.4.7: the TV's own Android Settings app — the launcher only
@@ -2349,11 +2356,17 @@ class MainActivity : AppCompatActivity(), RemoteBus.Listener, LauncherServer.Lis
      * would otherwise reach here underneath a dialog, exactly as
      * [handleDigitShortcut] guards. v1.4.15: when no dock tile is
      * focused (top bar, banner, sidebar) this no longer declines
-     * silently — it falls back to [openFallbackTileMenu] (last
+     * silently — it fell back to [openFallbackTileMenu] (last
      * focused dock tile, first tile if none), so MENU on home always
-     * does something visible; only an empty dock shows a toast
-     * instead. The key is consumed either way and never reaches
-     * PhoneWindow's silent swallow.
+     * did something visible. v1.4.23: that fallback is replaced by
+     * the SYSTEM QUICK MENU ([SystemQuickMenuActivity]) — the user
+     * showed us the Sharp TV's own MENU list (Picture Mode / Dolby
+     * Sound Mode / Sleep Timer / Source / More) and said that is
+     * what he wants, so MENU with no tile focused now opens the
+     * launcher's equivalent panel instead of a tile menu. The key
+     * is consumed either way and never reaches PhoneWindow's silent
+     * swallow. [openFallbackTileMenu] itself is unchanged and still
+     * serves the Settings-screen MENU handoff ([pendingFirstTileMenu]).
      * Inside Live TV / any other app this is NOT fixable on this TV
      * (Sharp Android TV 11 / API 30 — no global key injection;
      * AccessibilityService.dispatchKeyEvent needs API 33,
@@ -2376,10 +2389,12 @@ class MainActivity : AppCompatActivity(), RemoteBus.Listener, LauncherServer.Lis
             }
             v = v.parent as? View
         }
-        // v1.4.15 fallback: no tile focused — open the last focused
-        // dock tile's menu (first tile if none) instead of dying
-        // silently (see KDoc above).
-        return openFallbackTileMenu()
+        // v1.4.23: no tile focused — open the system quick menu
+        // (the launcher's equivalent of the Sharp TV's MENU list)
+        // instead of the old v1.4.15 fallback tile menu. A tile
+        // focus still opens that tile's menu above, unchanged.
+        openSystemQuickMenu()
+        return true
     }
 
     /**
