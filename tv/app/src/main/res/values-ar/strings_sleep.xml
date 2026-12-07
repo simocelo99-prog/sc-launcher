@@ -8,6 +8,9 @@
     <string name="sleep_timer_row_off">مؤقت النوم: متوقف</string>
     <string name="sleep_timer_row_left">مؤقت النوم: متبقٍّ %1$s</string>
     <string name="sleep_timer_remaining_min">%1$d دقيقة</string>
+    <!-- v1.4.20: value-only text for the redesigned Quick Control row. -->
+    <string name="sleep_timer_value_off">متوقف</string>
+    <string name="sleep_timer_value_left">متبقٍّ %1$s</string>
     <string name="sleep_timer_started">تم تشغيل مؤقت النوم: %1$s — سيتم إطفاء الشاشة عند انتهائه</string>
     <string name="sleep_timer_cancelled">تم إيقاف مؤقت النوم</string>
     <string name="sleep_timer_already_off">مؤقت النوم متوقف بالفعل</string>

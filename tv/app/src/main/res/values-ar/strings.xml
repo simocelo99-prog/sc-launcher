@@ -393,6 +393,24 @@
     <string name="quick_mute">كتم / إلغاء الكتم</string>
     <string name="quick_open_display_settings">فتح إعدادات العرض / الشاشة</string>
     <string name="quick_brightness_hint">السطوع: اضغط على الصف أعلاه للسماح لـ SC Launcher بتغييره، أو استخدم إعدادات العرض.</string>
+    <!-- Quick Control redesign (v1.4.20): compact opaque card, real sliders. -->
+    <string name="qc_section_connection">الاتصال</string>
+    <string name="qc_section_sound">الصوت</string>
+    <string name="qc_section_screen">الشاشة</string>
+    <string name="qc_section_quick_actions">إجراءات سريعة</string>
+    <string name="qc_back_to_close">رجوع للإغلاق</string>
+    <string name="qc_keys_hint">↑ ↓ للتنقل · ← → لضبط المنزلقات · OK للاختيار</string>
+    <string name="qc_wifi_label">Wi-Fi</string>
+    <string name="qc_volume_label">مستوى الصوت</string>
+    <string name="qc_brightness_label">السطوع</string>
+    <string name="qc_picture_mode_label">وضع الصورة</string>
+    <string name="qc_opens_system_settings">يفتح إعدادات النظام</string>
+    <string name="qc_toggle_on">مفعّل</string>
+    <string name="qc_toggle_off">متوقف</string>
+    <string name="qc_wifi_not_connected">غير متصل</string>
+    <string name="qc_wifi_unavailable">غير متوفر</string>
+    <string name="qc_sound_on">الصوت يعمل</string>
+    <string name="qc_muted">مكتوم</string>
     <string name="wifi_unavailable">الواي فاي: غير متوفر على هذا الجهاز</string>
     <string name="wifi_off_try_on">الواي فاي: متوقف  —  اضغط OK لمحاولة تشغيله</string>
     <string name="wifi_on_named">الواي فاي: يعمل — %1$s  (اضغط OK لمحاولة إيقافه)</string>

@@ -3,11 +3,14 @@ package com.sc.launcher
 import android.Manifest
 import android.content.Context
 import android.content.Intent
+import android.graphics.Color
 import android.media.AudioManager
 import android.net.Uri
 import android.net.wifi.WifiManager
+import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
+import android.util.TypedValue
 import android.view.Gravity
 import android.view.KeyEvent
 import android.view.View
@@ -38,16 +41,34 @@ import androidx.appcompat.app.AppCompatActivity
  *   + a shortcut to grant it / to system display settings.
  * - Screen settings: shortcut to the system display settings screen.
  *
- * Fully D-pad operable (focusable rows, glowing frame, ← → sliders).
+ * Fully D-pad operable (focusable rows, gold Neon frame, ← → sliders).
+ *
+ * v1.4.20 REDESIGN (user-approved mock): compact centered card (~61%
+ * of the screen width), opaque dark-navy body over a heavily dimmed
+ * scrim, gold section labels, real sliders (QcSlider) and a real
+ * Wi-Fi toggle (QcToggle). The old panel drew light menu-surface rows
+ * over the live wallpaper, so text garbled against the photo — every
+ * surface here is fully opaque (see QcRows.kt). NO character-block
+ * bars (▮▯) anywhere in this panel anymore. Redesign only: every
+ * control below is the same one buildPanel() had before, same
+ * behaviour, same order.
  */
 class QuickControlActivity : AppCompatActivity(), RemoteBus.Listener {
 
     private lateinit var prefs: Prefs
     private lateinit var repo: AppRepository
     private lateinit var panel: LinearLayout
-    private lateinit var wifiRow: TextView
-    private lateinit var volumeRow: TextView
-    private lateinit var brightnessRow: TextView
+
+    // Live refs into the rebuilt panel (buildPanel() re-creates them).
+    private lateinit var wifiSub: TextView
+    private lateinit var wifiState: TextView
+    private lateinit var wifiToggle: QcToggle
+    private lateinit var volumeSlider: QcSlider
+    private lateinit var volumeValue: TextView
+    private lateinit var muteChip: TextView
+    private lateinit var brightnessSlider: QcSlider
+    private lateinit var brightnessValue: TextView
+    private lateinit var sleepValue: TextView
 
     // ---- Bluetooth quick-connect (v1.4.0) — HOOK ----
     // All Bluetooth logic lives in BluetoothQuickConnect.kt; this activity
@@ -61,7 +82,6 @@ class QuickControlActivity : AppCompatActivity(), RemoteBus.Listener {
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
             bluetoothQuickConnect.onPermissionResult(granted)
         }
-    private lateinit var sleepRow: TextView // sleep timer (v1.4.0)
 
     /**
      * Settings.System.canWrite() exists only from API 23 (Marshmallow).
@@ -105,8 +125,14 @@ class QuickControlActivity : AppCompatActivity(), RemoteBus.Listener {
         FocusHelper.iconShape = prefs.iconShape
         FocusHelper.iconStyle = prefs.iconStyle
 
+        // v1.4.20: opaque card over a heavily dimmed scrim. The root
+        // keeps the wallpaper underneath, but the scrim (alpha 205/255)
+        // dims it so far down that the card — itself fully opaque —
+        // never shows the photo through any row.
+        val metrics = resources.displayMetrics
+        val cardWidth = (metrics.widthPixels * 0.61f).toInt()
         val root = FrameLayout(this).apply {
-            setBackgroundColor(android.graphics.Color.parseColor("#04081A"))
+            setBackgroundColor(Color.parseColor("#02040A"))
             layoutParams = ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT
@@ -118,18 +144,50 @@ class QuickControlActivity : AppCompatActivity(), RemoteBus.Listener {
             staticOnly = prefs.performanceMode
         }
         root.addView(wallpaper)
+        root.addView(View(this).apply {
+            setBackgroundColor(Color.argb(205, 2, 5, 16))
+            layoutParams = ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+            )
+        })
 
         val scroll = ScrollView(this).apply {
             layoutParams = ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT
             )
+            isVerticalScrollBarEnabled = false
+            isFillViewport = true
+        }
+        // Centers the card vertically; minHeight = screen height so a
+        // short panel still sits in the middle, and the ScrollView
+        // scrolls if the panel ever grows taller than the screen.
+        val centerWrap = FrameLayout(this).apply {
+            layoutParams = ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            )
+            minimumHeight = metrics.heightPixels
         }
         panel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(64, 48, 64, 48)
+            background = QcRows.cardBackground(this@QuickControlActivity)
+            elevation = QcRows.px(this@QuickControlActivity, 24f)
+            setPadding(
+                QcRows.pxI(this@QuickControlActivity, 42f),
+                QcRows.pxI(this@QuickControlActivity, 30f),
+                QcRows.pxI(this@QuickControlActivity, 42f),
+                QcRows.pxI(this@QuickControlActivity, 26f)
+            )
+            layoutParams = FrameLayout.LayoutParams(
+                cardWidth,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                Gravity.CENTER
+            )
         }
-        scroll.addView(panel)
+        centerWrap.addView(panel)
+        scroll.addView(centerWrap)
         root.addView(scroll)
         setContentView(root)
         buildPanel()
@@ -208,44 +266,118 @@ class QuickControlActivity : AppCompatActivity(), RemoteBus.Listener {
 
     private fun buildPanel() {
         panel.removeAllViews()
-        val scale = prefs.fontScale()
-        panel.addView(TextView(this).apply {
+
+        // ---- Header: gold bolt + title + original subtitle + Back pill ----
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = QcRows.pxI(this@QuickControlActivity, 18f) }
+        }
+        val leftCol = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
+            )
+        }
+        val titleRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        titleRow.addView(QcBolt(this))
+        titleRow.addView(TextView(this).apply {
             text = getString(R.string.quick_control)
-            textSize = 32f * scale
-            setTextColor(android.graphics.Color.WHITE)
-            setPadding(0, 0, 0, 8)
+            setTextSize(
+                TypedValue.COMPLEX_UNIT_PX,
+                QcRows.textPx(this@QuickControlActivity, 40f)
+            )
+            setTextColor(Color.WHITE)
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { marginStart = QcRows.pxI(this@QuickControlActivity, 16f) }
         })
-        panel.addView(TextView(this).apply {
+        leftCol.addView(titleRow)
+        leftCol.addView(TextView(this).apply {
             text = getString(R.string.quick_subtitle)
-            textSize = 16f * scale
-            setTextColor(android.graphics.Color.parseColor("#B8C4E0"))
-            setPadding(0, 0, 0, 24)
+            setTextSize(
+                TypedValue.COMPLEX_UNIT_PX,
+                QcRows.textPx(this@QuickControlActivity, 19f)
+            )
+            setTextColor(QcRows.MUTED)
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply {
+                marginStart = QcRows.pxI(this@QuickControlActivity, 68f)
+                topMargin = QcRows.pxI(this@QuickControlActivity, 6f)
+            }
         })
+        header.addView(leftCol)
+        header.addView(TextView(this).apply {
+            text = getString(R.string.qc_back_to_close)
+            setTextSize(
+                TypedValue.COMPLEX_UNIT_PX,
+                QcRows.textPx(this@QuickControlActivity, 17f)
+            )
+            setTextColor(QcRows.LIGHT)
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER
+            background = QcRows.pillBackground(this@QuickControlActivity)
+            setPadding(
+                QcRows.pxI(this@QuickControlActivity, 16f),
+                QcRows.pxI(this@QuickControlActivity, 8f),
+                QcRows.pxI(this@QuickControlActivity, 16f),
+                QcRows.pxI(this@QuickControlActivity, 8f)
+            )
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = QcRows.pxI(this@QuickControlActivity, 8f) }
+        })
+        panel.addView(header)
 
         // ---- Wi-Fi ----
-        wifiRow = optionRow(wifiStatusText(), false) { toggleWifi() }
-        optionRow(getString(R.string.quick_open_wifi_settings), false) {
+        panel.addView(QcRows.sectionLabel(this, getString(R.string.qc_section_connection)))
+        val wifiRow = QcRows.row(this)
+        wifiRow.addView(QcRows.icon(this, "📶"))
+        wifiRow.addView(QcRows.label(this, getString(R.string.qc_wifi_label)))
+        wifiSub = QcRows.sub(this, "")
+        wifiRow.addView(wifiSub)
+        wifiRow.addView(QcRows.spacer(this))
+        wifiState = TextView(this).apply {
+            setTextSize(
+                TypedValue.COMPLEX_UNIT_PX,
+                QcRows.textPx(this@QuickControlActivity, 20f)
+            )
+            setTextColor(QcRows.SKY)
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { marginEnd = QcRows.pxI(this@QuickControlActivity, 12f) }
+        }
+        wifiRow.addView(wifiState)
+        wifiToggle = QcToggle(this)
+        wifiRow.addView(wifiToggle)
+        wifiRow.setOnClickListener { toggleWifi() }
+        panel.addView(wifiRow)
+        refreshWifiRow()
+        addNavRow("⚙️", getString(R.string.quick_open_wifi_settings), null) {
             safeStart(Intent(Settings.ACTION_WIFI_SETTINGS))
         }
 
         // ---- Volume (AudioManager — works) ----
-        volumeRow = TextView(this).apply {
-            text = volumeText()
-            textSize = 20f * scale
-            // v1.4.10 (item 9): the row is a menu surface — bar fill
-            // + dark text on a light pick. The header above sits on
-            // the wallpaper and keeps its colors.
-            setTextColor(Colors.menuTextColor(prefs.barColor))
-            gravity = Gravity.CENTER
-            setPadding(24, 18, 24, 18)
-            isFocusable = true
-            isFocusableInTouchMode = true
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { bottomMargin = 8 }
-        }
-        Colors.attachMenuRow(volumeRow, prefs.barColor, 12f)
+        panel.addView(QcRows.sectionLabel(this, getString(R.string.qc_section_sound)))
+        val volumeRow = QcRows.sliderRow(this)
+        volumeRow.addView(QcRows.icon(this, "🔊"))
+        volumeRow.addView(QcRows.label(this, getString(R.string.qc_volume_label)))
+        volumeSlider = QcSlider(this)
+        volumeRow.addView(volumeSlider)
+        volumeValue = QcRows.sliderValue(this, "")
+        volumeRow.addView(volumeValue)
         volumeRow.setOnKeyListener { _, keyCode, event ->
             if (event.action != KeyEvent.ACTION_DOWN) return@setOnKeyListener false
             when (keyCode) {
@@ -259,70 +391,61 @@ class QuickControlActivity : AppCompatActivity(), RemoteBus.Listener {
             }
         }
         panel.addView(volumeRow)
-        optionRow(getString(R.string.quick_mute), false) {
+        refreshVolumeRow()
+        val muteRow = QcRows.row(this)
+        muteRow.addView(QcRows.icon(this, "🔇"))
+        muteRow.addView(QcRows.label(this, getString(R.string.quick_mute)))
+        muteRow.addView(QcRows.spacer(this))
+        muteChip = QcRows.chip(this, "", false)
+        muteRow.addView(muteChip)
+        muteRow.setOnClickListener {
             adjustVolume(AudioManager.ADJUST_TOGGLE_MUTE)
+            refreshMuteChip()
         }
+        panel.addView(muteRow)
+        refreshMuteChip()
 
         // ---- Brightness (real value; control only if WRITE_SETTINGS granted) ----
-        brightnessRow = TextView(this).apply {
-            text = brightnessText()
-            textSize = 20f * scale
-            // v1.4.10 (item 9): menu surface, as the volume row above.
-            setTextColor(Colors.menuTextColor(prefs.barColor))
-            gravity = Gravity.CENTER
-            setPadding(24, 18, 24, 18)
-            isFocusable = true
-            isFocusableInTouchMode = true
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { bottomMargin = 8 }
-        }
-        Colors.attachMenuRow(brightnessRow, prefs.barColor, 12f)
-        if (brightnessWritable()) {
-            brightnessRow.setOnKeyListener { _, keyCode, event ->
-                if (event.action != KeyEvent.ACTION_DOWN) return@setOnKeyListener false
-                when (keyCode) {
-                    KeyEvent.KEYCODE_DPAD_LEFT -> {
-                        setBrightness(brightnessValue() - 13); true
-                    }
-                    KeyEvent.KEYCODE_DPAD_RIGHT -> {
-                        setBrightness(brightnessValue() + 13); true
-                    }
-                    else -> false
-                }
-            }
+        panel.addView(QcRows.sectionLabel(this, getString(R.string.qc_section_screen)))
+        if (brightnessValue() < 0) {
+            // Unreadable brightness: honest text row, no fake slider.
+            val infoRow = QcRows.row(this)
+            infoRow.isFocusable = false
+            infoRow.isFocusableInTouchMode = false
+            infoRow.addView(QcRows.icon(this, "☀️", gold = true))
+            infoRow.addView(QcRows.label(this, getString(R.string.brightness_unavailable)))
+            panel.addView(infoRow)
         } else {
-            brightnessRow.setOnClickListener {
-                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.M) {
-                    Toast.makeText(
-                        this,
-                        getString(R.string.toast_brightness_permission),
-                        Toast.LENGTH_LONG
-                    ).show()
-                    safeStart(
-                        Intent(
-                            Settings.ACTION_MANAGE_WRITE_SETTINGS,
-                            Uri.parse("package:$packageName")
-                        )
-                    )
-                } else {
-                    Toast.makeText(
-                        this,
-                        getString(R.string.toast_brightness_unavailable),
-                        Toast.LENGTH_LONG
-                    ).show()
+            val brightnessRow = QcRows.sliderRow(this)
+            brightnessRow.addView(QcRows.icon(this, "☀️", gold = true))
+            brightnessRow.addView(QcRows.label(this, getString(R.string.qc_brightness_label)))
+            brightnessSlider = QcSlider(this)
+            brightnessRow.addView(brightnessSlider)
+            brightnessValue = QcRows.sliderValue(this, "")
+            brightnessRow.addView(brightnessValue)
+            if (brightnessWritable()) {
+                brightnessRow.setOnKeyListener { _, keyCode, event ->
+                    if (event.action != KeyEvent.ACTION_DOWN) return@setOnKeyListener false
+                    when (keyCode) {
+                        KeyEvent.KEYCODE_DPAD_LEFT -> {
+                            setBrightness(brightnessValue() - 13); true
+                        }
+                        KeyEvent.KEYCODE_DPAD_RIGHT -> {
+                            setBrightness(brightnessValue() + 13); true
+                        }
+                        else -> false
+                    }
                 }
+            } else {
+                brightnessRow.setOnClickListener { requestBrightnessPermission() }
             }
+            panel.addView(brightnessRow)
+            refreshBrightnessRow()
         }
-        panel.addView(brightnessRow)
         if (!brightnessWritable()) {
-            panel.addView(TextView(this).apply {
-                text = getString(R.string.quick_brightness_hint)
-                textSize = 16f * scale
-                setTextColor(android.graphics.Color.parseColor("#B8C4E0"))
-                setPadding(0, 0, 0, 16)
-            })
+            panel.addView(
+                QcRows.hint(this, getString(R.string.quick_brightness_hint), italic = true)
+            )
         }
 
         // ---- Screen settings shortcut ----
@@ -331,7 +454,7 @@ class QuickControlActivity : AppCompatActivity(), RemoteBus.Listener {
         // so the bare action shares the Accessibility dead-end bug —
         // route it through the shared fallback chain (explicit
         // Display components first, then top-level Settings).
-        optionRow(getString(R.string.quick_open_display_settings), false) {
+        addNavRow("🖥️", getString(R.string.quick_open_display_settings), null) {
             SystemSettings.openSettingsScreen(this, Settings.ACTION_DISPLAY_SETTINGS)
         }
 
@@ -340,19 +463,25 @@ class QuickControlActivity : AppCompatActivity(), RemoteBus.Listener {
         // mode, so this just opens the system picture/display settings
         // where the user picks the mode (Cinema / Sports / Standard /
         // Vivid, ...). It never sets or shows a mode itself.
-        optionRow(getString(R.string.quick_picture_mode), false) {
+        addNavRow(
+            "🖼️",
+            getString(R.string.qc_picture_mode_label),
+            getString(R.string.qc_opens_system_settings)
+        ) {
             PictureMode.openPictureSettings(this)
         }
 
+        // ---- Quick actions ----
+        panel.addView(QcRows.sectionLabel(this, getString(R.string.qc_section_quick_actions)))
         // ---- Quick-switch (v1.4.0, AppSwitcher) ----
-        // Last row: jump back to the previous app. Same optionRow as
-        // every other row, so it is D-pad focusable with the Neon
-        // frame. The label names the real target app when one is
-        // known ("Switch to Netflix"); with no previous app it shows
-        // the plain label and the tap toasts instead of faking a
-        // switch. buildPanel() rebuilds on every onResume, so the
-        // label is always the current previous app.
-        optionRow(switchLabel(), false) {
+        // Jump back to the previous app. The label names the real
+        // target app when one is known ("Switch to Netflix"); with no
+        // previous app it shows the plain label and the tap toasts
+        // instead of faking a switch. buildPanel() rebuilds on every
+        // onResume, so the label is always the current previous app.
+        // (The "⇄" prefix from the string is dropped — the row has its
+        // own icon.)
+        addNavRow("⇄", switchLabel().removePrefix("⇄ ").trim(), null) {
             AppSwitcher.switchPrevious(this, repo, prefs)
         }
 
@@ -374,12 +503,55 @@ class QuickControlActivity : AppCompatActivity(), RemoteBus.Listener {
         panel.addView(bluetoothSection)
         bluetoothQuickConnect.render(bluetoothSection)
 
-        panel.post {
-            for (i in 0 until panel.childCount) {
-                val v = panel.getChildAt(i)
-                if (v.isFocusable) { v.requestFocus(); break }
+        // ---- Keys hint ----
+        panel.addView(TextView(this).apply {
+            text = getString(R.string.qc_keys_hint)
+            setTextSize(
+                TypedValue.COMPLEX_UNIT_PX,
+                QcRows.textPx(this@QuickControlActivity, 16f)
+            )
+            setTextColor(QcRows.FAINT)
+            gravity = Gravity.CENTER
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = QcRows.pxI(this@QuickControlActivity, 16f) }
+        })
+
+        panel.post { findFirstFocusable(panel)?.requestFocus() }
+    }
+
+    /** First focusable view in the panel, recursing into nested layouts
+     * (the Bluetooth section is a LinearLayout inside the panel). */
+    private fun findFirstFocusable(root: ViewGroup): View? {
+        for (i in 0 until root.childCount) {
+            val child = root.getChildAt(i)
+            if (child.isFocusable) return child
+            if (child is ViewGroup) {
+                findFirstFocusable(child)?.let { return it }
             }
         }
+        return null
+    }
+
+    /**
+     * A navigation row: icon + label (+ optional sub) + chevron.
+     * Builds the row, wires the click, adds it to the panel.
+     */
+    private fun addNavRow(
+        iconGlyph: String,
+        labelText: String,
+        subText: String?,
+        onClick: () -> Unit
+    ) {
+        val row = QcRows.row(this)
+        row.addView(QcRows.icon(this, iconGlyph))
+        row.addView(QcRows.label(this, labelText))
+        if (subText != null) row.addView(QcRows.sub(this, subText))
+        row.addView(QcRows.spacer(this))
+        row.addView(QcRows.chevron(this))
+        row.setOnClickListener { onClick() }
+        panel.addView(row)
     }
 
     /** Quick-switch row label (v1.4.0): names the real target app
@@ -409,23 +581,16 @@ class QuickControlActivity : AppCompatActivity(), RemoteBus.Listener {
         // here is always backed by a real scheduled alarm (e.g. after a
         // force-stop cleared it).
         SleepTimer.rearmIfNeeded(this)
-        sleepRow = TextView(this).apply {
-            textSize = 20f * prefs.fontScale()
-            // v1.4.10 (item 9): menu surface, as the volume row above.
-            setTextColor(Colors.menuTextColor(prefs.barColor))
-            gravity = Gravity.CENTER
-            setPadding(24, 18, 24, 18)
-            isFocusable = true
-            isFocusableInTouchMode = true
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { bottomMargin = 8 }
-        }
-        Colors.attachMenuRow(sleepRow, prefs.barColor, 12f)
-        SleepTimer.bindCountdownRow(sleepRow)
-        sleepRow.setOnClickListener { showSleepTimerMenu() }
-        panel.addView(sleepRow)
+        val row = QcRows.row(this)
+        row.addView(QcRows.icon(this, "🌙"))
+        row.addView(QcRows.label(this, getString(R.string.sleep_timer_title)))
+        row.addView(QcRows.spacer(this))
+        sleepValue = QcRows.value(this, "")
+        row.addView(sleepValue)
+        row.addView(QcRows.chevron(this))
+        row.setOnClickListener { showSleepTimerMenu() }
+        panel.addView(row)
+        SleepTimer.bindCountdownValueRow(sleepValue)
     }
 
     private fun showSleepTimerMenu() {
@@ -451,7 +616,7 @@ class QuickControlActivity : AppCompatActivity(), RemoteBus.Listener {
                         safeStart(PowerAdmin.enableIntent(this))
                     }
                 }
-                SleepTimer.refreshRow(sleepRow)
+                SleepTimer.refreshValueRow(sleepValue)
             }
         }
         entries += NeonMenu.Entry(getString(R.string.sleep_timer_cancel)) {
@@ -461,30 +626,9 @@ class QuickControlActivity : AppCompatActivity(), RemoteBus.Listener {
             } else {
                 Toast.makeText(this, getString(R.string.sleep_timer_already_off), Toast.LENGTH_SHORT).show()
             }
-            SleepTimer.refreshRow(sleepRow)
+            SleepTimer.refreshValueRow(sleepValue)
         }
         NeonMenu.show(this, getString(R.string.sleep_timer_title), entries)
-    }
-
-    private fun optionRow(label: String, selected: Boolean, onClick: () -> Unit): TextView {
-        val row = TextView(this).apply {
-            text = (if (selected) "✓  " else "") + label
-            textSize = 20f * prefs.fontScale()
-            // v1.4.10 (item 9): menu surface — bar fill + dark text
-            // on a light pick (white when unset, exactly as before).
-            setTextColor(Colors.menuTextColor(prefs.barColor))
-            setPadding(24, 18, 24, 18)
-            isFocusable = true
-            isFocusableInTouchMode = true
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { bottomMargin = 8 }
-        }
-        Colors.attachMenuRow(row, prefs.barColor, 12f)
-        row.setOnClickListener { onClick() }
-        panel.addView(row)
-        return row
     }
 
     // ---- Wi-Fi ----
@@ -492,13 +636,27 @@ class QuickControlActivity : AppCompatActivity(), RemoteBus.Listener {
     private fun wifiManager(): WifiManager? =
         applicationContext.getSystemService(Context.WIFI_SERVICE) as? WifiManager
 
-    private fun wifiStatusText(): String {
-        val wm = wifiManager() ?: return getString(R.string.wifi_unavailable)
-        if (!wm.isWifiEnabled) return getString(R.string.wifi_off_try_on)
+    /** Connected network name, or null when off / unknown. */
+    private fun wifiSsidName(): String? {
+        val wm = wifiManager() ?: return null
+        if (!wm.isWifiEnabled) return null
         val ssid = try { wm.connectionInfo?.ssid } catch (e: Exception) { null }
-        val name = ssid?.trim('"')?.takeIf { it.isNotBlank() && it != "<unknown ssid>" }
-        return if (name != null) getString(R.string.wifi_on_named, name)
-        else getString(R.string.wifi_on_connected)
+        return ssid?.trim('"')?.takeIf { it.isNotBlank() && it != "<unknown ssid>" }
+    }
+
+    /** Refresh the Wi-Fi row's sub-label (network name), ON/OFF text and toggle. */
+    private fun refreshWifiRow() {
+        val wm = wifiManager()
+        val enabled = wm?.isWifiEnabled == true
+        wifiToggle.on = enabled
+        wifiState.text = getString(
+            if (enabled) R.string.qc_toggle_on else R.string.qc_toggle_off
+        )
+        wifiSub.text = when {
+            wm == null -> getString(R.string.qc_wifi_unavailable)
+            !enabled -> ""
+            else -> wifiSsidName() ?: getString(R.string.qc_wifi_not_connected)
+        }
     }
 
     @Suppress("DEPRECATION")
@@ -525,7 +683,7 @@ class QuickControlActivity : AppCompatActivity(), RemoteBus.Listener {
             ).show()
             safeStart(Intent(Settings.ACTION_WIFI_SETTINGS))
         }
-        wifiRow.text = wifiStatusText()
+        refreshWifiRow()
     }
 
     // ---- Volume ----
@@ -533,20 +691,43 @@ class QuickControlActivity : AppCompatActivity(), RemoteBus.Listener {
     private fun audioManager(): AudioManager =
         getSystemService(Context.AUDIO_SERVICE) as AudioManager
 
-    private fun volumeText(): String {
+    private fun volumeLevels(): Pair<Int, Int> {
         val am = audioManager()
-        val cur = am.getStreamVolume(AudioManager.STREAM_MUSIC)
-        val max = am.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
-        val filled = if (max > 0) (cur * 20 / max).coerceIn(0, 20) else 0
-        val bars = "▮".repeat(filled) + "▯".repeat(20 - filled)
-        return getString(R.string.volume_row, bars, cur, max)
+        return am.getStreamVolume(AudioManager.STREAM_MUSIC) to
+            am.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
+    }
+
+    /** Slider fill + "16 / 100" value from the real stream volume. */
+    private fun refreshVolumeRow() {
+        val (cur, max) = volumeLevels()
+        volumeSlider.fraction = if (max > 0) cur.toFloat() / max else 0f
+        volumeValue.text = "$cur / $max"
     }
 
     private fun adjustVolume(direction: Int) {
         audioManager().adjustStreamVolume(
             AudioManager.STREAM_MUSIC, direction, AudioManager.FLAG_SHOW_UI
         )
-        volumeRow.text = volumeText()
+        refreshVolumeRow()
+    }
+
+    /** True when STREAM_MUSIC is muted (API 23+; below that, never muted). */
+    private fun isMuted(): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return false
+        return try {
+            audioManager().isStreamMute(AudioManager.STREAM_MUSIC)
+        } catch (e: Exception) {
+            false
+        }
+    }
+
+    private fun refreshMuteChip() {
+        val muted = isMuted()
+        QcRows.styleChip(
+            this, muteChip,
+            getString(if (muted) R.string.qc_muted else R.string.qc_sound_on),
+            muted
+        )
     }
 
     // ---- Brightness ----
@@ -559,15 +740,13 @@ class QuickControlActivity : AppCompatActivity(), RemoteBus.Listener {
         }
     }
 
-    private fun brightnessText(): String {
+    /** Slider fill + "40%" value from the real brightness. */
+    private fun refreshBrightnessRow() {
         val v = brightnessValue()
-        if (v < 0) return getString(R.string.brightness_unavailable)
+        if (v < 0) return
         val pct = (v * 100 / 255).coerceIn(0, 100)
-        val filled = (pct / 5).coerceIn(0, 20)
-        val bars = "▮".repeat(filled) + "▯".repeat(20 - filled)
-        val control = if (brightnessWritable()) getString(R.string.brightness_change_hint)
-        else getString(R.string.brightness_tap_hint)
-        return getString(R.string.brightness_row, bars, pct, control)
+        brightnessSlider.fraction = pct / 100f
+        brightnessValue.text = "$pct%"
     }
 
     private fun setBrightness(value: Int) {
@@ -579,7 +758,30 @@ class QuickControlActivity : AppCompatActivity(), RemoteBus.Listener {
             // SecurityException on TVs that refuse the write: never crash.
             Toast.makeText(this, getString(R.string.toast_brightness_failed), Toast.LENGTH_SHORT).show()
         }
-        brightnessRow.text = brightnessText()
+        refreshBrightnessRow()
+    }
+
+    /** Not writable yet: explain + open the grant screen (same flow as before). */
+    private fun requestBrightnessPermission() {
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.M) {
+            Toast.makeText(
+                this,
+                getString(R.string.toast_brightness_permission),
+                Toast.LENGTH_LONG
+            ).show()
+            safeStart(
+                Intent(
+                    Settings.ACTION_MANAGE_WRITE_SETTINGS,
+                    Uri.parse("package:$packageName")
+                )
+            )
+        } else {
+            Toast.makeText(
+                this,
+                getString(R.string.toast_brightness_unavailable),
+                Toast.LENGTH_LONG
+            ).show()
+        }
     }
 
     private fun safeStart(intent: Intent) {

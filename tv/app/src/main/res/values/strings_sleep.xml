@@ -10,6 +10,11 @@
     <string name="sleep_timer_row_off">Sleep timer: Off</string>
     <string name="sleep_timer_row_left">Sleep timer: %1$s left</string>
     <string name="sleep_timer_remaining_min">%1$d min</string>
+    <!-- v1.4.20: value-only text for the redesigned Quick Control row
+         (the label lives in its own TextView now, so the value must not
+         repeat it). -->
+    <string name="sleep_timer_value_off">Off</string>
+    <string name="sleep_timer_value_left">%1$s left</string>
     <string name="sleep_timer_started">Sleep timer started: %1$s — the screen will turn off when it ends</string>
     <string name="sleep_timer_cancelled">Sleep timer off</string>
     <string name="sleep_timer_already_off">Sleep timer is already off</string>

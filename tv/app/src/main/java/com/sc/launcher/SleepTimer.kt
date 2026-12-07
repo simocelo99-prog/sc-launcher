@@ -255,6 +255,42 @@ object SleepTimer {
         row.tag = ticker
         row.postDelayed(ticker, 1000L)
     }
+
+    // ---- Value-only countdown (v1.4.20) ----
+    // Same countdown, without the label: the redesigned Quick Control
+    // row has its own "Sleep timer" label, so the value TextView must
+    // show only "Off" / "23 min left". Mirrors rowText/refreshRow/
+    // bindCountdownRow exactly, so the two can never disagree.
+
+    /** Value-only text for the current state ("Off" / "23 min left"). */
+    fun valueText(context: Context): String {
+        val mins = remainingMinutes(context)
+        return if (mins <= 0L) context.getString(R.string.sleep_timer_value_off)
+        else context.getString(
+            R.string.sleep_timer_value_left,
+            context.getString(R.string.sleep_timer_remaining_min, mins.toInt())
+        )
+    }
+
+    /** Set a value TextView from the real persisted state, right now. */
+    fun refreshValueRow(row: TextView) {
+        row.text = valueText(row.context)
+    }
+
+    /** Keep a value TextView ticking once a second while it is visible. */
+    fun bindCountdownValueRow(row: TextView) {
+        (row.tag as? Runnable)?.let { row.removeCallbacks(it) }
+        refreshValueRow(row)
+        val ticker = object : Runnable {
+            override fun run() {
+                if (!row.isAttachedToWindow || row.windowVisibility != View.VISIBLE) return
+                refreshValueRow(row)
+                if (isActive(row.context)) row.postDelayed(this, 1000L)
+            }
+        }
+        row.tag = ticker
+        row.postDelayed(ticker, 1000L)
+    }
 }
 
 /**

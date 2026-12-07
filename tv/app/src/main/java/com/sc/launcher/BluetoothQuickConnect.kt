@@ -14,9 +14,7 @@ import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
-import android.view.ViewGroup
 import android.widget.LinearLayout
-import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
@@ -464,45 +462,36 @@ class BluetoothQuickConnect(
             .firstOrNull { it.isFocused }
             ?.tag as? String
         section.removeAllViews()
-        val scale = Prefs(activity).fontScale()
-
-        section.addView(TextView(activity).apply {
-            text = activity.getString(R.string.bt_section_title)
-            textSize = 24f * scale
-            setTextColor(android.graphics.Color.WHITE)
-            setPadding(0, 16, 0, 4)
-        })
-        section.addView(TextView(activity).apply {
-            text = activity.getString(R.string.bt_hint)
-            textSize = 16f * scale
-            setTextColor(android.graphics.Color.parseColor("#B8C4E0"))
-            setPadding(0, 0, 0, 8)
-        })
+        // v1.4.20: same opaque card rows as the rest of Quick Control
+        // (QcRows) — the old light menu-surface rows garbled against
+        // the wallpaper, exactly like the main panel rows did.
+        section.addView(QcRows.sectionLabel(activity, activity.getString(R.string.bt_section_title)))
+        section.addView(QcRows.hint(activity, activity.getString(R.string.bt_hint)))
 
         val ad = adapter()
         when {
             ad == null -> {
-                section.addView(infoText(activity.getString(R.string.bt_unavailable), scale))
-                section.addView(settingsRow(scale))
+                section.addView(QcRows.hint(activity, activity.getString(R.string.bt_unavailable)))
+                section.addView(settingsRow())
             }
             !ad.isEnabled -> {
-                section.addView(infoText(activity.getString(R.string.bt_off), scale))
-                section.addView(settingsRow(scale))
+                section.addView(QcRows.hint(activity, activity.getString(R.string.bt_off)))
+                section.addView(settingsRow())
             }
             !hasPermission() -> {
-                section.addView(actionRow(activity.getString(R.string.bt_need_permission), scale) {
+                section.addView(actionRow("🔑", activity.getString(R.string.bt_need_permission)) {
                     onRequestPermission()
                 })
-                section.addView(settingsRow(scale))
+                section.addView(settingsRow())
             }
             else -> {
                 val list = devices()
                 if (list.isEmpty()) {
-                    section.addView(infoText(activity.getString(R.string.bt_no_paired), scale))
+                    section.addView(QcRows.hint(activity, activity.getString(R.string.bt_no_paired)))
                 } else {
-                    list.forEach { item -> section.addView(deviceRow(item, scale)) }
+                    list.forEach { item -> section.addView(deviceRow(item)) }
                 }
-                section.addView(settingsRow(scale))
+                section.addView(settingsRow())
             }
         }
 
@@ -529,57 +518,36 @@ class BluetoothQuickConnect(
         BtState.UNKNOWN -> activity.getString(R.string.bt_state_unknown)
     }
 
-    private fun deviceRow(item: BtDevice, scale: Float): TextView {
-        val mark = if (item.state == BtState.CONNECTED) "✓  " else ""
-        return TextView(activity).apply {
-            text = mark + "🎧  " + item.name + "  —  " + stateText(item.state)
-            textSize = 20f * scale
-            // v1.4.10 (item 9): Bluetooth rows are menu surfaces too —
-            // bar fill + dark text on a light pick, like the other
-            // Quick Control rows.
-            setTextColor(Colors.menuTextColor(Prefs(activity).barColor))
-            setPadding(24, 18, 24, 18)
-            isFocusable = true
-            isFocusableInTouchMode = true
-            tag = item.device.address
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { bottomMargin = 8 }
-            Colors.attachMenuRow(this, Prefs(activity).barColor, 12f)
-            setOnClickListener { toggle(item) }
-        }
+    /** Device row: headphone icon + real name + state chip (gold when connected). */
+    private fun deviceRow(item: BtDevice): LinearLayout {
+        val row = QcRows.row(activity)
+        row.addView(QcRows.icon(activity, "🎧"))
+        row.addView(QcRows.label(activity, item.name))
+        row.addView(QcRows.spacer(activity))
+        row.addView(
+            QcRows.chip(
+                activity, stateText(item.state),
+                item.state == BtState.CONNECTED
+            )
+        )
+        row.tag = item.device.address
+        row.setOnClickListener { toggle(item) }
+        return row
     }
 
-    /** Non-focusable explanation line (same style as the other Quick Control hints). */
-    private fun infoText(text: String, scale: Float): TextView =
-        TextView(activity).apply {
-            this.text = text
-            textSize = 16f * scale
-            setTextColor(android.graphics.Color.parseColor("#B8C4E0"))
-            setPadding(0, 0, 0, 16)
-        }
+    /** Focusable navigation row: icon + label + chevron. */
+    private fun actionRow(iconGlyph: String, label: String, onClick: () -> Unit): LinearLayout {
+        val row = QcRows.row(activity)
+        row.addView(QcRows.icon(activity, iconGlyph))
+        row.addView(QcRows.label(activity, label))
+        row.addView(QcRows.spacer(activity))
+        row.addView(QcRows.chevron(activity))
+        row.setOnClickListener { onClick() }
+        return row
+    }
 
-    /** Focusable row, same look as QuickControlActivity.optionRow. */
-    private fun actionRow(label: String, scale: Float, onClick: () -> Unit): TextView =
-        TextView(activity).apply {
-            text = label
-            textSize = 20f * scale
-            // v1.4.10 (item 9): menu surface, as deviceRow above.
-            setTextColor(Colors.menuTextColor(Prefs(activity).barColor))
-            setPadding(24, 18, 24, 18)
-            isFocusable = true
-            isFocusableInTouchMode = true
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { bottomMargin = 8 }
-            Colors.attachMenuRow(this, Prefs(activity).barColor, 12f)
-            setOnClickListener { onClick() }
-        }
-
-    private fun settingsRow(scale: Float): TextView =
-        actionRow(activity.getString(R.string.bt_open_settings), scale) {
+    private fun settingsRow(): LinearLayout =
+        actionRow("⚙️", activity.getString(R.string.bt_open_settings)) {
             onOpenBluetoothSettings()
         }
 }

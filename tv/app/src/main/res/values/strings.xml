@@ -385,6 +385,24 @@
     <string name="quick_mute">Mute / unmute</string>
     <string name="quick_open_display_settings">Open Display / screen settings</string>
     <string name="quick_brightness_hint">Brightness: tap the row above to allow SC Launcher to change it, or use Display settings.</string>
+    <!-- Quick Control redesign (v1.4.20): compact opaque card, real sliders. -->
+    <string name="qc_section_connection">Connection</string>
+    <string name="qc_section_sound">Sound</string>
+    <string name="qc_section_screen">Screen</string>
+    <string name="qc_section_quick_actions">Quick actions</string>
+    <string name="qc_back_to_close">Back to close</string>
+    <string name="qc_keys_hint">↑ ↓ move · ← → adjust sliders · OK select</string>
+    <string name="qc_wifi_label">Wi-Fi</string>
+    <string name="qc_volume_label">Volume</string>
+    <string name="qc_brightness_label">Brightness</string>
+    <string name="qc_picture_mode_label">Picture Mode</string>
+    <string name="qc_opens_system_settings">opens system settings</string>
+    <string name="qc_toggle_on">ON</string>
+    <string name="qc_toggle_off">OFF</string>
+    <string name="qc_wifi_not_connected">Not connected</string>
+    <string name="qc_wifi_unavailable">Unavailable</string>
+    <string name="qc_sound_on">Sound on</string>
+    <string name="qc_muted">Muted</string>
     <string name="wifi_unavailable">Wi-Fi: unavailable on this device</string>
     <string name="wifi_off_try_on">Wi-Fi: OFF  —  OK to try turning it on</string>
     <string name="wifi_on_named">Wi-Fi: ON — %1$s  (OK to try turning it off)</string>
