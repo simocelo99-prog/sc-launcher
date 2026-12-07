@@ -9,8 +9,8 @@ import java.util.Calendar
 
 /**
  * Hijri date on the home screen (v1.4.0) — e.g. "١٤ جمادى الآخرة ١٤٤٧هـ"
- * / "14 Jumada al-Akhirah 1447H", shown in the top bar directly under
- * the Gregorian date (and above the next-prayer countdown).
+ * / "14 Jumada II 1447H", on the same line as the Gregorian date in
+ * the compact top-right chip (v1.4.16).
  *
  * REUSES the v1.3.8 prayer-times data: the date comes ONLY from the
  * Aladhan response's date.hijri object (see PrayerTimes.HijriDate) —
@@ -56,9 +56,11 @@ class HijriDateDisplay {
     fun start(context: Context, view: TextView) {
         this.context = context
         this.view = view
-        // Match the clock's user font scale (MainActivity.updateClock
-        // does the same for clockTime/clockDate).
-        view.textSize = 16f * Prefs(context).fontScale()
+        // v1.4.16: 11sp — the Hijri date shares ONE line with the
+        // Gregorian date + countdown in the compact chip (XML is
+        // 11sp too; keep the override in step with it). Was 16f,
+        // which re-inflated the line above the XML size.
+        view.textSize = 11f * Prefs(context).fontScale()
         started = true
         loadDate()
         scheduleMidnightRefresh()
@@ -114,19 +116,30 @@ class HijriDateDisplay {
             if (v.visibility != View.GONE) v.visibility = View.GONE
             return
         }
-        val text = formatHijri(ctx, hijri)
+        // v1.4.16: the Hijri date shares ONE 11sp line with the
+        // Gregorian date + countdown, so it carries its own leading
+        // " • " separator — the line reads "Mon, Dec 07 • 27 Jumada
+        // II 1448H • …" and stays clean when this view is GONE.
+        val text = " • " + formatHijri(ctx, hijri)
         // Only setText when the string changed, so a resume never
         // re-lays out the top bar for no reason.
         if (v.text.toString() != text) v.text = text
         if (v.visibility != View.VISIBLE) v.visibility = View.VISIBLE
     }
 
-    /** "١٤ جمادى الآخرة ١٤٤٧هـ" in Arabic, "14 Jumada al-Akhirah 1447H"
+    /** "١٤ جمادى الآخرة ١٤٤٧هـ" in Arabic, "14 Jumada II 1447H"
      * in English. The day/month/year NUMBERS always come from the
-     * Aladhan response; only the month NAME comes from resources. */
+     * Aladhan response; only the month NAME comes from resources
+     * (Arabic) or the short display form below (English). */
     private fun formatHijri(context: Context, hijri: PrayerTimes.HijriDate): String {
         val arabic = TvLocale.localeFor(TvLocale.getLanguage(context)).language == "ar"
-        val month = monthName(context, hijri.month)
+        // v1.4.16 COMPACT CHIP: the English month is abbreviated for
+        // DISPLAY only ("Jumada al-Akhirah" -> "Jumada II") so the
+        // Hijri date fits the one shared 11sp line — the day / month /
+        // year VALUES are untouched. Arabic names are already short
+        // and stay full (from resources, as before).
+        val month = if (arabic) monthName(context, hijri.month)
+            else shortMonthName(hijri.month)
         return if (arabic) {
             context.getString(
                 R.string.hijri_date_format,
@@ -162,6 +175,25 @@ class HijriDateDisplay {
             else -> R.string.hijri_month_12
         }
     )
+
+    /** Short English month name, DISPLAY ONLY (v1.4.16 compact chip):
+     * same month, abbreviated — "Rabi al-Awwal" -> "Rabi I",
+     * "Jumada al-Akhirah" -> "Jumada II". The month VALUE is never
+     * changed; only its rendered form is shorter. */
+    private fun shortMonthName(month: Int): String = when (month) {
+        1 -> "Muharram"
+        2 -> "Safar"
+        3 -> "Rabi I"
+        4 -> "Rabi II"
+        5 -> "Jumada I"
+        6 -> "Jumada II"
+        7 -> "Rajab"
+        8 -> "Shaban"
+        9 -> "Ramadan"
+        10 -> "Shawwal"
+        11 -> "Dhul-Qidah"
+        else -> "Dhul-Hijjah"
+    }
 
     /** Western digits -> Eastern Arabic digits (٠١٢٣٤٥٦٧٨٩). */
     private fun toEasternArabicDigits(value: Int): String =

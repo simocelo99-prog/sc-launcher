@@ -10,8 +10,8 @@ import java.util.Locale
 
 /**
  * Next-prayer countdown on the home screen (v1.4.0) — e.g.
- * "المغرب بعد 1:24" / "Maghrib in 1:24", shown in the top bar
- * under the clock + date.
+ * "المغرب بعد 1:24" / "Maghrib in 1:24", on the same line as the
+ * date in the compact top-right chip (v1.4.16).
  *
  * REUSES the v1.3.8 prayer-times data: the timings come only from
  * [PrayerTimes.load] (its own cache + Aladhan fetch — the same call
@@ -90,9 +90,11 @@ class PrayerCountdown {
     fun start(context: Context, view: TextView) {
         this.context = context
         this.view = view
-        // Match the clock's user font scale (MainActivity.updateClock
-        // does the same for clockTime/clockDate).
-        view.textSize = 16f * Prefs(context).fontScale()
+        // v1.4.16: 11sp — the countdown shares ONE line with the
+        // Gregorian date + Hijri date in the compact chip (XML is
+        // 11sp too; keep the override in step with it). Was 16f,
+        // which re-inflated the line above the XML size.
+        view.textSize = 11f * Prefs(context).fontScale()
         started = true
         loadTimes()
         refresh()
@@ -155,7 +157,11 @@ class PrayerCountdown {
         checkMissedPrayers(cached, now)
         val (nextKey, nextIsTomorrow) = PrayerTimes.nextPrayer(cached, now)
         val name = prayerName(ctx, nextKey)
-        val text = if (nextIsTomorrow) {
+        // v1.4.16: the countdown shares ONE 11sp line with the date +
+        // Hijri date, so it carries its own leading " • " separator —
+        // the line reads "Mon, Dec 07 • … • 🕌 المغرب in 0:23" and
+        // stays clean when this view is GONE.
+        val text = " • " + if (nextIsTomorrow) {
             // Tomorrow's Fajr: no time shown — its times are not
             // fetched yet, so a countdown would be invented.
             ctx.getString(R.string.prayer_countdown_tomorrow, name)

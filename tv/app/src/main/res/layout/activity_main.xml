@@ -144,54 +144,94 @@
         <View android:layout_width="0dp" android:layout_height="1dp" android:layout_weight="1" />
     </LinearLayout>
 
-    <!-- v1.4.10 INFO CLUSTER (was inside the top bar in v1.4.9): clock
-         + date + Hijri + next-prayer countdown + weather, ALL together.
-         It is now a DIRECT child of the root FrameLayout with the
-         ABSOLUTE gravity "top|right" (never start/end, never a
-         direction-dependent spacer), so it sits at the PHYSICAL
-         top-right in BOTH LTR and RTL. SMALL, TIGHT pill: wrap_content
-         both ways with only 12dp/8dp padding hugging the text — the
-         v1.4.9 pill was ~450dp wide and covered the wallpaper faces
-         (field photo 199136). Text shrunk a little too (clock 40->32sp,
-         date 18->15sp, temp 34->28sp) so the pill itself is smaller.
-         Black text on the light pill, unchanged. Nothing removed. -->
+    <!-- v1.4.16 COMPACT INFO CHIP (was a 4-line slab in v1.4.11):
+         clock + date + Hijri + next-prayer countdown + weather, ALL
+         together, in TWO tight lines. It is a DIRECT child of the root
+         FrameLayout with the ABSOLUTE gravity "top|right" (never
+         start/end, never a direction-dependent spacer), so it sits at
+         the PHYSICAL top-right corner in BOTH LTR and RTL. SMALL:
+         wrap_content both ways, 16dp/24dp margins hugging the corner,
+         8dp/5dp padding — the v1.4.11 pill was ~450dp wide x ~130dp
+         tall and covered the wallpaper faces (field photo 200262).
+         Line 1: time (24sp bold) + weather icon + temp (18sp bold) +
+         city (11sp). Line 2: short date + short Hijri + countdown on
+         ONE line at 11sp ("Mon, Dec 07 • 27 Jumada II 1448H •
+         🕌 المغرب in 0:23") — the Hijri / countdown views each carry
+         their own leading " • " separator in code, so the line stays
+         clean when either one is GONE (no data yet). Black text on the
+         light pill, unchanged. Nothing removed. -->
     <LinearLayout
         android:id="@+id/topInfoCluster"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_gravity="top|right"
-        android:layout_marginTop="28dp"
-        android:layout_marginRight="48dp"
-        android:orientation="horizontal"
-        android:gravity="center_vertical"
+        android:layout_marginTop="16dp"
+        android:layout_marginRight="24dp"
+        android:orientation="vertical"
+        android:gravity="center"
         android:background="@drawable/top_info_pill_bg"
-        android:paddingLeft="12dp"
-        android:paddingRight="12dp"
-        android:paddingTop="8dp"
-        android:paddingBottom="8dp">
-        <!-- Live clock + date | weather (top-right). -->
+        android:paddingLeft="8dp"
+        android:paddingRight="8dp"
+        android:paddingTop="5dp"
+        android:paddingBottom="5dp">
+        <!-- Line 1: time + weather inline. -->
         <LinearLayout
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:orientation="vertical"
-            android:gravity="center">
+            android:orientation="horizontal"
+            android:gravity="center_vertical">
             <TextView
                 android:id="@+id/clockTime"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="08:45 PM"
                 android:textColor="#111111"
-                android:textSize="32sp"
+                android:textSize="24sp"
                 android:textStyle="bold" />
+            <!-- v1.4.16: the analog clock (MainActivity adds it here as
+                 the first child of this row when clockStyle == "analog")
+                 is 56dp — small, like the rest of the chip. -->
+            <TextView
+                android:id="@+id/topWeatherIcon"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginLeft="8dp"
+                android:text="☀"
+                android:textColor="#FFC107"
+                android:textSize="18sp" />
+            <TextView
+                android:id="@+id/topWeatherTemp"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginLeft="2dp"
+                android:text="—"
+                android:textColor="#111111"
+                android:textSize="18sp"
+                android:textStyle="bold" />
+            <TextView
+                android:id="@+id/topWeatherCity"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginLeft="4dp"
+                android:text="@string/city_cairo"
+                android:textColor="#444444"
+                android:textSize="11sp" />
+        </LinearLayout>
+        <!-- Line 2: short date • short Hijri • countdown, ONE line. -->
+        <LinearLayout
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:gravity="center_vertical">
             <TextView
                 android:id="@+id/clockDate"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="Tuesday, December 03"
+                android:text="Mon, Dec 07"
                 android:textColor="#444444"
-                android:textSize="15sp" />
+                android:textSize="11sp" />
             <!-- v1.4.0 HIJRI DATE: "١٤ جمادى الآخرة ١٤٤٧هـ" / "14 Jumada
-                 al-Akhirah 1447H" directly under the Gregorian date —
+                 II 1447H" on the same line as the Gregorian date —
                  non-focusable display only (see HijriDateDisplay);
                  GONE until a real Hijri date is cached with the
                  v1.3.8 prayer-times data, so it never shows an
@@ -201,10 +241,10 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:textColor="#444444"
-                android:textSize="14sp"
+                android:textSize="11sp"
                 android:visibility="gone" />
-            <!-- v1.4.0 NEXT-PRAYER COUNTDOWN: "المغرب بعد 1:24" under
-                 the date — non-focusable display only (see
+            <!-- v1.4.0 NEXT-PRAYER COUNTDOWN: "المغرب بعد 1:24" on the
+                 same line as the date — non-focusable display only (see
                  PrayerCountdown); GONE until real prayer times are
                  cached, so it never shows an invented countdown. -->
             <TextView
@@ -212,48 +252,14 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:textColor="#8A6D00"
-                android:textSize="14sp"
+                android:textSize="11sp"
                 android:visibility="gone" />
-        </LinearLayout>
-        <View
-            android:layout_width="1dp"
-            android:layout_height="44dp"
-            android:background="#9AA0A6"
-            android:layout_marginLeft="10dp"
-            android:layout_marginRight="10dp" />
-        <TextView
-            android:id="@+id/topWeatherIcon"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="☀"
-            android:textColor="#FFC107"
-            android:textSize="28sp" />
-        <LinearLayout
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:orientation="vertical"
-            android:layout_marginLeft="8dp">
-            <TextView
-                android:id="@+id/topWeatherTemp"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="—"
-                android:textColor="#111111"
-                android:textSize="28sp"
-                android:textStyle="bold" />
-            <TextView
-                android:id="@+id/topWeatherCity"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="@string/city_cairo"
-                android:textColor="#444444"
-                android:textSize="14sp" />
         </LinearLayout>
     </LinearLayout>
 
     <!-- v1.4.3 UPDATE BANNER: small gold-accented notification card,
          top-center BELOW the top bar (marginTop clears the top bar:
-         28dp top margin + ~106dp pill at most with the Hijri +
+         16dp top margin + ~75dp chip at most with the Hijri +
          countdown lines showing). GONE until the periodic
          re-check finds an update — the launch check shows the full
          dialog instead, so the two never stack. One short line + ⬆,

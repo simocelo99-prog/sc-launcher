@@ -422,7 +422,10 @@ class MainActivity : AppCompatActivity(), RemoteBus.Listener, LauncherServer.Lis
         hijriDateView = findViewById(R.id.hijriDate) // v1.4.0 HIJRI DATE (hook)
 
         analogClock = AnalogClockView(this).apply {
-            layoutParams = LinearLayout.LayoutParams(110, 110)
+            // v1.4.16: 56dp — the analog clock lives inside the compact
+            // top-right chip now (first child of the time row), so it
+            // must stay small like the rest of the chip (was 110dp).
+            layoutParams = LinearLayout.LayoutParams(56, 56)
             visibility = View.GONE
         }
         (clockTime.parent as? LinearLayout)?.addView(analogClock, 0)
@@ -1201,16 +1204,15 @@ class MainActivity : AppCompatActivity(), RemoteBus.Listener, LauncherServer.Lis
         val now = Date()
         val scale = prefs.fontScale()
         // Clock text sizes are set once per font scale, not every second.
-        // v1.4.11: the XML sizes ARE the intended sizes (clock 32sp,
-        // date 15sp) — the old code override (40f / 18f) re-applied the
-        // pre-v1.4.10 sizes on the first tick (lastClockFontScale starts
-        // at -1f), so the v1.4.10 XML shrink never survived and the
-        // pill rendered with the old big text (field photo 199245).
-        // Keep the override in step with the XML: 32f / 15f x scale.
+        // v1.4.16: the XML sizes ARE the intended sizes (clock 24sp,
+        // date 11sp) — keep the override in step with the XML: 24f /
+        // 11f x scale. (v1.4.11: same rule at 32f / 15f — the old
+        // 40f / 18f override re-applied the pre-v1.4.10 sizes on the
+        // first tick and the v1.4.10 XML shrink never survived.)
         if (scale != lastClockFontScale) {
             lastClockFontScale = scale
-            clockTime.textSize = 32f * scale
-            clockDate.textSize = 15f * scale
+            clockTime.textSize = 24f * scale
+            clockDate.textSize = 11f * scale
         }
         // Cached formats (rebuilt only if the locale changed, e.g. after
         // a language switch + activity recreation).
@@ -1218,7 +1220,10 @@ class MainActivity : AppCompatActivity(), RemoteBus.Listener, LauncherServer.Lis
         if (timeFormat == null || clockLocale != locale) {
             clockLocale = locale
             timeFormat = SimpleDateFormat("hh:mm a", locale)
-            dateFormat = SimpleDateFormat("EEEE, MMMM dd", locale)
+            // v1.4.16: SHORT date — the date shares ONE 11sp line with
+            // the Hijri date + countdown, so "Monday, December 07"
+            // becomes "Mon, Dec 07".
+            dateFormat = SimpleDateFormat("EEE, MMM dd", locale)
         }
         if (prefs.clockStyle == "analog") {
             clockTime.visibility = View.GONE
