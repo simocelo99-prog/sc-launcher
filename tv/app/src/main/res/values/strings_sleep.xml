@@ -19,4 +19,9 @@
     <string name="sleep_timer_cancelled">Sleep timer off</string>
     <string name="sleep_timer_already_off">Sleep timer is already off</string>
     <string name="sleep_timer_needs_admin">Sleep timer needs the device admin to turn the screen off — opening the activation screen</string>
+    <!-- v1.4.22: the activation screen opened but the admin is still
+         off when we resume (it silently finished on this TV) — explain
+         plainly and point at the manual path instead of leaving the
+         user on a blank screen with no timer. -->
+    <string name="sleep_timer_admin_not_enabled">The activation screen didn\'t open — enable the device admin manually: system Settings → Device Preferences → Security &amp; restrictions → Device admin apps → SC Launcher → Activate</string>
 </resources>

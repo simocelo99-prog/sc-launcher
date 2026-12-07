@@ -1,9 +1,12 @@
 package com.sc.launcher
 
+import android.app.Activity
 import android.app.admin.DevicePolicyManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.provider.Settings
+import android.widget.Toast
 
 /**
  * Device-admin power control (v1.3.8): the phone companion's Power
@@ -55,6 +58,44 @@ object PowerAdmin {
                 DevicePolicyManager.EXTRA_ADD_EXPLANATION,
                 context.getString(R.string.power_admin_explanation)
             )
+
+    /**
+     * Open the device-admin activation screen, with the Settings > Power
+     * safety net (v1.4.22): if no activity resolves the activation
+     * intent on this TV (some firmwares hide DeviceAdminAdd), say so
+     * plainly and fall back to Security settings, where the admin can
+     * be enabled from the device-admin list instead. Shared by
+     * Settings > Power and the sleep timer so the two paths cannot
+     * drift apart again. Returns true when an intent was started,
+     * false when nothing could be opened (the caller shows its own
+     * failure toast). Never throws, and NEVER adds
+     * FLAG_ACTIVITY_NEW_TASK — TvSettings DeviceAdminAdd silently
+     * finishes when it is set.
+     */
+    fun openActivationOrFallback(activity: Activity): Boolean {
+        return try {
+            val intent = enableIntent(activity)
+            if (intent.resolveActivity(activity.packageManager) == null) {
+                // No handler for the activation screen on this TV.
+                Toast.makeText(
+                    activity,
+                    activity.getString(R.string.power_admin_unavailable),
+                    Toast.LENGTH_LONG
+                ).show()
+                try {
+                    activity.startActivity(Intent(Settings.ACTION_SECURITY_SETTINGS))
+                    true
+                } catch (e: Exception) {
+                    false
+                }
+            } else {
+                activity.startActivity(intent)
+                true
+            }
+        } catch (e: Exception) {
+            false
+        }
+    }
 
     /** Deactivate our own admin (no confirmation needed for self-removal). */
     fun disable(context: Context) {

@@ -567,14 +567,28 @@ class QuickControlActivity : AppCompatActivity(), RemoteBus.Listener {
     private fun addSleepTimerRow() {
         // If the user just enabled the device admin from the activation
         // screen we opened, the duration they picked starts now.
-        SleepTimer.startPendingIfPossible(this)?.let { minutes ->
+        val startedMinutes = SleepTimer.startPendingIfPossible(this)
+        if (startedMinutes != null) {
             Toast.makeText(
                 this,
                 getString(
                     R.string.sleep_timer_started,
-                    getString(R.string.sleep_timer_minutes, minutes)
+                    getString(R.string.sleep_timer_minutes, startedMinutes)
                 ),
                 Toast.LENGTH_SHORT
+            ).show()
+        } else if (SleepTimer.hasPending()) {
+            // v1.4.22: the activation screen was opened but the admin
+            // is STILL off on resume — it silently finished (or the
+            // user backed out without enabling) — so say so plainly
+            // and point at the manual path instead of leaving the
+            // user staring at a blank screen with no timer. The
+            // choice stays pending: enabling the admin and coming
+            // back still starts it.
+            Toast.makeText(
+                this,
+                getString(R.string.sleep_timer_admin_not_enabled),
+                Toast.LENGTH_LONG
             ).show()
         }
         // Re-arm the alarm for any persisted timer, so a countdown shown
@@ -607,13 +621,20 @@ class QuickControlActivity : AppCompatActivity(), RemoteBus.Listener {
                         Toast.LENGTH_SHORT
                     ).show()
                     SleepTimer.StartResult.NEEDS_ADMIN -> {
-                        // Same activation flow as Settings > Power (v1.3.8):
-                        // the system ACTION_ADD_DEVICE_ADMIN screen. The
-                        // picked duration is kept pending and starts
-                        // automatically when this screen resumes with the
-                        // admin enabled (see addSleepTimerRow above).
+                        // Same activation flow as Settings > Power (v1.3.8),
+                        // via the shared helper (v1.4.22): it checks
+                        // resolveActivity() first and falls back to
+                        // Security settings when this TV has no
+                        // activation screen. The picked duration is kept
+                        // pending and starts automatically when this
+                        // screen resumes with the admin enabled (see
+                        // addSleepTimerRow above); if the admin is still
+                        // off on resume, the user gets an explanation
+                        // toast with the manual path instead of silence.
                         Toast.makeText(this, getString(R.string.sleep_timer_needs_admin), Toast.LENGTH_LONG).show()
-                        safeStart(PowerAdmin.enableIntent(this))
+                        if (!PowerAdmin.openActivationOrFallback(this)) {
+                            Toast.makeText(this, getString(R.string.power_admin_failed), Toast.LENGTH_LONG).show()
+                        }
                     }
                 }
                 SleepTimer.refreshValueRow(sleepValue)

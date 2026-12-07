@@ -1048,22 +1048,11 @@ class SettingsActivity : AppCompatActivity(), RemoteBus.Listener {
             }
         } else {
             optionRow(getString(R.string.power_enable_admin), false) {
-                try {
-                    val intent = PowerAdmin.enableIntent(this)
-                    if (intent.resolveActivity(packageManager) == null) {
-                        // No handler for the activation screen on this TV
-                        // (some firmwares hide DeviceAdminAdd): say so
-                        // plainly and fall back to Security settings,
-                        // where the admin can be enabled from the
-                        // device-admin list instead. NEVER add
-                        // FLAG_ACTIVITY_NEW_TASK here — TvSettings
-                        // DeviceAdminAdd silently finishes when it is set.
-                        Toast.makeText(this, getString(R.string.power_admin_unavailable), Toast.LENGTH_LONG).show()
-                        startActivity(Intent(Settings.ACTION_SECURITY_SETTINGS))
-                    } else {
-                        startActivity(intent)
-                    }
-                } catch (e: Exception) {
+                // Shared activation helper (v1.4.22): resolveActivity()
+                // check + Security-settings fallback live in
+                // PowerAdmin.openActivationOrFallback now, so this path
+                // and the sleep timer cannot drift apart again.
+                if (!PowerAdmin.openActivationOrFallback(this)) {
                     Toast.makeText(this, getString(R.string.power_admin_failed), Toast.LENGTH_LONG).show()
                 }
             }

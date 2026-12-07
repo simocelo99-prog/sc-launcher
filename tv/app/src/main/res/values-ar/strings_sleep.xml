@@ -15,4 +15,7 @@
     <string name="sleep_timer_cancelled">تم إيقاف مؤقت النوم</string>
     <string name="sleep_timer_already_off">مؤقت النوم متوقف بالفعل</string>
     <string name="sleep_timer_needs_admin">مؤقت النوم يحتاج إلى تفعيل مسؤول الجهاز لإطفاء الشاشة — جارٍ فتح شاشة التفعيل</string>
+    <!-- v1.4.22: شاشة التفعيل فُتحت لكن مسؤول الجهاز ما زال غير مفعّل عند
+         الرجوع (أُغلقت بصمت على هذا التلفاز) — نوضّح ونوجّه للمسار اليدوي. -->
+    <string name="sleep_timer_admin_not_enabled">شاشة التفعيل لم تفتح — فعّل مسؤول الجهاز يدويًا: إعدادات النظام ← تفضيلات الجهاز ← الأمان والقيود ← تطبيقات مسؤول الجهاز ← SC Launcher ← تفعيل</string>
 </resources>

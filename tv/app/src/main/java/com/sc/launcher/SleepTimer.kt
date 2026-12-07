@@ -88,8 +88,8 @@ object SleepTimer {
      * Start (or replace) a timer of [minutes]. Refuses to start when the
      * device admin is off — a timer that cannot turn the screen off
      * would be a fake — and keeps the choice pending so the caller can
-     * open the SAME activation screen Settings > Power uses
-     * ([PowerAdmin.enableIntent]); [startPendingIfPossible] then starts
+     * open the SAME activation screen Settings > Power uses (via the
+     * shared [PowerAdmin.openActivationOrFallback]); [startPendingIfPossible] then starts
      * it when the user comes back with the admin enabled.
      */
     fun requestStart(context: Context, minutes: Int): StartResult {
@@ -100,6 +100,13 @@ object SleepTimer {
         startInternal(context, minutes)
         return StartResult.STARTED
     }
+
+    /** True when a duration was picked while the admin was off and is
+     * still waiting for the activation screen (v1.4.22): lets the
+     * caller tell a still-off admin apart from "nothing was picked",
+     * so a silently-finished activation screen gets an explanation
+     * toast instead of silent nothing. */
+    fun hasPending(): Boolean = pendingMinutes != null
 
     /** Start the pending duration (if any) now that the admin is on.
      * Returns the started minutes, or null when nothing was pending or
