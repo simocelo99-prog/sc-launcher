@@ -86,6 +86,22 @@ class MainActivity : AppCompatActivity(), RemoteBus.Listener, LauncherServer.Lis
          * because it lives on the companion, not the instance.
          */
         var pendingFirstTileMenu = false
+
+        /**
+         * v1.4.21 RESUME UPDATE CHECK timings (see [scheduleResumeUpdateCheck]):
+         * - RESUME_UPDATE_CHECK_DELAY_MS: how soon after returning home a
+         *   due check fires (~15 s — home has settled, no dialog pops).
+         * - UPDATE_CHECK_DEBOUNCE_MS: at most one automatic check per
+         *   5 min of wall-clock time (the launch check counts too).
+         * - UPDATE_CHECK_FAILED_RETRY_MS: a FAILED check is retried
+         *   after ~5 min instead of waiting a full interval.
+         * - UPDATE_CHECK_INTERVAL_MS: gap after a successful check
+         *   (up-to-date or update found) — 30 min, as before.
+         */
+        private const val RESUME_UPDATE_CHECK_DELAY_MS = 15_000L
+        private const val UPDATE_CHECK_DEBOUNCE_MS = 5 * 60_000L
+        private const val UPDATE_CHECK_FAILED_RETRY_MS = 5 * 60_000L
+        private const val UPDATE_CHECK_INTERVAL_MS = 30 * 60_000L
     }
 
     private lateinit var prefs: Prefs
@@ -124,7 +140,7 @@ class MainActivity : AppCompatActivity(), RemoteBus.Listener, LauncherServer.Lis
     private lateinit var settingPill: View
     private lateinit var updateBadge: View
     /** v1.4.3 UPDATE BANNER: small home notification card (see
-     * activity_main.xml) — shown only by the periodic re-check. */
+     * activity_main.xml) — shown only by the resume re-check. */
     private lateinit var updateBanner: View
     /** View that had focus before the banner took it (BACK on the
      * banner returns focus here). */
@@ -170,19 +186,59 @@ class MainActivity : AppCompatActivity(), RemoteBus.Listener, LauncherServer.Lis
     /** Latest available update, if a check found one (drives the badge). */
     private var pendingUpdate: UpdateChecker.UpdateInfo? = null
 
-    /** Periodic re-check while home is visible (v1.3.6): every 30 min,
-     * badge-only — it never pops a dialog. Started in onResume, stopped
-     * in onPause; no background service. */
-    private val periodicUpdateCheck = Runnable {
-        if (!isFinishing && prefs.autoUpdateCheck && !prefs.kidsMode) {
-            runUpdateCheck(showDialog = false)
+    /** v1.4.21 RESUME UPDATE CHECK — replaces the old v1.3.6 30-min
+     * postDelayed loop. The old loop re-armed a fresh 30 min on EVERY
+     * onResume and onPause cancelled it, so any app launch, Settings
+     * visit, PIN screen or Quick Control reset the clock and a release
+     * that landed while the TV was on was only noticed at the next
+     * process launch (or a manual check). The new check is TIME-based:
+     * the last automatic check (wall-clock, in SharedPreferences —
+     * see Prefs.lastUpdateCheckMillis) decides when the next one is
+     * due, so leaving home and coming back never resets the schedule.
+     * - onResume schedules a check ~15 s after returning home when
+     *   one is due (or at its due time when the last check was
+     *   recent), debounced to at most one automatic check per 5 min
+     *   (the launch check counts — it records its time too, so the
+     *   resume check never fires twice right after launch).
+     * - A FAILED check is retried after ~5 min instead of 30 min
+     *   (failures used to stay invisible until the next 30-min slot).
+     * - A successful check (up-to-date or update found) waits 30 min.
+     * - Badge + banner only, NEVER a dialog from this path; Kids Mode
+     *   suppresses it like every other automatic check. No background
+     *   service, no WorkManager — Handler only, while home is visible. */
+    private val resumeUpdateCheck = Runnable {
+        if (isFinishing || !prefs.autoUpdateCheck || prefs.kidsMode) return@Runnable
+        val now = System.currentTimeMillis()
+        val last = prefs.lastUpdateCheckMillis
+        if (last != 0L && now - last < UPDATE_CHECK_DEBOUNCE_MS) {
+            // A check ran very recently (e.g. the launch check fired
+            // after this resume check was scheduled) — wait for the
+            // next due time instead of checking twice.
+            scheduleResumeUpdateCheck()
+            return@Runnable
         }
-        schedulePeriodicUpdateCheck()
+        runUpdateCheck(showDialog = false)
     }
 
-    private fun schedulePeriodicUpdateCheck() {
-        updateCheckHandler.removeCallbacks(periodicUpdateCheck)
-        updateCheckHandler.postDelayed(periodicUpdateCheck, 30 * 60_000L)
+    /** Schedules the next resume update check from the stored
+     * last-check time (never a fresh 30-min delay per resume):
+     * overdue (or never checked) -> ~15 s after resume; otherwise
+     * exactly when due (last + 30 min, or last + 5 min after a
+     * failure). onPause still drops the pending callback — the next
+     * onResume recomputes from the same stored time, so the schedule
+     * survives leaving home. */
+    private fun scheduleResumeUpdateCheck() {
+        if (!prefs.autoUpdateCheck || prefs.kidsMode) return
+        updateCheckHandler.removeCallbacks(resumeUpdateCheck)
+        val interval = if (prefs.lastUpdateCheckFailed) {
+            UPDATE_CHECK_FAILED_RETRY_MS
+        } else {
+            UPDATE_CHECK_INTERVAL_MS
+        }
+        val last = prefs.lastUpdateCheckMillis
+        val dueIn = if (last == 0L) 0L else last + interval - System.currentTimeMillis()
+        val delay = dueIn.coerceIn(RESUME_UPDATE_CHECK_DELAY_MS, interval)
+        updateCheckHandler.postDelayed(resumeUpdateCheck, delay)
     }
     private var twinklePhase = 0f
 
@@ -613,8 +669,9 @@ class MainActivity : AppCompatActivity(), RemoteBus.Listener, LauncherServer.Lis
     // shown as a small gold pill in the top bar, next to the Setting
     // pill. It is driven by the SAME check as the launch-time dialog:
     // the launch check still shows the dialog (showDialog = true),
-    // while the periodic re-check (every 30 min, home visible only)
-    // only lights the badge. Tapping the badge re-opens the dialog
+    // while the resume re-check (v1.4.21: ~15 s after returning
+    // home when due, then every 30 min, home visible only) only
+    // lights the badge and banner. Tapping the badge re-opens the dialog
     // for the pending version. No background service, no animation.
     // v1.4.7: the small banner (below) ALSO announces the update at
     // launch — once the launch dialog closes, never under it.
@@ -634,6 +691,20 @@ class MainActivity : AppCompatActivity(), RemoteBus.Listener, LauncherServer.Lis
         result: UpdateChecker.CheckResult,
         showDialog: Boolean
     ) {
+        // v1.4.21: EVERY automatic check (launch check + resume check)
+        // records its wall-clock time and outcome, so the resume check
+        // can debounce (max one check per ~5 min) and retry a failure
+        // after ~5 min instead of 30. Manual checks never reach here
+        // (UpdateChecker.checkAndPrompt), so they are unaffected.
+        prefs.lastUpdateCheckMillis = System.currentTimeMillis()
+        prefs.lastUpdateCheckFailed = result is UpdateChecker.CheckResult.Failed
+        if (!showDialog && launcherResumed && !isFinishing) {
+            // Resume check done while still home — schedule the next
+            // one (30 min, or 5 min after a failure). When paused, the
+            // next onResume recomputes from the stored time instead,
+            // so leaving home never resets the schedule.
+            scheduleResumeUpdateCheck()
+        }
         when (result) {
             is UpdateChecker.CheckResult.UpdateAvailable -> {
                 pendingUpdate = result.info
@@ -657,7 +728,7 @@ class MainActivity : AppCompatActivity(), RemoteBus.Listener, LauncherServer.Lis
                         maybeShowUpdateBanner(result.info)
                     })
                 } else {
-                    // v1.4.3: the periodic re-check never pops a dialog —
+                    // v1.4.3: the resume re-check never pops a dialog —
                     // it shows the small banner instead.
                     maybeShowUpdateBanner(result.info)
                 }
@@ -742,12 +813,12 @@ class MainActivity : AppCompatActivity(), RemoteBus.Listener, LauncherServer.Lis
     //
     // A SMALL dismissible notification card on the home screen, IN
     // ADDITION to the gold badge (which is untouched). v1.4.3 showed
-    // it only from the periodic re-check; v1.4.7 also shows it from
+    // it only from the resume re-check; v1.4.7 also shows it from
     // the launch check — once the launch dialog closes, never while
     // it is open (see onDismiss in handleUpdateCheckResult). No
     // sound, no auto-download, no second network check: it reuses
     // the check result it was shown from. Home-only by construction:
-    // the periodic check only runs while home is visible, and the
+    // the resume check only runs while home is visible, and the
     // show below re-checks that.
 
     /** Show the banner for [info], once per available version. A
@@ -1049,9 +1120,11 @@ class MainActivity : AppCompatActivity(), RemoteBus.Listener, LauncherServer.Lis
         // Skipped on the Settings-MENU return path (v1.4.17, see
         // skipOneTimePrompts above) so no prompt can cover the menu.
         if (!skipOneTimePrompts) dockRow.post { if (!maybeShowExactAlarmPrompt()) maybeShowRemoteInAppsPrompt() }
-        // v1.3.6: periodic update re-check while home is visible
-        // (badge-only, first run 30 min after resume).
-        if (prefs.autoUpdateCheck && !prefs.kidsMode) schedulePeriodicUpdateCheck()
+        // v1.4.21: resume update check while home is visible
+        // (badge + banner only, never a dialog) — time-based, so
+        // returning home never resets the schedule (see
+        // scheduleResumeUpdateCheck).
+        scheduleResumeUpdateCheck()
         // v1.3.8 REAL WEATHER: refresh on resume when the cached value
         // is older than 2 h, and re-check every 2 h while home is visible.
         refreshWeatherIfStale()
@@ -1087,7 +1160,7 @@ class MainActivity : AppCompatActivity(), RemoteBus.Listener, LauncherServer.Lis
         // onResume can restore it exactly.
         window.decorView.findFocus()?.let { recordFocus(it) }
         idleHandler.removeCallbacks(idleRunnable)
-        updateCheckHandler.removeCallbacks(periodicUpdateCheck)
+        updateCheckHandler.removeCallbacks(resumeUpdateCheck)
         weatherHandler.removeCallbacks(weatherRefreshRunnable)
         prayerCountdown.stop() // v1.4.0: stop the countdown tick
         hijriDate.stop() // v1.4.0: stop the Hijri date (incl. midnight refresh)
@@ -1101,7 +1174,7 @@ class MainActivity : AppCompatActivity(), RemoteBus.Listener, LauncherServer.Lis
         clockHandler.removeCallbacks(clockTick)
         twinkleHandler.removeCallbacks(twinkleTick)
         idleHandler.removeCallbacks(idleRunnable)
-        updateCheckHandler.removeCallbacks(periodicUpdateCheck)
+        updateCheckHandler.removeCallbacks(resumeUpdateCheck)
         weatherHandler.removeCallbacks(weatherRefreshRunnable)
     }
 

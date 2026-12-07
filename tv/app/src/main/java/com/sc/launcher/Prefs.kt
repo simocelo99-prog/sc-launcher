@@ -396,7 +396,7 @@ class Prefs(context: Context) {
      * v1.4.3 UPDATE BANNER: available versionCode the small home
      * notification banner was last shown for (0 = none). Same pattern
      * as [lastShownUpdateCode], but for the banner (which only the
-     * periodic re-check shows — the launch check shows the dialog
+     * resume re-check shows — the launch check shows the dialog
      * instead). One banner per available version: a version already
      * bannered is not re-announced. Cleared together with the badge
      * state once the installed build is up to date.
@@ -404,6 +404,25 @@ class Prefs(context: Context) {
     var updateBannerShownCode: Int
         get() = sp.getInt(KEY_UPDATE_BANNER_SHOWN_CODE, 0)
         set(v) = sp.edit().putInt(KEY_UPDATE_BANNER_SHOWN_CODE, v).apply()
+    /**
+     * v1.4.21 RESUME UPDATE CHECK: wall-clock time
+     * (System.currentTimeMillis) of the last AUTOMATIC update check
+     * (launch check or resume check), 0 = never checked. The resume
+     * check is time-based: onResume schedules the next check for
+     * last + 30 min (or last + 5 min after a failure, see
+     * [lastUpdateCheckFailed]) instead of a fresh 30-min delay, so
+     * leaving home never resets the schedule.
+     */
+    var lastUpdateCheckMillis: Long
+        get() = sp.getLong(KEY_LAST_UPDATE_CHECK_MILLIS, 0L)
+        set(v) = sp.edit().putLong(KEY_LAST_UPDATE_CHECK_MILLIS, v).apply()
+    /** v1.4.21: true when the last automatic update check FAILED
+     * (network / non-200 / malformed JSON) — the next check is then
+     * due ~5 min after it instead of 30 min, so a failed check is
+     * retried soon instead of staying invisible. */
+    var lastUpdateCheckFailed: Boolean
+        get() = sp.getBoolean(KEY_LAST_UPDATE_CHECK_FAILED, false)
+        set(v) = sp.edit().putBoolean(KEY_LAST_UPDATE_CHECK_FAILED, v).apply()
     /**
      * v1.4.3 EXACT-ALARM PROMPT: true once the one-time "exact alarms
      * are off, the prayer alert may be late" prompt has been shown.
@@ -485,6 +504,8 @@ class Prefs(context: Context) {
         const val KEY_LAST_SHOWN_UPDATE_CODE = "last_shown_update_code"
         const val KEY_DISMISSED_UPDATE_CODE = "dismissed_update_code"
         const val KEY_UPDATE_BANNER_SHOWN_CODE = "update_banner_shown_code"
+        const val KEY_LAST_UPDATE_CHECK_MILLIS = "last_update_check_millis"
+        const val KEY_LAST_UPDATE_CHECK_FAILED = "last_update_check_failed"
         const val KEY_ADHAN_EXACT_ALARM_PROMPT_SHOWN = "adhan_exact_alarm_prompt_shown"
         const val KEY_REMOTE_IN_APPS_PROMPT_SHOWN = "remote_in_apps_prompt_shown"
         const val KEY_PAIR_CODE = "pairing_code"
