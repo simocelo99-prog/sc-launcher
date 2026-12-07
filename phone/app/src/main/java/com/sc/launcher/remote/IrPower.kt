@@ -67,9 +67,11 @@ object IrPower {
 
     /**
      * Index into [SharpIrCodes.WAKE_CODES] that worked last time.
-     * Kept as the record of what worked; RemoteFragment.startIrWake
+     * Kept as the record of what worked; RemoteFragment.startIrPower
      * does NOT read this — a fresh wake cycle always starts at
-     * WAKE_CODES[0] (NECext, v1.4.10).
+     * WAKE_CODES[0] (NECext, v1.4.10). Only wake-mode successes are
+     * saved here, never off-mode ones (OFF_CODES has a different
+     * order — see RemoteFragment.attemptIrPower, v1.4.14).
      */
     fun savedVariantIndex(context: Context): Int {
         val index = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)

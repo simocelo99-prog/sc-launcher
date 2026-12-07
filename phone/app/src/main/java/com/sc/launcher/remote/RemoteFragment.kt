@@ -56,10 +56,18 @@ import androidx.recyclerview.widget.RecyclerView
  * (Device Admin lockNow()); TV unreachable -> IR wake from the
  * phone's blaster (NECext power first, classic Sharp codes only as
  * fallbacks, see SharpIrCodes / IrPower). A reachable TV whose
- * power-off FAILS falls through to the IR wake too (v1.4.11): the
+ * power-off FAILS falls through to the IR path too (v1.4.11): the
  * Sharp answers ping from standby with its server alive, so ping
  * success does NOT mean the TV is awake — and a 401 (expired
  * pairing) must never leave the POWER button dead.
+ * v1.4.14: the IR path has a DIRECTION — WAKE mode (TV
+ * unreachable) stops on the first ping SUCCESS, OFF mode (TV
+ * reachable, network off failed) stops only on ping FAILURE and
+ * never sends discrete Power ON; see startIrPower / attemptIrPower.
+ * That distinction is the fix for the 2026-12-07 field failure,
+ * where the wake sweep ran against an already-ON TV, stopped
+ * after the first code, and reported "TV is on" while nothing
+ * happened.
  *
  * Volume level: the TV's REAL volume when it reports one (GET
  * /api/volume, falling back to GET /api/ping — STREAM_MUSIC on the
@@ -104,9 +112,16 @@ class RemoteFragment : Fragment() {
     /** True when the last volume read returned the TV's real level. */
     private var hasRealVolume = false
 
-    /** IR wake state: which variant is being tried (auto-sweep index). */
-    private var irWakeIndex = 0
-    private var irWakeInProgress = false
+    /** IR power state: which code is being tried (auto-sweep index)
+     *  and whether a cycle is running. One cycle covers both
+     *  directions (see [IrDirection]) — a second POWER press while
+     *  one is running gets a toast, never a silent ignore (v1.4.14). */
+    private var irPowerIndex = 0
+    private var irPowerInProgress = false
+
+    /** The IR sweep's direction (v1.4.14): WAKE stops on the first
+     *  ping success, OFF stops only on ping failure. */
+    private enum class IrDirection { WAKE, OFF }
 
     private fun activity(): MainActivity = requireActivity() as MainActivity
 
@@ -346,16 +361,24 @@ class RemoteFragment : Fragment() {
      * POWER, both ways:
      *  - TV reachable -> POST /api/power/off (Device Admin lockNow());
      *    ok = nothing further (the TV screen goes off).
-     *  - TV unreachable -> IR wake (NECext power first, classic
+     *  - TV unreachable -> IR WAKE (NECext power first, classic
      *    Sharp codes only as fallbacks, from the phone's blaster);
      *    the admin_inactive guidance is shown ONCE per session.
-     *  - TV reachable but power-off FAILED (v1.4.11) -> IR wake too.
+     *  - TV reachable but power-off FAILED (v1.4.11) -> IR OFF too.
      *    GET /api/ping is unauthenticated, so a Sharp in standby
      *    answers it with its server alive — "reachable" never meant
      *    "awake". A 401 here means the pairing expired, not that the
      *    TV is gone, and it must never end the POWER press with a
      *    toast while the IR blaster never fires (field failure
      *    2026-12-07: exactly that happened).
+     *  - v1.4.14 DIRECTION: the FAILED branch is OFF mode, not WAKE
+     *    mode. The TV is ON (the ping just succeeded), so a wake
+     *    sweep would stop after the first code — the ping succeeds
+     *    because the TV was on all along — and report "TV is on"
+     *    while nothing happened (field failure 2026-12-07 15:46
+     *    EET: exactly that). OFF mode sends the toggles plus the
+     *    discrete POWER_OFF and stops only when the TV stops
+     *    answering ping. See startIrPower / attemptIrPower.
      */
     private fun onPowerButton() {
         // v1.2.13: capture the activity on the UI thread.
@@ -378,7 +401,7 @@ class RemoteFragment : Fragment() {
                 false
             }
             if (!reachable) {
-                act.runOnUiThread { if (isAdded) startIrWake() }
+                act.runOnUiThread { if (isAdded) startIrPower(IrDirection.WAKE) }
                 return@Thread
             }
             val result = try {
@@ -396,14 +419,18 @@ class RemoteFragment : Fragment() {
                 }
                 PowerOffResult.FAILED -> act.runOnUiThread {
                     // v1.4.11: a failed network power-off is NEVER the
-                    // end of the story — fall through to the IR wake.
+                    // end of the story — fall through to the IR path.
                     // The TV may be asleep with its server alive, or
                     // the pairing may have expired (401): either way
                     // the POWER press the user asked for still has one
                     // honest path left, the IR power toggle. The old
                     // code stopped here with the "Could not turn off"
                     // toast and the blaster never fired at all.
-                    if (isAdded) startIrWake()
+                    // v1.4.14: this is OFF mode, not WAKE mode — the
+                    // TV is ON (the ping above just succeeded), so a
+                    // wake sweep would stop after the first code and
+                    // report "TV is on" while nothing happened.
+                    if (isAdded) startIrPower(IrDirection.OFF)
                 }
             }
         }.start()
@@ -421,22 +448,31 @@ class RemoteFragment : Fragment() {
     }
 
     /**
-     * IR wake: the TV is asleep (API unreachable, or the network
-     * power-off failed — see onPowerButton), so transmit a power
-     * code from the phone's IR blaster. v1.4.10: EVERY fresh wake
-     * cycle starts with the NECext code (WAKE_CODES[0]) — the GB326
-     * remote family's real protocol; the classic Sharp codes proved
-     * dead on these TVs (field failure 2026-12-06, "None of the IR
-     * codes worked"). v1.4.11: the cycle SWEEPS every code on its
-     * own (see attemptIrWake) — no more "try the next code?" dialog
-     * between attempts, and each transmit is toasted + logged by
-     * name so the field test can say which code woke the TV. A
-     * success is still remembered (see attemptIrWake), but it does
-     * NOT change the next cycle's starting code — NECext is always
-     * first.
+     * IR power cycle: the TV is asleep (API unreachable — WAKE mode),
+     * or awake with a failed network power-off (OFF mode, v1.4.14 —
+     * see onPowerButton). Transmit power codes from the phone's IR
+     * blaster. v1.4.10: EVERY fresh wake cycle starts with the
+     * NECext code (WAKE_CODES[0]) — the GB326 remote family's real
+     * protocol; the classic Sharp codes proved dead on these TVs
+     * (field failure 2026-12-06, "None of the IR codes worked").
+     * v1.4.11: the cycle SWEEPS every code on its own (see
+     * attemptIrPower) — no more "try the next code?" dialog between
+     * attempts, and each transmit is toasted + logged by name so the
+     * field test can say which code woke the TV. A success is still
+     * remembered (see attemptIrPower), but it does NOT change the
+     * next cycle's starting code — NECext is always first.
+     * v1.4.14: a second POWER press while a cycle is running is no
+     * longer silently ignored — it toasts that the power signal is
+     * already being sent.
      */
-    private fun startIrWake() {
-        if (irWakeInProgress) return // A wake cycle is already running.
+    private fun startIrPower(direction: IrDirection) {
+        if (irPowerInProgress) {
+            // v1.4.14: a second POWER press during a sweep used to do
+            // nothing at all — the user could not tell whether the
+            // press registered. Say so; the running cycle continues.
+            activity().showToast(getString(R.string.ir_already_sending))
+            return
+        }
         if (!IrPower.hasIrEmitter(requireContext())) {
             // Plainly, no dead button: this phone cannot wake the TV.
             AlertDialog.Builder(requireContext())
@@ -446,25 +482,47 @@ class RemoteFragment : Fragment() {
                 .show()
             return
         }
-        irWakeInProgress = true
-        irWakeIndex = 0 // NECext first on every fresh wake cycle (v1.4.10).
+        irPowerInProgress = true
+        irPowerIndex = 0 // NECext first on every fresh cycle (v1.4.10).
         activity().showToast(getString(R.string.ir_aim_hint))
-        attemptIrWake()
+        attemptIrPower(direction)
     }
 
     /**
-     * v1.4.11 auto-sweep: transmit EVERY bundled wake code in order
-     * (NECext first, classic Sharp codes as fallbacks), waiting
-     * [IR_WAKE_WAIT_MS] after each one for the TV to wake and rejoin
-     * Wi-Fi, and stop at the first code the TV answers to. Each
-     * transmit is toasted AND logged with the code's name, so the
-     * next field test can report exactly which code worked (or that
-     * none did — which would implicate the NECext code VALUE for
-     * this exact model, not the flow). The wake check is GET
-     * /api/ping, which the TV answers WITHOUT a token, so an expired
-     * pairing can never hide a successful wake. Nothing here depends
-     * on pairing, on the token, or on any network state — the blaster
-     * fires either way.
+     * v1.4.11 auto-sweep, v1.4.14 with a DIRECTION:
+     *
+     * WAKE mode (TV unreachable): transmit EVERY bundled wake code
+     * in order (NECext first, classic Sharp codes as fallbacks),
+     * waiting [IR_WAKE_WAIT_MS] after each one for the TV to wake
+     * and rejoin Wi-Fi, and stop at the first code the TV answers
+     * to. Each transmit is toasted AND logged with the code's name,
+     * so the next field test can report exactly which code worked
+     * (or that none did — which would implicate the NECext code
+     * VALUE for this exact model, not the flow). The wake check is
+     * GET /api/ping, which the TV answers WITHOUT a token, so an
+     * expired pairing can never hide a successful wake. Nothing here
+     * depends on pairing, on the token, or on any network state —
+     * the blaster fires either way.
+     *
+     * OFF mode (TV reachable, network power-off failed): the same
+     * sweep shape, but over OFF_CODES (toggles + discrete Power
+     * OFF, NEVER discrete Power ON) and with the success check
+     * INVERTED — stop only when the TV STOPS answering ping. A
+     * wake-style stop-on-ping-success here is the 2026-12-07 bug:
+     * the TV was ON all along, so the first code's ping succeeded,
+     * the sweep stopped, and it reported "TV is on" while nothing
+     * happened. The report is honest instead: "Power signal sent —
+     * check the TV". The discrete Power OFF is the only code that
+     * cannot toggle the TV back on, so it runs last as the safe
+     * finisher. The worked-code index is NOT saved in OFF mode —
+     * OFF_CODES and WAKE_CODES have different orders, and the saved
+     * index is a WAKE_CODES index.
+     *
+     * Transmit failure (v1.4.14): IrPower.transmit() returns false
+     * when there is no emitter or the transmit threw, and the old
+     * code toasted "Sending..." regardless — a dead blaster looked
+     * exactly like a sent code except in logcat. The per-code toast
+     * now reflects the `sent` boolean.
      *
      * One honest caveat: POWER is a toggle. If a code wakes the TV
      * but Wi-Fi has not rejoined when the ping runs, the sweep moves
@@ -472,30 +530,43 @@ class RemoteFragment : Fragment() {
      * wait is the mitigation; a longer wait would only delay the
      * sweep. If the field test ever reports "TV came on, then went
      * off again", that race — not the code value — is the cause.
+     * The mirror race exists in OFF mode: if the TV goes to a
+     * standby that still answers ping, the sweep runs through every
+     * code and a later toggle could turn it back on — the discrete
+     * Power OFF running last is the mitigation.
      */
-    private fun attemptIrWake() {
+    private fun attemptIrPower(direction: IrDirection) {
         val appContext = requireContext().applicationContext
         // v1.2.13: capture the activity on the UI thread — this loop
         // runs 12-15 s on a background thread, long past any tab
         // switch that detaches this fragment.
         val act = activity()
+        val codes = if (direction == IrDirection.OFF) SharpIrCodes.OFF_CODES
+            else SharpIrCodes.WAKE_CODES
         Thread {
-            var wokeIndex = -1
-            for (index in irWakeIndex until SharpIrCodes.WAKE_CODES.size) {
-                irWakeIndex = index
-                val code = SharpIrCodes.WAKE_CODES[index]
+            var doneIndex = -1
+            for (index in irPowerIndex until codes.size) {
+                irPowerIndex = index
+                val code = codes[index]
                 val sent = IrPower.transmit(appContext, code)
-                Log.d(TAG, "IR wake: transmitting ${code.id} (${code.description}) -> sent=$sent")
-                if (isAdded) act.showToast(act.getString(R.string.ir_sending_code, code.description))
-                // The TV needs a moment to wake and rejoin Wi-Fi.
+                Log.d(TAG, "IR ${direction.name.lowercase()}: transmitting ${code.id} (${code.description}) -> sent=$sent")
+                if (isAdded) {
+                    // v1.4.14: the toast reflects the transmit
+                    // result — a failed transmit no longer claims
+                    // "Sending..." (the old toast hid a dead blaster).
+                    if (sent) act.showToast(act.getString(R.string.ir_sending_code, code.description))
+                    else act.showToast(act.getString(R.string.ir_send_failed, code.description))
+                }
+                // The TV needs a moment to wake and rejoin Wi-Fi —
+                // or, in OFF mode, to go off and drop off Wi-Fi.
                 try {
                     Thread.sleep(IR_WAKE_WAIT_MS)
                 } catch (e: InterruptedException) {
-                    irWakeInProgress = false
+                    irPowerInProgress = false
                     return@Thread
                 }
                 val client = act.makeClient()
-                val awake = client != null && try {
+                val answersPing = client != null && try {
                     // v1.4.3: a successful ping also learns the TV's
                     // installed version (for TV update notifications).
                     // v1.2.8: the same ping refreshes the version line
@@ -507,28 +578,53 @@ class RemoteFragment : Fragment() {
                 } catch (e: Exception) {
                     false
                 }
-                if (awake) {
-                    wokeIndex = index
+                // v1.4.14: the stop condition depends on the
+                // direction. WAKE stops on the first ping success
+                // (unchanged). OFF stops ONLY on ping failure —
+                // the TV was ON when the cycle started, so a ping
+                // success proves nothing and must never stop the
+                // sweep (2026-12-07 bug: it did, after code 0).
+                val done = if (direction == IrDirection.OFF) !answersPing else answersPing
+                if (done) {
+                    doneIndex = index
                     break
                 }
             }
             act.runOnUiThread {
                 if (!isAdded) {
-                    irWakeInProgress = false
+                    irPowerInProgress = false
                     return@runOnUiThread
                 }
-                irWakeInProgress = false
-                if (wokeIndex >= 0) {
-                    IrPower.saveVariantIndex(requireContext(), wokeIndex)
-                    Log.d(TAG, "IR wake: TV answered after ${SharpIrCodes.WAKE_CODES[wokeIndex].id}")
-                    act.showToast(act.getString(R.string.ir_tv_awake))
+                irPowerInProgress = false
+                if (doneIndex >= 0) {
+                    val code = codes[doneIndex]
+                    if (direction == IrDirection.OFF) {
+                        // v1.4.14: the TV stopped answering ping, so
+                        // the power signal did its job — but a ping
+                        // failure is not proof the screen is off, so
+                        // report it honestly instead of "TV is on".
+                        Log.d(TAG, "IR off: TV stopped answering after ${code.id}")
+                        act.showToast(act.getString(R.string.ir_power_sent))
+                    } else {
+                        IrPower.saveVariantIndex(requireContext(), doneIndex)
+                        Log.d(TAG, "IR wake: TV answered after ${code.id}")
+                        act.showToast(act.getString(R.string.ir_tv_awake))
+                    }
                 } else {
-                    Log.d(TAG, "IR wake: exhausted all ${SharpIrCodes.WAKE_CODES.size} codes, TV never answered")
-                    AlertDialog.Builder(requireContext())
-                        .setTitle(R.string.ir_wake_exhausted_title)
-                        .setMessage(R.string.ir_wake_exhausted_message)
-                        .setPositiveButton(R.string.dialog_ok, null)
-                        .show()
+                    Log.d(TAG, "IR ${direction.name.lowercase()}: exhausted all ${codes.size} codes")
+                    if (direction == IrDirection.OFF) {
+                        AlertDialog.Builder(requireContext())
+                            .setTitle(R.string.ir_off_exhausted_title)
+                            .setMessage(R.string.ir_off_exhausted_message)
+                            .setPositiveButton(R.string.dialog_ok, null)
+                            .show()
+                    } else {
+                        AlertDialog.Builder(requireContext())
+                            .setTitle(R.string.ir_wake_exhausted_title)
+                            .setMessage(R.string.ir_wake_exhausted_message)
+                            .setPositiveButton(R.string.dialog_ok, null)
+                            .show()
+                    }
                 }
             }
         }.start()

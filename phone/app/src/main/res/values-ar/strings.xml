@@ -120,6 +120,14 @@
     <string name="ir_no_emitter_title">لا يوجد مستشعر IR في هذا الهاتف</string>
     <string name="ir_no_emitter_message">هذا الهاتف لا يحتوي على باعث أشعة تحت حمراء، لذا لا يمكنه تشغيل التلفاز. استخدم ريموت التلفاز نفسه لتشغيله. إطفاء التلفاز ما زال يعمل عبر الواي فاي.</string>
     <string name="ir_tv_awake">التلفاز يعمل الآن</string>
+    <!-- v1.4.14: مسار IR له اتجاه — وضع الإطفاء يبلّغ بصدق بدلًا من
+         ادعاء «التلفاز يعمل الآن» بينما كان يعمل أصلًا، وفشل الإرسال
+         أو الضغطة الثانية أثناء الإرسال لهما رسالة بدل الصمت. -->
+    <string name="ir_send_failed">تعذّر إرسال رمز IR: %1$s</string>
+    <string name="ir_already_sending">جارٍ إرسال إشارة التشغيل بالفعل…</string>
+    <string name="ir_power_sent">تم إرسال إشارة التشغيل — تحقق من التلفاز</string>
+    <string name="ir_off_exhausted_title">التلفاز لم ينطفئ</string>
+    <string name="ir_off_exhausted_message">التلفاز ما زال يستجيب عبر الواي فاي، لذا لم يُطفئه أي رمز من رموز طاقة IR. استخدم ريموت التلفاز نفسه لإطفائه، وتأكد من توجيه الهاتف نحو مستشعر التلفاز دون أي عائق.</string>
     <string name="ir_wake_failed_title">التلفاز لم يستجب</string>
     <string name="ir_wake_failed_message">التلفاز لم يعمل بعد. جرّب رمز IR التالي؟</string>
     <string name="ir_try_next">جرّب الرمز التالي</string>

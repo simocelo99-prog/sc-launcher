@@ -116,6 +116,15 @@
     <string name="ir_no_emitter_title">No IR blaster on this phone</string>
     <string name="ir_no_emitter_message">This phone has no infrared blaster, so it can’t wake the TV. Use the TV’s own remote to turn it on. Turning the TV off still works over Wi-Fi.</string>
     <string name="ir_tv_awake">TV is on</string>
+    <!-- v1.4.14: the IR path has a DIRECTION — OFF mode reports
+         honestly instead of claiming "TV is on" when the TV was
+         already on, and a failed transmit / second press gets its
+         own feedback instead of silence. -->
+    <string name="ir_send_failed">Could not send IR code: %1$s</string>
+    <string name="ir_already_sending">Power signal already being sent…</string>
+    <string name="ir_power_sent">Power signal sent — check the TV</string>
+    <string name="ir_off_exhausted_title">The TV didn’t turn off</string>
+    <string name="ir_off_exhausted_message">The TV is still responding over Wi-Fi, so none of the IR power codes turned it off. Use the TV’s own remote to turn it off, and check the phone is pointed at the TV’s sensor with nothing in the way.</string>
     <string name="ir_wake_failed_title">The TV didn’t respond</string>
     <string name="ir_wake_failed_message">The TV still hasn’t come on. Try the next IR code?</string>
     <string name="ir_try_next">Try next code</string>

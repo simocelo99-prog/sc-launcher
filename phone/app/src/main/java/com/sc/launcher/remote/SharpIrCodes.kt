@@ -36,9 +36,13 @@ package com.sc.launcher.remote
  * classic toggle / discrete-ON codes stay ONLY as later fallback
  * sweep entries. The field test cycles through [WAKE_CODES] if the
  * first one does not wake the TV; the code that works is remembered
- * (see [IrPower]). Discrete Power OFF is bundled for completeness
- * but is NOT in the wake cycle — turning the TV off is the Device
- * Admin API's job (POST /api/power/off).
+ * (see [IrPower]). Discrete Power OFF is NOT in the wake cycle —
+ * turning the TV off is the Device Admin API's job (POST
+ * /api/power/off) — but it IS in the OFF cycle ([OFF_CODES],
+ * v1.4.14): when the TV is ON and the network power-off fails, the
+ * IR path must turn it OFF, and the discrete OFF is the only code
+ * that can do that without risk of toggling the TV back on. The
+ * discrete Power ON is NEVER in the off cycle.
  *
  * NECext POWER (v1.4.10, first wake attempt):
  *  - Protocol NECext, 38 kHz; address 0x7F00 (bytes 00 7F);
@@ -160,6 +164,17 @@ object SharpIrCodes {
     /** Wake cycle order: NECext first, then the classic Sharp codes
      *  ONLY as fallbacks (they never woke these TVs — see header). */
     val WAKE_CODES: List<IrCode> = listOf(POWER_NECEXT, POWER_TOGGLE, POWER_ON)
+
+    /**
+     * Power-off cycle order (v1.4.14): the toggles first (NECext,
+     * then the classic toggle), then the discrete Power OFF last —
+     * the only code that turns the TV off without any risk of
+     * toggling it back on. Discrete Power ON is deliberately NOT
+     * here: sending it while turning the TV off would defeat the
+     * purpose. The off sweep stops only when the TV stops answering
+     * ping — never on a ping success (see RemoteFragment).
+     */
+    val OFF_CODES: List<IrCode> = listOf(POWER_NECEXT, POWER_TOGGLE, POWER_OFF)
 
     /**
      * Build the ConsumerIrManager pattern (microseconds, alternating
