@@ -13,6 +13,7 @@ import android.view.View
 import android.widget.ImageView
 import android.widget.TextView
 import android.widget.Toast
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.RecyclerView
@@ -28,6 +29,25 @@ class AppsActivity : AppCompatActivity(), RemoteBus.Listener {
     private lateinit var repo: AppRepository
     private lateinit var grid: RecyclerView
     private lateinit var recentRow: RecyclerView
+
+    /**
+     * v1.4.18 PIN GATE for lock changes (see MainActivity): the tile
+     * menu routes lock/unlock through KidsPinActivity, which verifies
+     * the parent PIN first and returns RESULT_OK only on success.
+     */
+    private val lockPinLauncher =
+        registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+            if (result.resultCode == RESULT_OK) refresh()
+        }
+
+    private fun requestLockChange(app: AppInfo, lock: Boolean) {
+        lockPinLauncher.launch(
+            Intent(this, KidsPinActivity::class.java)
+                .putExtra("mode", if (lock) "lock_app" else "remove_lock")
+                .putExtra("package", app.packageName)
+                .putExtra("label", app.label)
+        )
+    }
     private lateinit var recentTitle: View
     /** True while this activity is resumed on top (see MainActivity.launcherResumed). */
     private var appsResumed = false
@@ -294,11 +314,11 @@ class AppsActivity : AppCompatActivity(), RemoteBus.Listener {
         }
         if (prefs.isLocked(app.packageName)) {
             entries += NeonMenu.Entry(getString(R.string.menu_unlock_app)) {
-                prefs.setLocked(app.packageName, false); refresh()
+                requestLockChange(app, false)
             }
         } else {
             entries += NeonMenu.Entry(getString(R.string.menu_lock_app)) {
-                prefs.setLocked(app.packageName, true); refresh()
+                requestLockChange(app, true)
             }
         }
         entries += NeonMenu.Entry(getString(R.string.menu_uninstall)) { repo.requestUninstall(app.packageName) }

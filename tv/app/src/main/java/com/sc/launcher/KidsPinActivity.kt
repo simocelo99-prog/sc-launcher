@@ -25,6 +25,15 @@ import androidx.appcompat.app.AppCompatActivity
  * - "unlock": enter PIN to open one PIN-locked app (extras "package"
  *   + "label"); on a correct PIN the app launches, on a wrong PIN the
  *   prompt stays. Back cancels without launching.
+ * - "remove_lock" (v1.4.18): enter the app-lock PIN to REMOVE the
+ *   lock from one app (extras "package" + "label"); on a correct PIN
+ *   the lock is removed and RESULT_OK is returned, on a wrong PIN the
+ *   prompt stays and the lock stays. The tile menu must use this mode
+ *   — never setLocked(pkg, false) directly from a menu entry.
+ * - "lock_app" (v1.4.18): enter the app-lock PIN to ADD a lock to one
+ *   app (same extras + result contract as "remove_lock"). Locking
+ *   also goes through the PIN — a child who finds the menu cannot
+ *   lock apps the parent then cannot open without the PIN either.
  * - "vault" (v1.4.9): enter PIN to open the Hidden Apps vault; on a
  *   correct PIN HiddenAppsActivity opens, on a wrong PIN the prompt
  *   stays. Back cancels without opening. v1.4.10: the vault PIN is
@@ -82,6 +91,8 @@ class KidsPinActivity : AppCompatActivity(), RemoteBus.Listener {
                 "change" -> getString(R.string.pin_enter_current)
                 "change_vault" -> getString(R.string.pin_enter_current_vault)
                 "unlock" -> getString(R.string.pin_enter_unlock, unlockLabel.ifBlank { getString(R.string.pin_this_app) })
+                "remove_lock" -> getString(R.string.pin_enter_remove_lock, unlockLabel.ifBlank { getString(R.string.pin_this_app) })
+                "lock_app" -> getString(R.string.pin_enter_lock, unlockLabel.ifBlank { getString(R.string.pin_this_app) })
                 "vault" -> getString(R.string.pin_enter_vault)
                 else -> getString(R.string.pin_enter_exit)
             }
@@ -259,6 +270,32 @@ class KidsPinActivity : AppCompatActivity(), RemoteBus.Listener {
                     if (unlockPackage.isNotBlank() && !repo.launch(unlockPackage)) {
                         Toast.makeText(this, getString(R.string.app_not_installed), Toast.LENGTH_SHORT).show()
                     }
+                    finish()
+                } else {
+                    wrongPin()
+                }
+            }
+            // v1.4.18 PIN GATE for lock changes: the tile menu routes
+            // lock/unlock through here so the parent PIN is verified
+            // BEFORE any lock state changes. Correct PIN → the lock
+            // is changed, toast, RESULT_OK so the caller refreshes.
+            // Wrong PIN → wrongPin() (prompt stays, lock untouched).
+            // Back → finish() with no result (lock untouched).
+            "remove_lock" -> {
+                if (pin == prefs.kidsPin) {
+                    if (unlockPackage.isNotBlank()) prefs.setLocked(unlockPackage, false)
+                    Toast.makeText(this, getString(R.string.toast_app_unlocked, unlockLabel.ifBlank { unlockPackage }), Toast.LENGTH_SHORT).show()
+                    setResult(RESULT_OK)
+                    finish()
+                } else {
+                    wrongPin()
+                }
+            }
+            "lock_app" -> {
+                if (pin == prefs.kidsPin) {
+                    if (unlockPackage.isNotBlank()) prefs.setLocked(unlockPackage, true)
+                    Toast.makeText(this, getString(R.string.toast_app_locked, unlockLabel.ifBlank { unlockPackage }), Toast.LENGTH_SHORT).show()
+                    setResult(RESULT_OK)
                     finish()
                 } else {
                     wrongPin()

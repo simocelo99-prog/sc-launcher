@@ -377,6 +377,8 @@
     <string name="pin_enter_4_digits">أدخل 4 أرقام</string>
     <string name="pin_enter_exit">أدخل رمز PIN للخروج من وضع الأطفال</string>
     <string name="pin_enter_unlock">أدخل رمز PIN لفتح %1$s</string>
+    <string name="pin_enter_remove_lock">أدخل رمز PIN لإلغاء قفل %1$s</string>
+    <string name="pin_enter_lock">أدخل رمز PIN لقفل %1$s</string>
     <string name="pin_enter_vault">أدخل رمز PIN لفتح التطبيقات المخفية</string>
     <string name="pin_this_app">هذا التطبيق</string>
     <string name="pin_changed">تم تغيير رمز PIN</string>

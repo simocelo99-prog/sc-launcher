@@ -369,6 +369,8 @@
     <string name="pin_enter_4_digits">Enter 4 digits</string>
     <string name="pin_enter_exit">Enter PIN to exit Kids Mode</string>
     <string name="pin_enter_unlock">Enter PIN to open %1$s</string>
+    <string name="pin_enter_remove_lock">Enter PIN to unlock %1$s</string>
+    <string name="pin_enter_lock">Enter PIN to lock %1$s</string>
     <string name="pin_enter_vault">Enter PIN to open Hidden apps</string>
     <string name="pin_this_app">this app</string>
     <string name="pin_changed">PIN changed</string>

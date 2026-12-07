@@ -13,6 +13,7 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
@@ -34,6 +35,26 @@ class SettingsActivity : AppCompatActivity(), RemoteBus.Listener {
     private lateinit var panelContent: LinearLayout
     private lateinit var menuList: RecyclerView
     private var currentSection = "wallpaper"
+
+    /**
+     * v1.4.18 PIN GATE for lock changes (see MainActivity): the Manage
+     * Apps menu routes lock/unlock through KidsPinActivity, which
+     * verifies the parent PIN first and returns RESULT_OK only on
+     * success.
+     */
+    private val lockPinLauncher =
+        registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+            if (result.resultCode == RESULT_OK) showSection("manage")
+        }
+
+    private fun requestLockChange(app: AppInfo, lock: Boolean) {
+        lockPinLauncher.launch(
+            Intent(this, KidsPinActivity::class.java)
+                .putExtra("mode", if (lock) "lock_app" else "remove_lock")
+                .putExtra("package", app.packageName)
+                .putExtra("label", app.label)
+        )
+    }
 
     /** Menu sections, in order — Language first so it is easy to find.
      *  Built in onCreate (not a field initializer) because the labels
@@ -557,11 +578,11 @@ class SettingsActivity : AppCompatActivity(), RemoteBus.Listener {
             }
             if (prefs.isLocked(app.packageName)) {
                 entries += NeonMenu.Entry(getString(R.string.menu_unlock_app)) {
-                    prefs.setLocked(app.packageName, false); showSection("manage")
+                    requestLockChange(app, false)
                 }
             } else {
                 entries += NeonMenu.Entry(getString(R.string.menu_lock_app)) {
-                    prefs.setLocked(app.packageName, true); showSection("manage")
+                    requestLockChange(app, true)
                 }
             }
             entries += NeonMenu.Entry(getString(R.string.menu_move_up_order)) {
