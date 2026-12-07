@@ -74,6 +74,12 @@ object FocusHelper {
         }
         view.onFocusChangeListener = View.OnFocusChangeListener { v, focused ->
             v.background = if (focused) focusedBg else unfocusedBg
+            // v1.4.19: focus move blip — one soft tick per real focus
+            // move (throttled inside ToneSounds; silent when sounds
+            // are off). Focus is the navigation, so this one hook
+            // covers the dock, the grids, Settings rows, dialogs and
+            // the PIN cells — no per-screen wiring needed.
+            if (focused) ToneSounds.play(v.context, ToneSounds.Action.MOVE)
             // v1.4.11: NO scale-up on focus, in any style or mode.
             // The old code animated scaleX/scaleY to 1.06f here, which
             // grew a MATCH_PARENT row ~3% past each edge — the focused

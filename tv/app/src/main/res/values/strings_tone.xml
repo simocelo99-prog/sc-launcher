@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Navigation sounds (v1.4.19) — Tone section in Settings. -->
+    <string name="tone_title">Tone</string>
+    <string name="tone_note">Short sounds for moving, selecting and going back. They never slow navigation down.</string>
+    <string name="tone_row">Navigation sounds: %1$s</string>
+    <string name="tone_style_title">Sound style</string>
+    <string name="tone_style_soft">Soft</string>
+    <string name="tone_style_classic">Classic</string>
+    <string name="tone_style_pop">Pop</string>
+</resources>

@@ -247,6 +247,11 @@ class MainActivity : AppCompatActivity(), RemoteBus.Listener, LauncherServer.Lis
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         if (event.action == KeyEvent.ACTION_DOWN) {
             resetIdleTimer()
+            // v1.4.19: select/back blips for the physical remote
+            // (never consumes — the key still flows on). Runs first
+            // so it also fires on the early returns below (move-mode
+            // confirm, menu open).
+            ToneSounds.onDispatchKeyDown(this, event)
             // v1.4.8 MENU (see openFocusedTileOptions): KEYCODE_MENU
             // is intercepted HERE, before super.dispatchKeyEvent —
             // the only previous handler was Activity.onKeyDown, whose
@@ -418,6 +423,9 @@ class MainActivity : AppCompatActivity(), RemoteBus.Listener, LauncherServer.Lis
         FocusHelper.accent = prefs.accentColor
         FocusHelper.iconStyle = prefs.iconStyle
         FocusHelper.performanceMode = prefs.performanceMode
+        // v1.4.19: preload the navigation-sound sample so the first
+        // dock move is heard, not lost to the async SoundPool load.
+        ToneSounds.ensure(this)
 
         wallpaper = findViewById(R.id.wallpaper)
         clockTime = findViewById(R.id.clockTime)
@@ -1149,8 +1157,19 @@ class MainActivity : AppCompatActivity(), RemoteBus.Listener, LauncherServer.Lis
             "down" -> dispatchSyntheticKey(KeyEvent.KEYCODE_DPAD_DOWN)
             "left" -> dispatchSyntheticKey(KeyEvent.KEYCODE_DPAD_LEFT)
             "right" -> dispatchSyntheticKey(KeyEvent.KEYCODE_DPAD_RIGHT)
-            "ok" -> if (moveTarget != null) confirmMoveMode() else window.decorView.findFocus()?.performClick()
-            "back" -> onBackPressedDispatcher.onBackPressed()
+            "ok" -> {
+                // v1.4.19: select blip for the phone remote (the
+                // physical remote's OK is covered in dispatchKeyEvent).
+                ToneSounds.play(this, ToneSounds.Action.SELECT)
+                if (moveTarget != null) confirmMoveMode() else window.decorView.findFocus()?.performClick()
+            }
+            "back" -> {
+                // v1.4.19: back blip for the phone remote (the
+                // physical remote's Back is covered in
+                // dispatchKeyEvent — the phone path never goes there).
+                ToneSounds.play(this, ToneSounds.Action.BACK)
+                onBackPressedDispatcher.onBackPressed()
+            }
             // v1.3.8: the extended phone keys (digits, colours,
             // channels, media, menu/guide/info/exit) go through the
             // SAME synthetic-key path as the arrows — one mapping for

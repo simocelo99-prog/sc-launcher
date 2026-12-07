@@ -282,6 +282,19 @@ class Prefs(context: Context) {
         get() = sp.getInt(KEY_BAR_COLOR, Colors.DEFAULT)
         set(v) = sp.edit().putInt(KEY_BAR_COLOR, v).apply()
 
+    // ---- Navigation sounds (v1.4.19) ----
+    /** Navigation sounds on/off. Default ON (the feature was requested). */
+    var toneEnabled: Boolean
+        get() = sp.getBoolean(KEY_TONE_ENABLED, true)
+        set(v) = sp.edit().putBoolean(KEY_TONE_ENABLED, v).apply()
+    /** Tone style: "soft" | "classic" | "pop" (names only, like the
+     *  color names — the WAV lives in res/raw, never in the label).
+     *  Unknown value -> "soft". */
+    var toneStyle: String
+        get() = sp.getString(KEY_TONE_STYLE, ToneSounds.DEFAULT_STYLE)
+            ?.takeIf { it in ToneSounds.STYLES } ?: ToneSounds.DEFAULT_STYLE
+        set(v) = sp.edit().putString(KEY_TONE_STYLE, v).apply()
+
     // ---- Modes ----
     var kidsMode: Boolean
         get() = sp.getBoolean(KEY_KIDS_MODE, false)
@@ -458,6 +471,8 @@ class Prefs(context: Context) {
         const val KEY_KIDS_ALLOWED = "kids_allowed"
         const val KEY_KIDS_PIN = "kids_pin"
         const val KEY_VAULT_PIN = "vault_pin"
+        const val KEY_TONE_ENABLED = "tone_enabled"
+        const val KEY_TONE_STYLE = "tone_style"
         const val KEY_PERF_MODE = "performance_mode"
         const val KEY_GAME_MODE_ACTIVE = "game_mode_active"
         const val KEY_GAME_MODE_PREV_PERF = "game_mode_prev_perf"

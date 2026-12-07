@@ -22,6 +22,10 @@ object NeonMenu {
 
     fun show(context: Context, title: String, entries: List<Entry>) {
         if (entries.isEmpty()) return
+        // v1.4.19: menu-open chime (also suppresses the move tick
+        // from the dialog's own first-entry focus, so opening is
+        // one chime, not two).
+        ToneSounds.play(context, ToneSounds.Action.MENU)
         // v1.4.10 (item 9): the dialog is a menu surface — its
         // window takes the chosen bar color (or keeps card_bg when
         // unset) and its text flips to dark on a light pick. The
@@ -48,6 +52,11 @@ object NeonMenu {
         else dialog.window?.setBackgroundDrawableResource(R.drawable.card_bg)
 
         var first: TextView? = null
+        // v1.4.19: closing the menu with Back plays the back blip
+        // (menu close). Picking an entry dismisses too, but that
+        // already played the select blip on the OK key — so only
+        // sound when the dismiss was NOT a pick.
+        var picked = false
         for (entry in entries) {
             val row = TextView(context).apply {
                 text = entry.label
@@ -65,10 +74,11 @@ object NeonMenu {
             // the entry fill matches the dialog window instead of
             // snapping back to dark navy on focus change.
             Colors.attachMenuRow(row, barColor, 12f)
-            row.setOnClickListener { dialog.dismiss(); entry.onPick() }
+            row.setOnClickListener { picked = true; dialog.dismiss(); entry.onPick() }
             container.addView(row)
             if (first == null) first = row
         }
+        dialog.setOnDismissListener { if (!picked) ToneSounds.play(context, ToneSounds.Action.BACK) }
         dialog.setOnShowListener { first?.requestFocus() }
         dialog.show()
     }

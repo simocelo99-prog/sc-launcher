@@ -167,8 +167,19 @@ class QuickControlActivity : AppCompatActivity(), RemoteBus.Listener {
             "down" -> RemoteBus.dispatchSyntheticKey(this, KeyEvent.KEYCODE_DPAD_DOWN)
             "left" -> RemoteBus.dispatchSyntheticKey(this, KeyEvent.KEYCODE_DPAD_LEFT)
             "right" -> RemoteBus.dispatchSyntheticKey(this, KeyEvent.KEYCODE_DPAD_RIGHT)
-            "ok" -> window.decorView.findFocus()?.performClick()
-            "back" -> onBackPressedDispatcher.onBackPressed()
+            "ok" -> {
+                // v1.4.19: select blip for the phone remote (the
+                // physical remote's OK is covered in dispatchKeyEvent).
+                ToneSounds.play(this, ToneSounds.Action.SELECT)
+                window.decorView.findFocus()?.performClick()
+            }
+            "back" -> {
+                // v1.4.19: back blip for the phone remote (the
+                // physical remote's Back is covered in
+                // dispatchKeyEvent — the phone path never goes there).
+                ToneSounds.play(this, ToneSounds.Action.BACK)
+                onBackPressedDispatcher.onBackPressed()
+            }
             // Extended phone keys (v1.3.8, same mapping as MainActivity):
             // no-ops on this screen, routed the same way.
             "0", "1", "2", "3", "4", "5", "6", "7", "8", "9",
@@ -181,6 +192,14 @@ class QuickControlActivity : AppCompatActivity(), RemoteBus.Listener {
                 if (code != KeyEvent.KEYCODE_UNKNOWN) RemoteBus.dispatchSyntheticKey(this, code)
             }
         }
+    }
+
+    // v1.4.19: select/back blips for the physical remote (the
+    // phone remote's OK/Back are covered in onRemoteKey above —
+    // that path never goes through dispatchKeyEvent).
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        ToneSounds.onDispatchKeyDown(this, event)
+        return super.dispatchKeyEvent(event)
     }
 
     override fun onHomeRequested() {

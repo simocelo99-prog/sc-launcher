@@ -77,6 +77,9 @@ class SettingsActivity : AppCompatActivity(), RemoteBus.Listener {
         setContentView(R.layout.activity_settings)
         prefs = Prefs(this)
         repo = AppRepository(this, prefs)
+        // v1.4.19: preload the navigation-sound sample so a style
+        // preview plays instantly on first tap.
+        ToneSounds.ensure(this)
         FocusHelper.accent = prefs.accentColor
         FocusHelper.iconShape = prefs.iconShape
         FocusHelper.iconStyle = prefs.iconStyle
@@ -85,6 +88,8 @@ class SettingsActivity : AppCompatActivity(), RemoteBus.Listener {
             "language" to getString(R.string.language_button),
             "wallpaper" to getString(R.string.wallpaper),
             "personalization" to getString(R.string.settings_personalization),
+            // v1.4.19 — Tone: navigation sounds on/off + style.
+            "tone" to getString(R.string.tone_title),
             // v1.4.8 — Bar & menu colors: the dock strip + sidebar
             // panel (separate from the glow/accent and the themes).
             "colors" to getString(R.string.colors_title),
@@ -166,6 +171,10 @@ class SettingsActivity : AppCompatActivity(), RemoteBus.Listener {
     // cannot reach another app on Android TV 11 (see
     // MainActivity.openFocusedTileOptions KDoc).
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        // v1.4.19: select/back blips for the physical remote (the
+        // phone remote's OK/Back are covered in onRemoteKey below —
+        // that path never goes through dispatchKeyEvent).
+        ToneSounds.onDispatchKeyDown(this, event)
         if (event.action == KeyEvent.ACTION_DOWN && event.keyCode == KeyEvent.KEYCODE_MENU) {
             if (!prefs.kidsMode) {
                 MainActivity.pendingFirstTileMenu = true
@@ -188,8 +197,19 @@ class SettingsActivity : AppCompatActivity(), RemoteBus.Listener {
             "down" -> RemoteBus.dispatchSyntheticKey(this, KeyEvent.KEYCODE_DPAD_DOWN)
             "left" -> RemoteBus.dispatchSyntheticKey(this, KeyEvent.KEYCODE_DPAD_LEFT)
             "right" -> RemoteBus.dispatchSyntheticKey(this, KeyEvent.KEYCODE_DPAD_RIGHT)
-            "ok" -> window.decorView.findFocus()?.performClick()
-            "back" -> onBackPressedDispatcher.onBackPressed()
+            "ok" -> {
+                // v1.4.19: select blip for the phone remote (the
+                // physical remote's OK is covered in dispatchKeyEvent).
+                ToneSounds.play(this, ToneSounds.Action.SELECT)
+                window.decorView.findFocus()?.performClick()
+            }
+            "back" -> {
+                // v1.4.19: back blip for the phone remote (the
+                // physical remote's Back is covered in
+                // dispatchKeyEvent — the phone path never goes there).
+                ToneSounds.play(this, ToneSounds.Action.BACK)
+                onBackPressedDispatcher.onBackPressed()
+            }
             // Extended phone keys (v1.3.8, same mapping as MainActivity):
             // no-ops on this screen, but routed the same way so a key
             // never silently dies here while the screen is foreground.
@@ -246,6 +266,8 @@ class SettingsActivity : AppCompatActivity(), RemoteBus.Listener {
             "language" -> showLanguage()
             "wallpaper" -> showWallpaper()
             "personalization" -> showPersonalization()
+            // v1.4.19 — Tone (navigation sounds).
+            "tone" -> showTone()
             "colors" -> showColors()
             "themes" -> showThemes()
             "quick" -> showQuickControlEntry()
@@ -509,6 +531,40 @@ class SettingsActivity : AppCompatActivity(), RemoteBus.Listener {
             }
         }
         panelContent.addView(slider)
+    }
+
+    // ---------------- Tone — navigation sounds (v1.4.19) ----------------
+
+    /**
+     * Its own section, as requested: one on/off toggle plus the
+     * NAMED styles (names only — the WAV lives in res/raw, never in
+     * the label, same rule as the color names). Picking a style plays
+     * a preview of that style's move + select sounds right there,
+     * even when sounds are off (the user tapped the style to hear
+     * it). Turning sounds ON previews the current style too; turning
+     * them OFF plays nothing — off means silent.
+     */
+    private fun showTone() {
+        title(getString(R.string.tone_title))
+        note(getString(R.string.tone_note))
+        val state = if (prefs.toneEnabled) getString(R.string.on) else getString(R.string.off)
+        optionRow(getString(R.string.tone_row, state), prefs.toneEnabled) {
+            prefs.toneEnabled = !prefs.toneEnabled
+            if (prefs.toneEnabled) ToneSounds.preview(this, prefs.toneStyle)
+            showSection("tone")
+        }
+        note(getString(R.string.tone_style_title))
+        for ((style, labelRes) in listOf(
+            "soft" to R.string.tone_style_soft,
+            "classic" to R.string.tone_style_classic,
+            "pop" to R.string.tone_style_pop
+        )) {
+            optionRow(getString(labelRes), prefs.toneStyle == style) {
+                prefs.toneStyle = style
+                ToneSounds.preview(this, style)
+                showSection("tone")
+            }
+        }
     }
 
     // ---------------- Bar & menu colors (v1.4.8) ----------------

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Navigation sounds (v1.4.19) — Tone section in Settings. -->
+    <string name="tone_title">النغمة</string>
+    <string name="tone_note">أصوات قصيرة للتنقّل والاختيار والرجوع. لا تؤخّر التنقّل أبدًا.</string>
+    <string name="tone_row">أصوات التنقّل: %1$s</string>
+    <string name="tone_style_title">نمط الصوت</string>
+    <string name="tone_style_soft">هادئ</string>
+    <string name="tone_style_classic">كلاسيكي</string>
+    <string name="tone_style_pop">بوب</string>
+</resources>

@@ -255,6 +255,11 @@ object Colors {
         view.background = unfocusedBg
         view.onFocusChangeListener = View.OnFocusChangeListener { v, focused ->
             v.background = if (focused) focusedBg else unfocusedBg
+            // v1.4.19: focus move blip — same hook as
+            // FocusHelper.attach (this branch is the bar-colored
+            // twin; the DEFAULT branch delegates to FocusHelper, so
+            // a row never ticks twice).
+            if (focused) ToneSounds.play(v.context, ToneSounds.Action.MOVE)
             // v1.4.11: NO scale-up on focus, in any style or mode —
             // same reason as FocusHelper.attach (see there): the old
             // 1.06x scale grew the focused row past the screen edge.
