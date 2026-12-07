@@ -1,5 +1,6 @@
 package com.sc.launcher.remote
 
+import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
@@ -63,7 +64,11 @@ class WallpaperFragment : Fragment() {
     }
 
     private fun setLevel(level: String) {
-        val client = activity().makeClient()
+        // v1.2.14: capture the activity on the UI thread BEFORE the
+        // background Thread — requireActivity() after a tab switch
+        // detaches this fragment throws IllegalStateException.
+        val act = activity()
+        val client = act.makeClient()
         if (client == null) {
             return
         }
@@ -71,28 +76,38 @@ class WallpaperFragment : Fragment() {
         Thread {
             try {
                 client.setWallpaperLevel(level)
-                activity().runOnUiThread {
-                    setStatus(getString(R.string.wallpaper_applied))
+                act.runOnUiThread {
+                    if (!isAdded) return@runOnUiThread
+                    setStatus(act.getString(R.string.wallpaper_applied))
                 }
             } catch (e: Exception) {
-                activity().handleApiError(e)
-                activity().runOnUiThread { setStatus(getString(R.string.save_failed)) }
+                if (!isAdded) return@Thread
+                act.handleApiError(e)
+                act.runOnUiThread {
+                    if (!isAdded) return@runOnUiThread
+                    setStatus(act.getString(R.string.save_failed))
+                }
             }
         }.start()
     }
 
     private fun setAccent(hex: String) {
-        val client = activity().makeClient()
+        // v1.2.14: capture the activity on the UI thread BEFORE the
+        // background Thread — requireActivity() after a tab switch
+        // detaches this fragment throws IllegalStateException.
+        val act = activity()
+        val client = act.makeClient()
         if (client == null) {
             return
         }
         Thread {
             try {
                 client.setAccent(hex)
-                activity().showToast(getString(R.string.accent_applied, hex))
+                if (isAdded) act.showToast(act.getString(R.string.accent_applied, hex))
             } catch (e: Exception) {
-                activity().handleApiError(e)
-                activity().showToast(getString(R.string.save_failed))
+                if (!isAdded) return@Thread
+                act.handleApiError(e)
+                if (isAdded) act.showToast(act.getString(R.string.save_failed))
             }
         }.start()
     }
@@ -108,8 +123,11 @@ class WallpaperFragment : Fragment() {
      * ever runs. inSampleSize brings it near 1920x1080 first; the exact
      * scale below then finishes the job. Returns null if undecodable.
      */
-    private fun decodeDownsampled(uri: Uri): Bitmap? {
-        val resolver = requireContext().contentResolver
+    private fun decodeDownsampled(context: Context, uri: Uri): Bitmap? {
+        // v1.2.14: the Context is passed in from the UI thread —
+        // this runs on a background thread, where requireContext()
+        // throws if the fragment is detached.
+        val resolver = context.contentResolver
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
         if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
@@ -125,14 +143,18 @@ class WallpaperFragment : Fragment() {
      * as base64 to /api/wallpaper. Warns and aborts if it cannot fit.
      */
     private fun sendPhotoAsWallpaper(uri: Uri) {
-        val client = activity().makeClient()
+        // v1.2.14: capture the activity on the UI thread BEFORE the
+        // background Thread — requireActivity() after a tab switch
+        // detaches this fragment throws IllegalStateException.
+        val act = activity()
+        val client = act.makeClient()
         if (client == null) {
             return
         }
         setStatus(getString(R.string.preparing_photo))
         Thread {
             try {
-                val original = decodeDownsampled(uri)
+                val original = decodeDownsampled(act, uri)
                     ?: throw IllegalStateException("cannot decode image")
 
                 val scale = minOf(
@@ -161,23 +183,30 @@ class WallpaperFragment : Fragment() {
                 } while (bytes.size > 2 * 1024 * 1024 && quality >= 40)
 
                 if (bytes.size > 2 * 1024 * 1024) {
-                    activity().runOnUiThread {
-                        setStatus(getString(R.string.photo_too_large))
+                    act.runOnUiThread {
+                        if (!isAdded) return@runOnUiThread
+                        setStatus(act.getString(R.string.photo_too_large))
                     }
                     return@Thread
                 }
                 if (bytes.size > 1024 * 1024) {
-                    activity().showToast(getString(R.string.photo_large_warning))
+                    if (isAdded) act.showToast(act.getString(R.string.photo_large_warning))
                 }
                 val base64 = Base64.encodeToString(bytes, Base64.NO_WRAP)
                 client.setWallpaperImage(base64)
-                activity().runOnUiThread { setStatus(getString(R.string.wallpaper_applied)) }
+                act.runOnUiThread {
+                    if (!isAdded) return@runOnUiThread
+                    setStatus(act.getString(R.string.wallpaper_applied))
+                }
             } catch (e: Exception) {
                 // Fragment may be gone by now — never touch the activity
                 // from this background thread unless still attached.
                 if (!isAdded) return@Thread
-                activity().handleApiError(e)
-                activity().runOnUiThread { setStatus(getString(R.string.photo_failed)) }
+                act.handleApiError(e)
+                act.runOnUiThread {
+                    if (!isAdded) return@runOnUiThread
+                    setStatus(act.getString(R.string.photo_failed))
+                }
             }
         }.start()
     }

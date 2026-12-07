@@ -78,7 +78,11 @@ class ModesFragment : Fragment() {
     }
 
     private fun refresh() {
-        val client = activity().makeClient()
+        // v1.2.14: capture the activity on the UI thread BEFORE the
+        // background Thread — requireActivity() after a tab switch
+        // detaches this fragment throws IllegalStateException.
+        val act = activity()
+        val client = act.makeClient()
         if (client == null) {
             stateText.visibility = View.GONE
             return
@@ -90,7 +94,7 @@ class ModesFragment : Fragment() {
                 val modes = client.getModes()
                 val loadedApps = client.getApps()
                 val allowed = client.getKidsAllowedApps()
-                activity().runOnUiThread {
+                act.runOnUiThread {
                     if (!isAdded) return@runOnUiThread
                     switchesReady = false
                     kidsOn = modes.kids
@@ -114,9 +118,10 @@ class ModesFragment : Fragment() {
                     switchesReady = true
                 }
             } catch (e: Exception) {
-                activity().handleApiError(e)
-                activity().runOnUiThread {
-                    if (isAdded) stateText.text = getString(R.string.load_failed)
+                if (!isAdded) return@Thread
+                act.handleApiError(e)
+                act.runOnUiThread {
+                    if (isAdded) stateText.text = act.getString(R.string.load_failed)
                 }
             }
         }.start()
@@ -133,7 +138,11 @@ class ModesFragment : Fragment() {
     // ------------------------------------------------------------- kids mode
 
     private fun setKidsMode(enabled: Boolean, pin: String?) {
-        val client = activity().makeClient()
+        // v1.2.14: capture the activity on the UI thread BEFORE the
+        // background Thread — requireActivity() after a tab switch
+        // detaches this fragment throws IllegalStateException.
+        val act = activity()
+        val client = act.makeClient()
         if (client == null) {
             revertKidsSwitch()
             return
@@ -142,19 +151,22 @@ class ModesFragment : Fragment() {
             try {
                 client.setModes(kids = enabled, pin = pin)
                 kidsOn = enabled
-                activity().runOnUiThread {
+                act.runOnUiThread {
+                    if (!isAdded) return@runOnUiThread
                     updateStateText(Modes(kidsOn, performanceSwitch.isChecked))
-                    activity().showToast(
-                        getString(if (enabled) R.string.kids_on else R.string.kids_off)
+                    act.showToast(
+                        act.getString(if (enabled) R.string.kids_on else R.string.kids_off)
                     )
                 }
             } catch (e: Exception) {
+                if (!isAdded) return@Thread
                 val wrongPin = (e.message ?: "").contains("403") ||
                     (e.message ?: "").contains("wrong_pin")
-                activity().runOnUiThread {
+                act.runOnUiThread {
+                    if (!isAdded) return@runOnUiThread
                     revertKidsSwitch()
-                    activity().showToast(
-                        getString(if (wrongPin) R.string.wrong_pin else R.string.save_failed)
+                    act.showToast(
+                        act.getString(if (wrongPin) R.string.wrong_pin else R.string.save_failed)
                     )
                 }
             }
@@ -178,6 +190,10 @@ class ModesFragment : Fragment() {
             .setMessage(R.string.kids_pin_exit_message)
             .setView(input)
             .setPositiveButton(R.string.turn_off) { _, _ ->
+                // v1.2.14: the dialog outlives this fragment if the user
+                // switches tabs while it is open — requireActivity()
+                // throws once detached, so bail out first.
+                if (!isAdded) return@setPositiveButton
                 val pin = input.text.toString().trim()
                 if (pin.length != 4) {
                     revertKidsSwitch()
@@ -192,7 +208,11 @@ class ModesFragment : Fragment() {
     }
 
     private fun saveAllowedApps() {
-        val client = activity().makeClient() ?: return
+        // v1.2.14: capture the activity on the UI thread BEFORE the
+        // background Thread — requireActivity() after a tab switch
+        // detaches this fragment throws IllegalStateException.
+        val act = activity()
+        val client = act.makeClient() ?: return
         val selected = ArrayList<String>()
         for (i in apps.indices) {
             if (kidsList.isItemChecked(i)) selected.add(apps[i].packageName)
@@ -202,10 +222,14 @@ class ModesFragment : Fragment() {
                 client.setKidsAllowedApps(selected)
                 allowedPackages.clear()
                 allowedPackages.addAll(selected)
-                activity().showToast(getString(R.string.kids_apps_saved))
+                // v1.2.14: was activity().showToast(getString(...))
+                // straight from this background thread — same
+                // detach crash as AppsFragment.refresh().
+                if (isAdded) act.showToast(act.getString(R.string.kids_apps_saved))
             } catch (e: Exception) {
-                activity().handleApiError(e)
-                activity().showToast(getString(R.string.save_failed))
+                if (!isAdded) return@Thread
+                act.handleApiError(e)
+                act.showToast(act.getString(R.string.save_failed))
             }
         }.start()
     }
@@ -219,22 +243,33 @@ class ModesFragment : Fragment() {
             .setTitle(R.string.change_pin_title)
             .setView(layout)
             .setPositiveButton(R.string.change_pin) { _, _ ->
+                // v1.2.14: the dialog outlives this fragment if the user
+                // switches tabs while it is open — requireActivity()
+                // throws once detached, so bail out first.
+                if (!isAdded) return@setPositiveButton
                 val current = currentInput.text.toString().trim()
                 val newPin = newInput.text.toString().trim()
                 if (current.length != 4 || newPin.length != 4) {
                     activity().showToast(getString(R.string.pin_invalid))
                     return@setPositiveButton
                 }
-                val client = activity().makeClient() ?: return@setPositiveButton
+                // v1.2.14: capture the activity on the UI thread
+                // (this dialog-button callback runs on it) BEFORE the
+                // background Thread — requireActivity() after a tab
+                // switch detaches this fragment throws
+                // IllegalStateException.
+                val act = activity()
+                val client = act.makeClient() ?: return@setPositiveButton
                 Thread {
                     try {
                         client.changeKidsPin(current, newPin)
-                        activity().showToast(getString(R.string.pin_changed))
+                        if (isAdded) act.showToast(act.getString(R.string.pin_changed))
                     } catch (e: Exception) {
+                        if (!isAdded) return@Thread
                         val wrongPin = (e.message ?: "").contains("403") ||
                             (e.message ?: "").contains("wrong_pin")
-                        activity().showToast(
-                            getString(if (wrongPin) R.string.wrong_pin else R.string.save_failed)
+                        act.showToast(
+                            act.getString(if (wrongPin) R.string.wrong_pin else R.string.save_failed)
                         )
                     }
                 }.start()
@@ -246,21 +281,28 @@ class ModesFragment : Fragment() {
     // ---------------------------------------------------- performance mode
 
     private fun setPerformanceMode(enabled: Boolean) {
-        val client = activity().makeClient() ?: return
+        // v1.2.14: capture the activity on the UI thread BEFORE the
+        // background Thread — requireActivity() after a tab switch
+        // detaches this fragment throws IllegalStateException.
+        val act = activity()
+        val client = act.makeClient() ?: return
         Thread {
             try {
                 client.setModes(performance = enabled)
-                activity().runOnUiThread {
+                act.runOnUiThread {
+                    if (!isAdded) return@runOnUiThread
                     updateStateText(Modes(kidsSwitch.isChecked, enabled))
                 }
             } catch (e: Exception) {
-                activity().handleApiError(e)
-                activity().runOnUiThread {
+                if (!isAdded) return@Thread
+                act.handleApiError(e)
+                act.runOnUiThread {
+                    if (!isAdded) return@runOnUiThread
                     switchesReady = false
                     performanceSwitch.isChecked = !enabled
                     switchesReady = true
                 }
-                activity().showToast(getString(R.string.save_failed))
+                act.showToast(act.getString(R.string.save_failed))
             }
         }.start()
     }

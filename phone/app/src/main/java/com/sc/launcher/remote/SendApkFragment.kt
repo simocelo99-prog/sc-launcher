@@ -116,6 +116,11 @@ class SendApkFragment : Fragment() {
     }
 
     private fun startUpload(uri: Uri, fileName: String, totalBytes: Long) {
+        // v1.2.14: `main` is captured on the UI thread BEFORE the
+        // background Thread — requireActivity() after a tab switch
+        // detaches this fragment throws IllegalStateException.
+        // Every activity()/getString() use inside Thread { below
+        // goes through this captured reference, never activity().
         val main = activity()
         val device = main.currentDevice
         val token = main.token
@@ -137,18 +142,21 @@ class SendApkFragment : Fragment() {
             val result = ApkUploader.upload(
                 device, token, resolver, uri, fileName, totalBytes
             ) { sent, total, speed ->
+                // v1.2.14: this progress callback runs on the upload
+                // (background) thread — never call activity() here.
                 if (!isAdded) return@upload
-                activity().runOnUiThread {
+                main.runOnUiThread {
+                    if (!isAdded) return@runOnUiThread
                     if (total > 0) {
                         val percent = (sent * 100 / total).toInt().coerceIn(0, 100)
                         progressBar.progress = percent
-                        progressText.text = getString(
+                        progressText.text = main.getString(
                             R.string.send_apk_progress,
                             percent, formatMb(sent), formatMb(total), formatMb(speed)
                         )
-                        setStatus(getString(R.string.send_apk_sending, percent))
+                        setStatus(main.getString(R.string.send_apk_sending, percent))
                     } else {
-                        progressText.text = getString(
+                        progressText.text = main.getString(
                             R.string.send_apk_progress_unknown,
                             formatMb(sent), formatMb(speed)
                         )
@@ -156,7 +164,8 @@ class SendApkFragment : Fragment() {
                 }
             }
             if (!isAdded) return@Thread
-            activity().runOnUiThread {
+            main.runOnUiThread {
+                if (!isAdded) return@runOnUiThread
                 uploading = false
                 pickButton.isEnabled = true
                 progressBar.visibility = View.GONE
@@ -164,29 +173,29 @@ class SendApkFragment : Fragment() {
                 when (result) {
                     is ApkUploader.Result.Success -> {
                         val label = result.label.ifBlank { result.packageName }
-                        setStatus(getString(R.string.send_apk_sent, label))
-                        activity().showToast(getString(R.string.send_apk_sent_toast, label))
+                        setStatus(main.getString(R.string.send_apk_sent, label))
+                        main.showToast(main.getString(R.string.send_apk_sent_toast, label))
                     }
                     is ApkUploader.Result.Failure -> when (result.kind) {
                         ApkUploader.Kind.TV_TOO_OLD ->
-                            setStatus(getString(R.string.send_apk_tv_too_old))
+                            setStatus(main.getString(R.string.send_apk_tv_too_old))
                         ApkUploader.Kind.INSTALL_BLOCKED ->
-                            setStatus(getString(R.string.send_apk_install_blocked))
+                            setStatus(main.getString(R.string.send_apk_install_blocked))
                         ApkUploader.Kind.BAD_FILE ->
-                            setStatus(getString(R.string.send_apk_bad_file))
+                            setStatus(main.getString(R.string.send_apk_bad_file))
                         ApkUploader.Kind.TOO_LARGE ->
-                            setStatus(getString(R.string.send_apk_too_large))
+                            setStatus(main.getString(R.string.send_apk_too_large))
                         ApkUploader.Kind.UNAUTHORIZED -> {
                             // Pairing token no longer valid: same
                             // central handling as every other
                             // fragment (forget token, re-prompt).
-                            activity().handleApiError(Exception("401 Unauthorized"))
-                            setStatus(getString(R.string.send_apk_not_connected))
+                            main.handleApiError(Exception("401 Unauthorized"))
+                            setStatus(main.getString(R.string.send_apk_not_connected))
                         }
                         ApkUploader.Kind.NOT_CONNECTED ->
-                            setStatus(getString(R.string.send_apk_not_connected))
+                            setStatus(main.getString(R.string.send_apk_not_connected))
                         else ->
-                            setStatus(getString(R.string.send_apk_failed))
+                            setStatus(main.getString(R.string.send_apk_failed))
                     }
                 }
             }

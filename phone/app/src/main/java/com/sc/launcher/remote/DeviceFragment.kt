@@ -1,5 +1,6 @@
 package com.sc.launcher.remote
 
+import android.content.Context
 import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
@@ -37,7 +38,11 @@ class DeviceFragment : Fragment() {
     }
 
     private fun refresh() {
-        val client = activity().makeClient()
+        // v1.2.14: capture the activity on the UI thread BEFORE the
+        // background Thread — requireActivity() after a tab switch
+        // detaches this fragment throws IllegalStateException.
+        val act = activity()
+        val client = act.makeClient()
         if (client == null) {
             // Not connected (v1.2.4): hide the info card instead of
             // writing "Not connected to a TV yet" into it — the top
@@ -50,60 +55,75 @@ class DeviceFragment : Fragment() {
         Thread {
             try {
                 val info = client.getDeviceInfo()
+                // v1.2.14: strings come from the captured act — this
+                // buildString runs on the background thread, where
+                // Fragment.getString() (requireContext()) throws
+                // once the fragment is detached.
                 val text = buildString {
-                    appendLine(getString(R.string.device_model, info.model ?: "—"))
-                    appendLine(getString(R.string.device_android, info.androidVersion ?: "—"))
-                    appendLine(getString(R.string.device_ip, info.ipAddress ?: "—"))
+                    appendLine(act.getString(R.string.device_model, info.model ?: "—"))
+                    appendLine(act.getString(R.string.device_android, info.androidVersion ?: "—"))
+                    appendLine(act.getString(R.string.device_ip, info.ipAddress ?: "—"))
                     appendLine(
-                        getString(
+                        act.getString(
                             R.string.device_internet,
-                            if (info.internetConnected) getString(R.string.online)
-                            else getString(R.string.offline)
+                            if (info.internetConnected) act.getString(R.string.online)
+                            else act.getString(R.string.offline)
                         )
                     )
                     appendLine()
-                    appendLine(getString(R.string.device_storage))
-                    appendLine(formatBytesLine(info.storageFreeBytes, info.storageTotalBytes))
+                    appendLine(act.getString(R.string.device_storage))
+                    appendLine(formatBytesLine(act, info.storageFreeBytes, info.storageTotalBytes))
                     appendLine()
-                    appendLine(getString(R.string.device_ram))
+                    appendLine(act.getString(R.string.device_ram))
                     appendLine(
                         formatBytesLine(
+                            act,
                             info.ramAvailableBytes,
                             info.ramTotalBytes,
                             usedLabel = true
                         )
                     )
                 }
-                activity().runOnUiThread { if (isAdded) infoText.text = text }
+                act.runOnUiThread { if (isAdded) infoText.text = text }
             } catch (e: Exception) {
                 // Most likely the TV build has no /api/device-info yet.
-                activity().runOnUiThread {
-                    if (isAdded) infoText.text = getString(R.string.device_info_unsupported)
+                if (!isAdded) return@Thread
+                // v1.2.14: captured act — activity() after a tab switch
+                // detaches this fragment throws IllegalStateException.
+                act.runOnUiThread {
+                    if (!isAdded) return@runOnUiThread
+                    infoText.text = act.getString(R.string.device_info_unsupported)
                 }
             }
         }.start()
     }
 
-    /** "Free X of Y (Z% free)" — or "Used X of Y" for RAM. */
-    private fun formatBytesLine(freeOrAvailable: Long, total: Long, usedLabel: Boolean = false): String {
+    /**
+     * "Free X of Y (Z% free)" — or "Used X of Y" for RAM.
+     * v1.2.14: takes the Context as a parameter — this runs on a
+     * background thread (called from refresh()'s Thread), where
+     * requireContext()/getString() throws if detached.
+     */
+    private fun formatBytesLine(context: Context, freeOrAvailable: Long, total: Long, usedLabel: Boolean = false): String {
         if (total <= 0) return "—"
         val used = total - freeOrAvailable
         val shown = if (usedLabel) used else freeOrAvailable
         val percent = (shown * 100 / total).toInt()
-        val verb = if (usedLabel) getString(R.string.used) else getString(R.string.free)
-        return getString(
+        val verb = if (usedLabel) context.getString(R.string.used) else context.getString(R.string.free)
+        return context.getString(
             R.string.bytes_line,
             verb,
-            formatBytes(shown),
-            formatBytes(total),
+            formatBytes(context, shown),
+            formatBytes(context, total),
             percent
         )
     }
 
-    private fun formatBytes(bytes: Long): String {
+    // v1.2.14: Context parameter — see formatBytesLine.
+    private fun formatBytes(context: Context, bytes: Long): String {
         val gb = bytes / (1024.0 * 1024.0 * 1024.0)
-        if (gb >= 1.0) return getString(R.string.gigabytes, gb)
+        if (gb >= 1.0) return context.getString(R.string.gigabytes, gb)
         val mb = bytes / (1024.0 * 1024.0)
-        return getString(R.string.megabytes, mb)
+        return context.getString(R.string.megabytes, mb)
     }
 }

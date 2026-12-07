@@ -230,7 +230,11 @@ class PersonalizationFragment : Fragment() {
     }
 
     private fun loadCurrent() {
-        val client = activity().makeClient()
+        // v1.2.14: capture the activity on the UI thread BEFORE the
+        // background Thread — requireActivity() after a tab switch
+        // detaches this fragment throws IllegalStateException.
+        val act = activity()
+        val client = act.makeClient()
         if (client == null) {
             statusText.visibility = View.GONE
             return
@@ -246,7 +250,7 @@ class PersonalizationFragment : Fragment() {
                 } catch (e: Exception) {
                     emptyList()
                 }
-                activity().runOnUiThread {
+                act.runOnUiThread {
                     if (!isAdded) return@runOnUiThread
                     loaded = false
                     currentGlow = current.glow
@@ -263,7 +267,7 @@ class PersonalizationFragment : Fragment() {
                     }?.id
                     themeAdapter.notifyDataSetChanged()
                     themeStatus.text = if (loadedThemes.isEmpty()) {
-                        getString(R.string.themes_unavailable)
+                        act.getString(R.string.themes_unavailable)
                     } else {
                         ""
                     }
@@ -291,15 +295,16 @@ class PersonalizationFragment : Fragment() {
                     )
                     transparencyBar.progress = current.menuTransparency
                     transparencyLabel.text =
-                        getString(R.string.transparency_value, current.menuTransparency)
+                        act.getString(R.string.transparency_value, current.menuTransparency)
                     markBackgroundButton(current.background)
-                    statusText.text = getString(R.string.personalization_loaded)
+                    statusText.text = act.getString(R.string.personalization_loaded)
                     loaded = true
                 }
             } catch (e: Exception) {
-                activity().handleApiError(e)
-                activity().runOnUiThread {
-                    if (isAdded) statusText.text = getString(R.string.load_failed)
+                if (!isAdded) return@Thread
+                act.handleApiError(e)
+                act.runOnUiThread {
+                    if (isAdded) statusText.text = act.getString(R.string.load_failed)
                 }
             }
         }.start()
@@ -327,7 +332,10 @@ class PersonalizationFragment : Fragment() {
 
     /** Posts one partial update; the change applies live on the TV. */
     private fun postFields(fields: JSONObject) {
-        val client = activity().makeClient()
+        // v1.2.14: capture the activity on the UI thread BEFORE the
+        // background Thread (see loadCurrent).
+        val act = activity()
+        val client = act.makeClient()
         if (client == null) {
             return
         }
@@ -335,8 +343,9 @@ class PersonalizationFragment : Fragment() {
             try {
                 client.updatePersonalization(fields)
             } catch (e: Exception) {
-                activity().handleApiError(e)
-                activity().showToast(getString(R.string.save_failed))
+                if (!isAdded) return@Thread
+                act.handleApiError(e)
+                act.showToast(act.getString(R.string.save_failed))
             }
         }.start()
     }
@@ -344,9 +353,10 @@ class PersonalizationFragment : Fragment() {
     /**
      * Decodes the picked image downsampled so the full-resolution bitmap
      * never sits in memory (same reason as WallpaperFragment).
+     * v1.2.14: takes the ContentResolver as a parameter — this runs on a
+     * background thread, where requireContext() throws if detached.
      */
-    private fun decodeDownsampled(uri: android.net.Uri): Bitmap? {
-        val resolver = requireContext().contentResolver
+    private fun decodeDownsampled(resolver: android.content.ContentResolver, uri: android.net.Uri): Bitmap? {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
         if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
@@ -359,16 +369,20 @@ class PersonalizationFragment : Fragment() {
     /** Custom background: photo -> downscale/max 1920x1080/JPEG ~85/~2MB cap
      *  -> POST /api/wallpaper {"image":...} -> background "custom". */
     private fun sendCustomBackground(uri: android.net.Uri) {
-        val client = activity().makeClient()
+        // v1.2.14: capture the activity and the ContentResolver on the
+        // UI thread BEFORE the background Thread (see loadCurrent).
+        val act = activity()
+        val client = act.makeClient()
         if (client == null) {
             return
         }
+        val resolver = requireContext().contentResolver
         statusText.text = getString(R.string.preparing_photo)
         Thread {
             try {
                 // Decode downsampled (see WallpaperFragment): a full-size
                 // phone photo decoded at full resolution can OOM the app.
-                val original = decodeDownsampled(uri)
+                val original = decodeDownsampled(resolver, uri)
                     ?: throw IllegalStateException("cannot decode image")
                 val scale = minOf(1920f / original.width, 1080f / original.height, 1.0f)
                 val bitmap = if (scale < 1.0f) {
@@ -390,22 +404,28 @@ class PersonalizationFragment : Fragment() {
                     quality -= 15
                 } while (bytes.size > 2 * 1024 * 1024 && quality >= 40)
                 if (bytes.size > 2 * 1024 * 1024) {
-                    activity().runOnUiThread { statusText.text = getString(R.string.photo_too_large) }
+                    act.runOnUiThread {
+                        if (!isAdded) return@runOnUiThread
+                        statusText.text = act.getString(R.string.photo_too_large)
+                    }
                     return@Thread
                 }
                 client.setWallpaperImage(Base64.encodeToString(bytes, Base64.NO_WRAP))
                 client.updatePersonalization(JSONObject().put("background", "custom"))
-                activity().runOnUiThread {
+                act.runOnUiThread {
+                    if (!isAdded) return@runOnUiThread
                     currentBackground = "custom"
                     markBackgroundButton("custom")
-                    statusText.text = getString(R.string.wallpaper_applied)
+                    statusText.text = act.getString(R.string.wallpaper_applied)
                 }
             } catch (e: Exception) {
                 // Fragment may be gone by now — never touch the activity
                 // from this background thread unless still attached.
                 if (!isAdded) return@Thread
-                activity().handleApiError(e)
-                activity().runOnUiThread { statusText.text = getString(R.string.photo_failed) }
+                act.handleApiError(e)
+                act.runOnUiThread {
+                    if (isAdded) statusText.text = act.getString(R.string.photo_failed)
+                }
             }
         }.start()
     }
@@ -499,22 +519,30 @@ class PersonalizationFragment : Fragment() {
     }
 
     private fun applyTheme(theme: Theme) {
-        val client = activity().makeClient()
+        // v1.2.14: capture the activity on the UI thread BEFORE the
+        // background Thread (see loadCurrent).
+        val act = activity()
+        val client = act.makeClient()
         if (client == null) {
             return
         }
         Thread {
             try {
                 client.applyTheme(theme.id)
-                activity().runOnUiThread {
-                    activity().showToast(getString(R.string.theme_applied, theme.name))
+                act.runOnUiThread {
+                    if (!isAdded) return@runOnUiThread
+                    act.showToast(act.getString(R.string.theme_applied, theme.name))
                 }
                 // Applying a theme changes glow/background/icon shape on the
                 // TV — reload so every control shows the new live state.
-                loadCurrent()
+                // v1.2.14: loadCurrent() must run on the UI thread
+                // (it captures the activity up front) — never call it
+                // straight from this background thread.
+                act.runOnUiThread { if (isAdded) loadCurrent() }
             } catch (e: Exception) {
-                activity().handleApiError(e)
-                activity().showToast(getString(R.string.theme_apply_failed))
+                if (!isAdded) return@Thread
+                act.handleApiError(e)
+                act.showToast(act.getString(R.string.theme_apply_failed))
             }
         }.start()
     }

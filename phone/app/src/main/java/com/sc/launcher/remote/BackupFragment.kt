@@ -1,5 +1,6 @@
 package com.sc.launcher.remote
 
+import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
@@ -59,20 +60,28 @@ class BackupFragment : Fragment() {
     ) { uri ->
         if (uri == null) return@registerForActivityResult
         val json = lastBackupJson ?: return@registerForActivityResult
+        // v1.2.14: capture the activity + resolver on the UI thread
+        // BEFORE the background Thread — activity()/requireContext()
+        // after a tab switch detaches this fragment throws
+        // IllegalStateException.
+        val act = activity()
+        val resolver = requireContext().contentResolver
         Thread {
             try {
-                requireContext().contentResolver.openOutputStream(uri)?.use { out ->
+                resolver.openOutputStream(uri)?.use { out ->
                     out.write(json.toByteArray(Charsets.UTF_8))
                 } ?: throw IllegalStateException("cannot open output")
-                activity().runOnUiThread {
-                    if (isAdded) statusText.text = getString(R.string.backup_exported)
+                act.runOnUiThread {
+                    if (!isAdded) return@runOnUiThread
+                    statusText.text = act.getString(R.string.backup_exported)
                 }
             } catch (e: Exception) {
                 // Fragment may be gone by now — never touch the activity
                 // from this background thread unless still attached.
                 if (!isAdded) return@Thread
-                activity().runOnUiThread {
-                    if (isAdded) statusText.text = getString(R.string.backup_export_failed)
+                act.runOnUiThread {
+                    if (!isAdded) return@runOnUiThread
+                    statusText.text = act.getString(R.string.backup_export_failed)
                 }
             }
         }.start()
@@ -114,7 +123,11 @@ class BackupFragment : Fragment() {
 
     /** GET /api/backup, then save (default) or share the downloaded JSON. */
     private fun exportBackup() {
-        val client = activity().makeClient()
+        // v1.2.14: capture the activity on the UI thread BEFORE the
+        // background Thread — requireActivity() after a tab switch
+        // detaches this fragment throws IllegalStateException.
+        val act = activity()
+        val client = act.makeClient()
         if (client == null) {
             return
         }
@@ -129,16 +142,16 @@ class BackupFragment : Fragment() {
                     throw JSONException("not an SC Launcher backup")
                 }
                 val stamp = SimpleDateFormat("yyyyMMdd-HHmm", Locale.US).format(Date())
-                activity().runOnUiThread {
+                act.runOnUiThread {
                     if (!isAdded) return@runOnUiThread
                     lastBackupJson = json
                     lastBackupName = "sc-launcher-backup-$stamp.json"
                     if (pendingShare) {
                         pendingShare = false
                         shareBackupJson(json)
-                        statusText.text = getString(R.string.backup_ready)
+                        statusText.text = act.getString(R.string.backup_ready)
                     } else {
-                        statusText.text = getString(R.string.backup_ready)
+                        statusText.text = act.getString(R.string.backup_ready)
                         saveBackup.launch(lastBackupName)
                     }
                 }
@@ -146,9 +159,10 @@ class BackupFragment : Fragment() {
                 // Fragment may be gone by now — never touch the activity
                 // from this background thread unless still attached.
                 if (!isAdded) return@Thread
-                activity().handleApiError(e)
-                activity().runOnUiThread {
-                    if (isAdded) statusText.text = getString(R.string.backup_export_failed)
+                act.handleApiError(e)
+                act.runOnUiThread {
+                    if (!isAdded) return@runOnUiThread
+                    statusText.text = act.getString(R.string.backup_export_failed)
                 }
             }
         }.start()
@@ -174,39 +188,45 @@ class BackupFragment : Fragment() {
      * is applied to the TV.
      */
     private fun importBackup(uri: Uri) {
-        val client = activity().makeClient()
+        // v1.2.14: capture the activity on the UI thread BEFORE the
+        // background Thread — requireActivity() after a tab switch
+        // detaches this fragment throws IllegalStateException.
+        val act = activity()
+        val client = act.makeClient()
         if (client == null) {
             return
         }
         statusText.text = getString(R.string.loading)
         Thread {
             try {
-                val json = readBoundedText(uri)
+                val json = readBoundedText(act, uri)
                 val obj = JSONObject(json) // must be valid JSON, else not a backup
                 if (obj.optString("format", "") != BACKUP_FORMAT) {
                     throw JSONException("not an SC Launcher backup")
                 }
                 val ok = client.restoreBackup(json)
-                activity().runOnUiThread {
+                act.runOnUiThread {
                     if (!isAdded) return@runOnUiThread
                     statusText.text = if (ok) {
-                        getString(R.string.backup_restored)
+                        act.getString(R.string.backup_restored)
                     } else {
-                        getString(R.string.backup_restore_failed)
+                        act.getString(R.string.backup_restore_failed)
                     }
                 }
             } catch (e: JSONException) {
                 if (!isAdded) return@Thread
-                activity().runOnUiThread {
-                    if (isAdded) statusText.text = getString(R.string.backup_invalid_file)
+                act.runOnUiThread {
+                    if (!isAdded) return@runOnUiThread
+                    statusText.text = act.getString(R.string.backup_invalid_file)
                 }
             } catch (e: Exception) {
                 // Fragment may be gone by now — never touch the activity
                 // from this background thread unless still attached.
                 if (!isAdded) return@Thread
-                activity().handleApiError(e)
-                activity().runOnUiThread {
-                    if (isAdded) statusText.text = getString(R.string.backup_restore_failed)
+                act.handleApiError(e)
+                act.runOnUiThread {
+                    if (!isAdded) return@runOnUiThread
+                    statusText.text = act.getString(R.string.backup_restore_failed)
                 }
             }
         }.start()
@@ -217,9 +237,11 @@ class BackupFragment : Fragment() {
      * [MAX_BACKUP_BYTES] instead of loading an unbounded file into
      * memory. Throws JSONException for an oversized file so the caller
      * shows the "not a valid backup" message.
+     * v1.2.14: takes the Context as a parameter — this runs on a
+     * background thread, where requireContext() throws if detached.
      */
-    private fun readBoundedText(uri: Uri): String {
-        val input = requireContext().contentResolver.openInputStream(uri)
+    private fun readBoundedText(context: Context, uri: Uri): String {
+        val input = context.contentResolver.openInputStream(uri)
             ?: throw IllegalStateException("cannot open file")
         val buffer = ByteArray(8192)
         val out = java.io.ByteArrayOutputStream()

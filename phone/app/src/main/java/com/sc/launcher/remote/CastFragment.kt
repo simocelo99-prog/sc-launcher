@@ -1,5 +1,6 @@
 package com.sc.launcher.remote
 
+import android.content.ContentResolver
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
@@ -84,7 +85,11 @@ class CastFragment : Fragment() {
     }
 
     private fun stopCasting() {
-        val client = activity().makeClient()
+        // v1.2.14: capture the activity on the UI thread BEFORE the
+        // background Thread — requireActivity() after a tab switch
+        // detaches this fragment throws IllegalStateException.
+        val act = activity()
+        val client = act.makeClient()
         if (client == null) {
             setStatus(getString(R.string.cast_not_connected))
             return
@@ -93,11 +98,17 @@ class CastFragment : Fragment() {
         Thread {
             try {
                 client.clearCast()
-                activity().runOnUiThread { setStatus(getString(R.string.cast_stopped)) }
+                act.runOnUiThread {
+                    if (!isAdded) return@runOnUiThread
+                    setStatus(act.getString(R.string.cast_stopped))
+                }
             } catch (e: Exception) {
                 if (!isAdded) return@Thread
-                activity().handleApiError(e)
-                activity().runOnUiThread { setStatus(getString(R.string.cast_failed)) }
+                act.handleApiError(e)
+                act.runOnUiThread {
+                    if (!isAdded) return@runOnUiThread
+                    setStatus(act.getString(R.string.cast_failed))
+                }
             }
         }.start()
     }
@@ -105,32 +116,45 @@ class CastFragment : Fragment() {
     // ------------------------------------------------------------ photos
 
     private fun sendPhotos(uris: List<Uri>) {
-        val client = activity().makeClient()
+        // v1.2.14: capture the activity + resolver on the UI thread
+        // BEFORE the background Thread — requireActivity() /
+        // requireContext() after a tab switch detaches this fragment
+        // throws IllegalStateException.
+        val act = activity()
+        val client = act.makeClient()
         if (client == null) {
             setStatus(getString(R.string.cast_not_connected))
             return
         }
+        val resolver = requireContext().contentResolver
         Thread {
             try {
                 for ((i, uri) in uris.withIndex()) {
-                    activity().runOnUiThread {
-                        setStatus(getString(R.string.cast_sending_photo, i + 1, uris.size))
+                    act.runOnUiThread {
+                        if (!isAdded) return@runOnUiThread
+                        setStatus(act.getString(R.string.cast_sending_photo, i + 1, uris.size))
                     }
-                    val bytes = encodePhoto(uri)
+                    val bytes = encodePhoto(uri, resolver)
                         ?: throw IllegalStateException("cannot decode image")
                     if (!client.castPhoto(
                             Base64.encodeToString(bytes, Base64.NO_WRAP),
-                            displayName(uri)
+                            displayName(uri, resolver)
                         )
                     ) {
                         throw IllegalStateException("cast rejected")
                     }
                 }
-                activity().runOnUiThread { setStatus(getString(R.string.cast_sent)) }
+                act.runOnUiThread {
+                    if (!isAdded) return@runOnUiThread
+                    setStatus(act.getString(R.string.cast_sent))
+                }
             } catch (e: Exception) {
                 if (!isAdded) return@Thread
-                activity().handleApiError(e)
-                activity().runOnUiThread { setStatus(getString(R.string.cast_failed)) }
+                act.handleApiError(e)
+                act.runOnUiThread {
+                    if (!isAdded) return@runOnUiThread
+                    setStatus(act.getString(R.string.cast_failed))
+                }
             }
         }.start()
     }
@@ -140,9 +164,11 @@ class CastFragment : Fragment() {
      * stepping quality down if it is still over ~2 MB. Returns null
      * when the image cannot be decoded or cannot fit. Same approach
      * as WallpaperFragment's photo path.
+     * v1.2.14: takes the ContentResolver as a parameter — this runs
+     * on a background thread, where requireContext() throws if detached.
      */
-    private fun encodePhoto(uri: Uri): ByteArray? {
-        val original = decodeDownsampled(uri) ?: return null
+    private fun encodePhoto(uri: Uri, resolver: ContentResolver): ByteArray? {
+        val original = decodeDownsampled(uri, resolver) ?: return null
         val scale = minOf(
             1920f / original.width,
             1080f / original.height,
@@ -175,9 +201,10 @@ class CastFragment : Fragment() {
      * bitmap never sits in memory: a modern phone photo (tens of
      * megapixels) decoded at full size can OOM the app before the
      * downscale step ever runs.
+     * v1.2.14: takes the ContentResolver as a parameter — this runs
+     * on a background thread, where requireContext() throws if detached.
      */
-    private fun decodeDownsampled(uri: Uri): Bitmap? {
-        val resolver = requireContext().contentResolver
+    private fun decodeDownsampled(uri: Uri, resolver: ContentResolver): Bitmap? {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
         if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
@@ -190,17 +217,23 @@ class CastFragment : Fragment() {
     // ------------------------------------------------------------ video
 
     private fun sendVideo(uri: Uri) {
-        val client = activity().makeClient()
+        // v1.2.14: capture the activity + resolver on the UI thread
+        // BEFORE the background Thread — requireActivity() /
+        // requireContext() after a tab switch detaches this fragment
+        // throws IllegalStateException.
+        val act = activity()
+        val client = act.makeClient()
         if (client == null) {
             setStatus(getString(R.string.cast_not_connected))
             return
         }
+        val resolver = requireContext().contentResolver
         val size = fileSize(uri)
         if (size > MAX_VIDEO_BYTES) {
             setStatus(getString(R.string.cast_video_too_large))
             return
         }
-        val name = displayName(uri)
+        val name = displayName(uri, resolver)
         setStatus(getString(R.string.cast_sending_video, 0))
         Thread {
             var uploadId: String? = null
@@ -209,7 +242,7 @@ class CastFragment : Fragment() {
                 val buffer = ByteArray(VIDEO_CHUNK_BYTES)
                 var index = 0
                 var sent = 0L
-                requireContext().contentResolver.openInputStream(uri)?.use { input ->
+                resolver.openInputStream(uri)?.use { input ->
                     while (true) {
                         var offset = 0
                         while (offset < buffer.size) {
@@ -226,12 +259,13 @@ class CastFragment : Fragment() {
                         index++
                         sent += offset
                         val percent = if (size > 0) (sent * 100 / size).toInt() else -1
-                        activity().runOnUiThread {
+                        act.runOnUiThread {
+                            if (!isAdded) return@runOnUiThread
                             setStatus(
                                 if (percent >= 0) {
-                                    getString(R.string.cast_sending_video, percent)
+                                    act.getString(R.string.cast_sending_video, percent)
                                 } else {
-                                    getString(R.string.cast_sending_video_unknown, index)
+                                    act.getString(R.string.cast_sending_video_unknown, index)
                                 }
                             )
                         }
@@ -240,7 +274,10 @@ class CastFragment : Fragment() {
                 if (!client.castVideoEnd(uploadId)) {
                     throw IllegalStateException("cast end rejected")
                 }
-                activity().runOnUiThread { setStatus(getString(R.string.cast_sent)) }
+                act.runOnUiThread {
+                    if (!isAdded) return@runOnUiThread
+                    setStatus(act.getString(R.string.cast_sent))
+                }
             } catch (e: Exception) {
                 // Drop the half-uploaded temp file on the TV; the
                 // session itself (earlier cast items) is untouched.
@@ -248,18 +285,24 @@ class CastFragment : Fragment() {
                     try { client.cancelCastUpload(it) } catch (ignored: Exception) { }
                 }
                 if (!isAdded) return@Thread
-                activity().handleApiError(e)
-                activity().runOnUiThread { setStatus(getString(R.string.cast_failed)) }
+                act.handleApiError(e)
+                act.runOnUiThread {
+                    if (!isAdded) return@runOnUiThread
+                    setStatus(act.getString(R.string.cast_failed))
+                }
             }
         }.start()
     }
 
     // ------------------------------------------------------------ picker metadata
 
-    /** Display name of the picked item (e.g. "IMG_1234.jpg"), "" when unknown. */
-    private fun displayName(uri: Uri): String {
+    /** Display name of the picked item (e.g. "IMG_1234.jpg"), "" when unknown.
+     *  v1.2.14: takes the ContentResolver as a parameter — this is
+     *  reached from a background thread (sendPhotos), where
+     *  requireContext() throws if detached. */
+    private fun displayName(uri: Uri, resolver: ContentResolver): String {
         return try {
-            requireContext().contentResolver.query(
+            resolver.query(
                 uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null
             )?.use { cursor ->
                 if (cursor.moveToFirst()) {
