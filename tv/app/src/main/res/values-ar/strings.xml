@@ -130,6 +130,9 @@
     <string name="menu_move_up_order">↑  نقل لأعلى في الترتيب</string>
     <string name="menu_move_down_order">↓  نقل لأسفل في الترتيب</string>
     <string name="menu_clear_default">✕  مسح الافتراضي</string>
+    <!-- v1.4.15 MENU fallback: shown only when the dock/grid is empty
+         and there is no app whose menu could open. -->
+    <string name="menu_focus_app_first">ركّز على تطبيق أولاً</string>
 
     <!-- Toasts. -->
     <string name="toast_wallpaper">الخلفية: %1$s</string>

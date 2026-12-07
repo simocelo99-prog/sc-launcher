@@ -122,6 +122,9 @@
     <string name="menu_move_up_order">↑  Move up in order</string>
     <string name="menu_move_down_order">↓  Move down in order</string>
     <string name="menu_clear_default">✕  Clear default</string>
+    <!-- v1.4.15 MENU fallback: shown only when the dock/grid is empty
+         and there is no app whose menu could open. -->
+    <string name="menu_focus_app_first">Focus an app first</string>
 
     <!-- Toasts. -->
     <string name="toast_wallpaper">Wallpaper: %1$s</string>

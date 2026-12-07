@@ -12,6 +12,7 @@ import android.view.KeyEvent
 import android.view.View
 import android.widget.ImageView
 import android.widget.TextView
+import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.RecyclerView
@@ -325,13 +326,35 @@ class AppsActivity : AppCompatActivity(), RemoteBus.Listener {
                 val tag = view.tag as? String
                 if (tag != null && tag.startsWith("app:")) {
                     val pkg = tag.removePrefix("app:")
-                    apps.firstOrNull { it.packageName == pkg }?.let { openTileMenu(it) }
+                    val app = apps.firstOrNull { it.packageName == pkg }
+                    if (app != null) openTileMenu(app) else openFirstGridMenu()
                     return true
                 }
                 view = view.parent as? View
             }
+            // v1.4.15 fallback: no tile focused (search box, header,
+            // no focus yet) — open the first grid app's menu so MENU
+            // never dies silently on this screen either.
+            openFirstGridMenu()
+            return true
         }
         return super.onKeyDown(keyCode, event)
+    }
+
+    /**
+     * v1.4.15 MENU fallback: open the first grid app's real options
+     * menu (Kids Mode: openTileMenu declines internally). When the
+     * grid is empty there is no menu to open, so show a toast
+     * instead — the key is consumed either way, never swallowed
+     * silently by the window.
+     */
+    private fun openFirstGridMenu() {
+        val first = apps.firstOrNull()
+        if (first != null) {
+            openTileMenu(first)
+        } else {
+            Toast.makeText(this, getString(R.string.menu_focus_app_first), Toast.LENGTH_SHORT).show()
+        }
     }
 
     private class GridAdapter(

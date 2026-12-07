@@ -129,6 +129,32 @@ class SettingsActivity : AppCompatActivity(), RemoteBus.Listener {
         if (RemoteBus.listener == this) RemoteBus.listener = null
     }
 
+    // v1.4.15 MENU: Settings has no app tile of its own, so MENU
+    // used to die silently here — no onKeyDown override, and
+    // PhoneWindow swallows the key (same silent swallow MainActivity
+    // fixed in v1.4.8 by intercepting in dispatchKeyEvent). Intercept
+    // it here the same way, for BOTH remotes: the physical remote
+    // arrives via the framework, the phone remote via
+    // dispatchSyntheticKey (see onRemoteKey below) — both funnel
+    // through this method. There is no per-row menu in Settings, so
+    // hand the key back to home: set the one-shot flag and finish —
+    // MainActivity opens the first dock tile's REAL options menu on
+    // resume (see MainActivity.pendingFirstTileMenu). Kids Mode:
+    // MENU is consumed without setting the flag (no tile management
+    // there). System settings / other apps are NOT attempted — MENU
+    // cannot reach another app on Android TV 11 (see
+    // MainActivity.openFocusedTileOptions KDoc).
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (event.action == KeyEvent.ACTION_DOWN && event.keyCode == KeyEvent.KEYCODE_MENU) {
+            if (!prefs.kidsMode) {
+                MainActivity.pendingFirstTileMenu = true
+                finish()
+            }
+            return true
+        }
+        return super.dispatchKeyEvent(event)
+    }
+
     // ---------------- RemoteBus (phone remote, v1.4.7) ----------------
     // OK clicks the focused row; arrows go through the shared
     // synthetic-key path (RemoteBus) so they behave exactly like the

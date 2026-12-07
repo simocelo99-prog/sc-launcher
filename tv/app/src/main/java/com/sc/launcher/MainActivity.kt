@@ -75,6 +75,18 @@ import kotlin.math.roundToInt
  */
 class MainActivity : AppCompatActivity(), RemoteBus.Listener, LauncherServer.Listener {
 
+    companion object {
+        /**
+         * v1.4.15 one-shot MENU handoff from SettingsActivity: Settings
+         * has no app tile of its own, so its MENU key sets this flag
+         * and finishes — onResume below opens the first dock tile's
+         * real options menu (see [openFallbackTileMenu]). Consumed
+         * on the next resume; survives recreate() (language change)
+         * because it lives on the companion, not the instance.
+         */
+        var pendingFirstTileMenu = false
+    }
+
     private lateinit var prefs: Prefs
     private lateinit var repo: AppRepository
     private lateinit var wallpaper: WallpaperView
@@ -1006,6 +1018,16 @@ class MainActivity : AppCompatActivity(), RemoteBus.Listener, LauncherServer.Lis
         // date (stopped in onPause); shows nothing until the v1.3.8
         // cached Aladhan response carries a Hijri date.
         hijriDate.start(this, hijriDateView)
+        // v1.4.15 MENU from Settings: the user pressed MENU in
+        // SettingsActivity — open the first dock tile's real options
+        // menu now that home is foreground again. The flag is
+        // consumed here, so a later unrelated resume never re-opens
+        // it; if a language change recreates the activity, the flag
+        // survives on the companion and the new instance opens it.
+        if (pendingFirstTileMenu) {
+            pendingFirstTileMenu = false
+            openFallbackTileMenu()
+        }
     }
 
     override fun onPause() {
@@ -2193,9 +2215,13 @@ class MainActivity : AppCompatActivity(), RemoteBus.Listener, LauncherServer.Lis
      * (MENU must not fight a move); the activity window must have
      * focus — the phone path calls dispatchKeyEvent directly and
      * would otherwise reach here underneath a dialog, exactly as
-     * [handleDigitShortcut] guards. When no dock tile is focused
-     * (top bar, banner, sidebar) this returns false and the key is
-     * left alone — MENU never opens a menu for a non-tile.
+     * [handleDigitShortcut] guards. v1.4.15: when no dock tile is
+     * focused (top bar, banner, sidebar) this no longer declines
+     * silently — it falls back to [openFallbackTileMenu] (last
+     * focused dock tile, first tile if none), so MENU on home always
+     * does something visible; only an empty dock shows a toast
+     * instead. The key is consumed either way and never reaches
+     * PhoneWindow's silent swallow.
      * Inside Live TV / any other app this is NOT fixable on this TV
      * (Sharp Android TV 11 / API 30 — no global key injection;
      * AccessibilityService.dispatchKeyEvent needs API 33,
@@ -2211,13 +2237,38 @@ class MainActivity : AppCompatActivity(), RemoteBus.Listener, LauncherServer.Lis
             val tag = v.tag as? String
             if (tag != null && tag.startsWith("app:")) {
                 val pkg = tag.removePrefix("app:")
-                val app = repo.loadAll().firstOrNull { it.packageName == pkg } ?: return false
+                val app = repo.loadAll().firstOrNull { it.packageName == pkg }
+                    ?: return openFallbackTileMenu()
                 openTileMenu(app)
                 return true
             }
             v = v.parent as? View
         }
-        return false
+        // v1.4.15 fallback: no tile focused — open the last focused
+        // dock tile's menu (first tile if none) instead of dying
+        // silently (see KDoc above).
+        return openFallbackTileMenu()
+    }
+
+    /**
+     * v1.4.15 MENU fallback: open the options menu for the last
+     * focused dock tile ([lastDockPosition], first tile if none yet)
+     * — used when MENU is pressed on home with no tile focused, and
+     * by the Settings-screen MENU handoff (see
+     * [pendingFirstTileMenu]). Returns true whenever the key is
+     * consumed: menu opened, or a toast when the dock is empty
+     * (no app exists whose menu could open). Kids Mode still
+     * refuses (no tile management there) and returns false.
+     */
+    private fun openFallbackTileMenu(): Boolean {
+        if (prefs.kidsMode) return false
+        val dock = dockApps()
+        if (dock.isEmpty()) {
+            Toast.makeText(this, getString(R.string.menu_focus_app_first), Toast.LENGTH_SHORT).show()
+            return true
+        }
+        openTileMenu(dock[lastDockPosition.coerceIn(0, dock.size - 1)])
+        return true
     }
 
     fun openTileMenu(app: AppInfo) {
