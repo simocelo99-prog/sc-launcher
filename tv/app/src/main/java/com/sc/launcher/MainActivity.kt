@@ -973,6 +973,15 @@ class MainActivity : AppCompatActivity(), RemoteBus.Listener, LauncherServer.Lis
         // below read it, and remember the game so the picture-settings
         // offer can be shown once the dock is drawn (posted below).
         val exitedGamePkg = GameMode.onReturnHome(prefs)
+        // v1.4.17: returning from Settings via MENU — the first tile's
+        // menu opens at the end of this resume, so the posted one-time
+        // prompts below must NOT run: a prompt posted now runs after
+        // layout (after the menu opens) and would cover the menu. The
+        // exact-alarm / remote prompts just defer to the next resume
+        // (their "shown" flags are set only when they show); the Game
+        // Mode offer for this one return is skipped (its pkg was
+        // already consumed by onReturnHome above).
+        val skipOneTimePrompts = pendingFirstTileMenu
         FocusHelper.accent = prefs.accentColor
         FocusHelper.iconShape = prefs.iconShape
         FocusHelper.iconStyle = prefs.iconStyle
@@ -996,8 +1005,10 @@ class MainActivity : AppCompatActivity(), RemoteBus.Listener, LauncherServer.Lis
         // for the game just exited (posted after layout — the dialog
         // must never fight the focus restore above). Dismissible and
         // never a launch gate: the game already ran; this only opens
-        // the system picture settings.
-        exitedGamePkg?.let { pkg -> dockRow.post { GameMode.maybeShowPrompt(this, prefs, pkg) } }
+        // the system picture settings. Skipped on the Settings-MENU
+        // return path (v1.4.17, see skipOneTimePrompts above) so it
+        // can never cover the menu.
+        exitedGamePkg?.let { pkg -> if (!skipOneTimePrompts) dockRow.post { GameMode.maybeShowPrompt(this, prefs, pkg) } }
         // v1.4.3 EXACT-ALARM PROMPT: posted after layout like the Game
         // Mode prompt above, so it never fights the focus restore.
         // One-time, never nagging — see maybeShowExactAlarmPrompt.
@@ -1005,7 +1016,9 @@ class MainActivity : AppCompatActivity(), RemoteBus.Listener, LauncherServer.Lis
         // the SAME post, so at most one of the two one-time dialogs
         // shows per resume (the remote one runs only when the alarm
         // one did not show) — see maybeShowRemoteInAppsPrompt.
-        dockRow.post { if (!maybeShowExactAlarmPrompt()) maybeShowRemoteInAppsPrompt() }
+        // Skipped on the Settings-MENU return path (v1.4.17, see
+        // skipOneTimePrompts above) so no prompt can cover the menu.
+        if (!skipOneTimePrompts) dockRow.post { if (!maybeShowExactAlarmPrompt()) maybeShowRemoteInAppsPrompt() }
         // v1.3.6: periodic update re-check while home is visible
         // (badge-only, first run 30 min after resume).
         if (prefs.autoUpdateCheck && !prefs.kidsMode) schedulePeriodicUpdateCheck()

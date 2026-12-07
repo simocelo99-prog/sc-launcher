@@ -16,6 +16,7 @@ import android.view.inputmethod.InputMethodManager
 import android.widget.EditText
 import android.widget.ImageView
 import android.widget.TextView
+import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.RecyclerView
@@ -276,6 +277,103 @@ class AppSearchActivity : AppCompatActivity(), RemoteBus.Listener {
 
     override fun onHomeRequested() {
         finish()
+    }
+
+    // ---------------- MENU (v1.4.17) ----------------
+    // This screen had NO MENU handling at all — MENU died silently
+    // here (the one real gap the v1.4.15 fallback left: home and the
+    // Apps grid got the fallback, search did not). Same pattern as
+    // AppsActivity.onKeyDown: walk UP from the focused view to the
+    // first ancestor/self tagged "app:…" (result tiles carry that tag
+    // — see SearchAdapter.onBindViewHolder), else fall back to the
+    // first SHOWN result's menu, else a toast — never silent.
+    override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
+        if (keyCode == KeyEvent.KEYCODE_MENU) {
+            var view: View? = window.decorView.findFocus()
+            while (view != null) {
+                val tag = view.tag as? String
+                if (tag != null && tag.startsWith("app:")) {
+                    val pkg = tag.removePrefix("app:")
+                    val app = shownApps.firstOrNull { it.packageName == pkg }
+                    if (app != null) openTileMenu(app) else openFirstResultMenu()
+                    return true
+                }
+                view = view.parent as? View
+            }
+            // Focus on the search field / Clear pill / no focus yet —
+            // open the first shown result's menu so MENU never dies
+            // silently on this screen either.
+            openFirstResultMenu()
+            return true
+        }
+        return super.onKeyDown(keyCode, event)
+    }
+
+    /**
+     * v1.4.17 MENU fallback: open the first SHOWN result's real
+     * options menu (Kids Mode: openTileMenu declines internally).
+     * When nothing matches the query there is no menu to open, so
+     * show a toast instead — the key is consumed either way, never
+     * swallowed silently by the window.
+     */
+    private fun openFirstResultMenu() {
+        val first = shownApps.firstOrNull()
+        if (first != null) {
+            openTileMenu(first)
+        } else {
+            Toast.makeText(this, getString(R.string.menu_focus_app_first), Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    /**
+     * v1.4.17: a result tile's options menu — same entries as the
+     * Apps grid (see AppsActivity.openTileMenu): favorite, hide,
+     * move left/right, lock/unlock, uninstall, default IPTV/video.
+     * Mutations re-apply the current filter (reloadAll) instead of
+     * the grid's refresh(). Kids Mode: no management, declines.
+     * The interactive "Move" mode stays dock-only (no move-mode UI
+     * on this screen), same as the Apps grid.
+     */
+    private fun openTileMenu(app: AppInfo) {
+        if (prefs.kidsMode) return
+        val entries = mutableListOf<NeonMenu.Entry>()
+        if (prefs.isFavorite(app.packageName)) {
+            entries += NeonMenu.Entry(getString(R.string.menu_remove_favorite)) {
+                prefs.setFavorite(app.packageName, false); reloadAll()
+            }
+        } else {
+            entries += NeonMenu.Entry(getString(R.string.menu_add_favorite)) {
+                prefs.setFavorite(app.packageName, true); reloadAll()
+            }
+        }
+        entries += NeonMenu.Entry(getString(R.string.menu_hide_app)) {
+            prefs.setHidden(app.packageName, true); reloadAll()
+        }
+        entries += NeonMenu.Entry(getString(R.string.menu_move_left)) {
+            repo.moveAppInOrder(app.packageName, -1); reloadAll()
+        }
+        entries += NeonMenu.Entry(getString(R.string.menu_move_right)) {
+            repo.moveAppInOrder(app.packageName, +1); reloadAll()
+        }
+        if (prefs.isLocked(app.packageName)) {
+            entries += NeonMenu.Entry(getString(R.string.menu_unlock_app)) {
+                prefs.setLocked(app.packageName, false); reloadAll()
+            }
+        } else {
+            entries += NeonMenu.Entry(getString(R.string.menu_lock_app)) {
+                prefs.setLocked(app.packageName, true); reloadAll()
+            }
+        }
+        entries += NeonMenu.Entry(getString(R.string.menu_uninstall)) { repo.requestUninstall(app.packageName) }
+        if (AppRepository.isIptvApp(app.packageName)) {
+            entries += NeonMenu.Entry(getString(R.string.menu_set_default_iptv)) {
+                prefs.defaultIptv = app.packageName
+            }
+        }
+        entries += NeonMenu.Entry(getString(R.string.menu_set_default_video)) {
+            prefs.defaultVideo = app.packageName
+        }
+        NeonMenu.show(this, app.label, entries)
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
