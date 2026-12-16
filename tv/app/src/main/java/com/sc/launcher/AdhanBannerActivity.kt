@@ -21,27 +21,36 @@ import androidx.appcompat.app.AppCompatActivity
  * The window is translucent (Theme.SCLauncher.AdhanBanner): only a
  * small top-center card is drawn, the rest of the window is fully
  * transparent, so the video/app underneath stays visible and keeps
- * playing. The activity is small, has noHistory + excludeFromRecents,
- * and finishes itself — it never stays in the back stack.
+ * playing. The activity lives in its OWN task (taskAffinity in the
+ * manifest) with excludeFromRecents: pressing Home backgrounds it
+ * WITHOUT finishing it, so the adhan keeps playing (see below), and
+ * it finishes itself when playback ends.
+ *
+ * ONLY BACK STOPS THE ADHAN (user rule, v1.4.24): Back on the
+ * physical remote (or the phone remote) while the banner is up is
+ * the ONE button that stops it. OK, arrows, volume, channel and
+ * Home do NOT stop it — Home just backgrounds the banner (not
+ * visible, not focused, navigation unblocked) and the adhan plays
+ * to the end; the completion listener / cap timer then dismisses
+ * and finishes the activity, so no state can leak or linger.
  *
  * FOCUS (deliberate trade-off, read before changing): the banner takes
- * focus while it is up, because that is what lets OK / Back dismiss it
+ * focus while it is up, because that is what lets Back stop it
  * immediately. While focused, D-pad keys go to the banner, not to the
- * app underneath — so the banner's lifetime is kept SHORT (see below)
- * and focus returns to the underlying app the moment it dismisses.
- * The alternative — a non-focusable overlay window — would need the
+ * app underneath — Home returns navigation at once (adhan keeps
+ * playing), Back stops the adhan and returns focus. The alternative
+ * — a non-focusable overlay window — would need the
  * SYSTEM_ALERT_WINDOW special permission granted by hand in TV
- * settings, and the remote could not dismiss it at all. The banner
- * never swallows keys after it is gone: dismiss() always runs
- * (timer / audio end / OK / Back / onPause), and onPause also
- * dismisses, so no state can leave navigation blocked afterwards.
+ * settings, and the remote could not stop it at all.
  *
  * LIFETIME:
- * - Sound on and adhan playing: dismiss when playback ends, hard cap
- *   3 minutes (the adhan is ~2 min; the cap is a safety net, not a
- *   target).
+ * - Sound on and adhan playing: dismiss when playback ends; the
+ *   safety-net cap is the file's real duration + 10 s (the adhan
+ *   file is 3:34 long — an earlier fixed 3-minute cap cut the last
+ *   ~34 s off every adhan). Playback end normally dismisses first;
+ *   the cap only fires if completion never arrives.
  * - Sound off, tone fallback, or audio failed: dismiss after 45 s.
- * - OK / DPAD_CENTER / Back: dismiss immediately.
+ * - Back: stop immediately. Every other button: adhan keeps playing.
  *
  * SOUND (never fake, never silent-fail):
  * - Sound toggle on + cached adhan file present: play the file
@@ -78,9 +87,14 @@ class AdhanBannerActivity : AppCompatActivity(), RemoteBus.Listener {
     companion object {
         /** Banner lifetime when there is no adhan audio playing. */
         const val AUTO_DISMISS_NO_AUDIO_MS = 45_000L
-        /** Hard cap while the adhan is playing (playback end normally
-         * dismisses first — this is only the safety net). */
-        const val AUTO_DISMISS_MAX_MS = 180_000L
+        /** Safety-net cap while the adhan is playing: the file's
+         * real duration plus this buffer (playback end normally
+         * dismisses first — the timer is only the net). */
+        const val AUTO_DISMISS_BUFFER_MS = 10_000L
+        /** Cap used only when the player cannot report a duration
+         * (unknown / <= 0): generous, so it can never cut a real
+         * adhan short the way the old fixed 3-minute cap did. */
+        const val AUTO_DISMISS_FALLBACK_MS = 300_000L
     }
 
     override fun attachBaseContext(newBase: Context) {
@@ -107,22 +121,21 @@ class AdhanBannerActivity : AppCompatActivity(), RemoteBus.Listener {
         FocusHelper.accent = prefs.accentColor
         FocusHelper.performanceMode = prefs.performanceMode
 
-        // Take focus so OK / Back reach this activity and dismiss the
-        // banner (see the header comment for the trade-off).
+        // Take focus so Back reaches this activity and can stop the
+        // adhan (see the header comment for the trade-off).
         val card = findViewById<View>(R.id.adhanBannerCard)
         card.isFocusable = true
         card.isFocusableInTouchMode = true
         card.requestFocus()
 
-        // OK / Back dismiss; every other key is deliberately NOT
-        // consumed here — but while the banner holds focus the system
-        // still routes D-pad keys to this window, so the short
-        // lifetime above is what keeps that from ever feeling stuck.
+        // ONLY Back stops the adhan (user rule, v1.4.24): OK / arrows
+        // / every other key deliberately do nothing here, and there
+        // is no click-to-dismiss either (the phone remote's OK reaches
+        // the card via performClick — it must not stop the adhan).
+        // Home backgrounds the banner and the adhan plays on.
         card.setOnKeyListener { _, keyCode, event ->
             if (event.action != KeyEvent.ACTION_DOWN) return@setOnKeyListener false
             when (keyCode) {
-                KeyEvent.KEYCODE_DPAD_CENTER,
-                KeyEvent.KEYCODE_ENTER,
                 KeyEvent.KEYCODE_BACK -> {
                     dismiss()
                     true
@@ -130,15 +143,11 @@ class AdhanBannerActivity : AppCompatActivity(), RemoteBus.Listener {
                 else -> false
             }
         }
-        card.setOnClickListener { dismiss() }
 
-        // Start the sound; the dismiss timer depends on whether the
-        // adhan is actually playing (audio end dismisses first).
-        val adhanPlaying = startAlertSound()
-        handler.postDelayed(
-            dismissRunnable,
-            if (adhanPlaying) AUTO_DISMISS_MAX_MS else AUTO_DISMISS_NO_AUDIO_MS
-        )
+        // Start the sound; it returns how long the banner may stay
+        // (adhan duration + buffer while playing, 45 s otherwise —
+        // audio end normally dismisses first).
+        handler.postDelayed(dismissRunnable, startAlertSound())
     }
 
     override fun onResume() {
@@ -161,11 +170,7 @@ class AdhanBannerActivity : AppCompatActivity(), RemoteBus.Listener {
             // Stop any sound already playing before starting the new
             // one — never two adhan streams at once.
             stopSound()
-            val adhanPlaying = startAlertSound()
-            handler.postDelayed(
-                dismissRunnable,
-                if (adhanPlaying) AUTO_DISMISS_MAX_MS else AUTO_DISMISS_NO_AUDIO_MS
-            )
+            handler.postDelayed(dismissRunnable, startAlertSound())
         }
     }
 
@@ -173,16 +178,20 @@ class AdhanBannerActivity : AppCompatActivity(), RemoteBus.Listener {
         super.onPause()
         if (RemoteBus.listener == this) RemoteBus.listener = null
         // Something else came to the front (e.g. the user pressed
-        // Home): the banner must not linger behind it — dismiss now.
-        // Guarded by [dismissed], and finish() during the normal
-        // dismiss path also lands here, so this is idempotent.
-        dismiss()
+        // Home): do NOT dismiss — only Back stops the adhan (user
+        // rule, v1.4.24). The banner is backgrounded in its own task
+        // (not visible, not focused, navigation unblocked) and the
+        // adhan keeps playing; the completion listener / cap timer
+        // dismisses and finishes this activity when it ends, so
+        // nothing leaks even if playback hangs.
     }
 
     // ---------------- RemoteBus (phone remote, v1.4.7) ----------------
-    // OK clicks the focused card (dismisses); arrows have nowhere to
-    // move to on this single-card screen and are harmless no-ops.
-    // Back/Home dismiss via onPause's dismiss() as well.
+    // Only phone Back stops the adhan (user rule, v1.4.24): OK clicks
+    // the focused card, which has no click listener any more, so it
+    // does nothing; arrows have nowhere to move to on this
+    // single-card screen and are harmless no-ops; phone Home goes
+    // home and the adhan keeps playing (onHomeRequested below).
     override fun onRemoteKey(key: String) {
         when (key) {
             "up" -> RemoteBus.dispatchSyntheticKey(this, KeyEvent.KEYCODE_DPAD_UP)
@@ -206,7 +215,25 @@ class AdhanBannerActivity : AppCompatActivity(), RemoteBus.Listener {
     }
 
     override fun onHomeRequested() {
-        finish()
+        // Phone-remote Home must NOT stop the adhan (user rule,
+        // v1.4.24 — only Back stops it): go home exactly like the
+        // physical Home key, which backgrounds this banner's own
+        // task while playback continues. The accessibility global
+        // action is the true system Home; when the service is off,
+        // starting MainActivity reaches the same home screen (the
+        // banner's separate task means singleTask clearing cannot
+        // finish it).
+        if (!ScAccessibilityService.performGlobalHome()) {
+            try {
+                startActivity(
+                    Intent(this, MainActivity::class.java)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                )
+            } catch (e: Exception) {
+                // Home unreachable: the banner simply stays up; Back
+                // still stops the adhan, and it ends on its own.
+            }
+        }
     }
 
     override fun onDestroy() {
@@ -235,14 +262,17 @@ class AdhanBannerActivity : AppCompatActivity(), RemoteBus.Listener {
     }
 
     /**
-     * Start the alert sound. Returns true when the cached adhan file
-     * is actually playing (so the dismiss timer can wait for it).
+     * Start the alert sound and return how long the banner may stay
+     * before the safety-net auto-dismiss fires. While the adhan is
+     * actually playing that is the file's real duration + buffer
+     * (the completion listener normally dismisses first); in every
+     * non-adhan case (sound off, tone fallback, total audio failure
+     * — visual banner still shows) it is the short no-audio lifetime.
      * Falls back to a short tone when the file is missing or playback
-     * fails; returns false in every non-adhan case (sound off, tone
-     * fallback, or total audio failure — visual banner still shows).
+     * fails.
      */
-    private fun startAlertSound(): Boolean {
-        if (!prefs.adhanSoundEnabled) return false
+    private fun startAlertSound(): Long {
+        if (!prefs.adhanSoundEnabled) return AUTO_DISMISS_NO_AUDIO_MS
         if (AdhanAlert.hasCachedAudio(this)) {
             try {
                 val player = MediaPlayer().apply {
@@ -272,8 +302,20 @@ class AdhanBannerActivity : AppCompatActivity(), RemoteBus.Listener {
                 // can release this player via stopSound().
                 mediaPlayer = player
                 player.prepare()
+                // The cap comes from the file's REAL duration (the
+                // adhan is 3:34) — never a fixed guess: the old fixed
+                // 3-minute cap cut the last ~34 s off every adhan.
+                val durationMs = try {
+                    player.duration
+                } catch (e: Exception) {
+                    -1
+                }
                 player.start()
-                return true
+                return if (durationMs > 0) {
+                    durationMs + AUTO_DISMISS_BUFFER_MS
+                } else {
+                    AUTO_DISMISS_FALLBACK_MS
+                }
             } catch (e: Exception) {
                 stopSound()
                 // Fall through to the tone.
@@ -282,7 +324,7 @@ class AdhanBannerActivity : AppCompatActivity(), RemoteBus.Listener {
         // No cached adhan (download failed / never completed) or
         // playback failed: a short tone, so the alert is never silent.
         playFallbackTone()
-        return false
+        return AUTO_DISMISS_NO_AUDIO_MS
     }
 
     /** Short attention tone — the fallback when the adhan file cannot
@@ -320,9 +362,9 @@ class AdhanBannerActivity : AppCompatActivity(), RemoteBus.Listener {
         stopTone()
     }
 
-    /** Dismiss the banner and return focus to the app underneath.
-     * Idempotent — safe to call from the timer, audio completion,
-     * OK/Back and onPause. */
+    /** Stop the adhan, dismiss the banner and return focus to the
+     * app underneath. Idempotent — called from the cap timer, audio
+     * completion, and Back (the only button that stops the adhan). */
     private fun dismiss() {
         if (dismissed) return
         dismissed = true

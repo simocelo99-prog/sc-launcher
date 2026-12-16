@@ -232,13 +232,17 @@
 
         <!-- Adhan banner (v1.4.0): small translucent top banner shown at
              prayer time over whatever app is in the foreground — NOT a
-             full-screen takeover. Internal only, never in recents, no
-             history in the back stack. -->
+             full-screen takeover. Internal only, never in recents.
+             v1.4.24: its OWN taskAffinity and NO noHistory — only Back
+             stops the adhan, so Home must background the banner
+             without finishing it (singleTask MainActivity would
+             otherwise clear it from the launcher task and kill
+             playback); it finishes itself when the adhan ends. -->
         <activity
             android:name=".AdhanBannerActivity"
             android:exported="false"
             android:launchMode="singleTop"
-            android:noHistory="true"
+            android:taskAffinity="com.sc.launcher.adhan"
             android:excludeFromRecents="true"
             android:screenOrientation="landscape"
             android:theme="@style/Theme.SCLauncher.AdhanBanner" />

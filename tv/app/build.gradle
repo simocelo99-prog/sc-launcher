@@ -11,8 +11,8 @@ android {
         applicationId "com.sc.launcher"
         minSdkVersion 21
         targetSdkVersion 34
-        versionCode 35
-        versionName "1.4.23"
+        versionCode 36
+        versionName "1.4.24"
     }
 
     signingConfigs {

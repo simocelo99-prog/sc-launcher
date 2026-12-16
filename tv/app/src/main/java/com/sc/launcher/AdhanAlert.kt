@@ -333,7 +333,10 @@ object AdhanAlert {
      * AdhanBannerActivity), never to a fake alert and never silently.
      * Writes to a .tmp file and renames, so a truncated download (the
      * user's slow connection) never leaves a half-file that plays as
-     * garbage — a partial file is deleted, not kept.
+     * garbage — a partial file is deleted, not kept. The downloaded
+     * length is also checked against the server's Content-Length
+     * when one is sent, so a silently truncated file is deleted and
+     * retried instead of being cached incomplete forever.
      */
     fun ensureAudioCached(context: Context) {
         val appContext = context.applicationContext
@@ -349,11 +352,20 @@ object AdhanAlert {
                         setRequestProperty("User-Agent", "SC-Launcher")
                     }
                     if (conn.responseCode != HttpURLConnection.HTTP_OK) return@Thread
+                    // Expected size when the server sends one (-1 =
+                    // unknown). A download cut short by the slow
+                    // connection can still end "cleanly" from the
+                    // stream's point of view — without this check the
+                    // truncated file would be cached and the adhan
+                    // would play incomplete forever.
+                    val expectedLength = conn.contentLength.toLong()
                     val tmp = File(appContext.filesDir, "$ADHAN_AUDIO_FILE.tmp")
                     conn.inputStream.use { input ->
                         tmp.outputStream().use { output -> input.copyTo(output) }
                     }
-                    if (tmp.length() > 0L) {
+                    val complete = tmp.length() > 0L &&
+                        (expectedLength <= 0L || tmp.length() == expectedLength)
+                    if (complete) {
                         tmp.renameTo(audioFile(appContext))
                     } else {
                         tmp.delete()
