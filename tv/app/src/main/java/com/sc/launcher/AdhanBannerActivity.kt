@@ -3,6 +3,7 @@ package com.sc.launcher
 import android.content.Context
 import android.content.Intent
 import android.media.AudioAttributes
+import android.media.AudioFocusRequest
 import android.media.AudioManager
 import android.media.MediaPlayer
 import android.media.ToneGenerator
@@ -54,8 +55,21 @@ import androidx.appcompat.app.AppCompatActivity
  *
  * SOUND (never fake, never silent-fail):
  * - Sound toggle on + cached adhan file present: play the file
- *   (MediaPlayer, USAGE_ALARM so it is heard even if the music volume
- *   is low; the file was downloaded once by AdhanAlert and cached).
+ *   (MediaPlayer, USAGE_MEDIA / CONTENT_TYPE_MUSIC at full player
+ *   volume; the file was downloaded once by AdhanAlert and cached).
+ * - Before playback (and before the fallback tone) the banner
+ *   requests AUDIOFOCUS_GAIN_TRANSIENT_EXCLUSIVE with the SAME
+ *   media attributes. On Android TV this is the mechanism that can
+ *   make the system duck/mute other audio — including, on some
+ *   sets, HDMI input sound such as a game console — while the
+ *   adhan plays. It is an attempt, not a guarantee: HDMI audio can
+ *   bypass Android apps entirely. If focus is denied or has no
+ *   effect, the adhan still plays normally; focus is never allowed
+ *   to block or delay it. Focus is abandoned on EVERY exit path
+ *   (completion, cap timer, Back, destroy, tone end) via one
+ *   idempotent helper, so other audio can never stay ducked.
+ *   Losing focus mid-adhan (Assistant, a call) does NOT stop or
+ *   duck the adhan — only Back stops it (user rule above).
  * - Sound on but no file / playback failed: a short tone via
  *   ToneGenerator — the visual alert still shows, plus the tone.
  * - Sound toggle off: visual banner only, no audio at all.
@@ -78,6 +92,30 @@ class AdhanBannerActivity : AppCompatActivity(), RemoteBus.Listener {
     private var mediaPlayer: MediaPlayer? = null
     private var toneGenerator: ToneGenerator? = null
     private var dismissed = false
+
+    // Transient-exclusive audio focus (v1.4.26): held only while the
+    // adhan / fallback tone is actually sounding, then abandoned via
+    // releaseAdhanAudioFocus() on every exit path. The request object
+    // is typed as Any so this class still loads on pre-API-26 devices
+    // (AudioFocusRequest does not exist there; the legacy
+    // requestAudioFocus(listener, stream, gain) path is used instead).
+    private var audioManager: AudioManager? = null
+    private var audioFocusRequest: Any? = null
+    private var audioFocusHeld = false
+    private var audioFocusLost = false
+
+    /** Focus changes are noted only: losing focus mid-adhan must not
+     * stop or duck the adhan (only Back stops it). The request stays
+     * ours to abandon at the end even if another app took focus. */
+    private val audioFocusChangeListener =
+        AudioManager.OnAudioFocusChangeListener { change ->
+            audioFocusLost = change != AudioManager.AUDIOFOCUS_GAIN
+        }
+
+    /** Guards the fallback tone's delayed stop: a stop scheduled by
+     * an earlier tone must never kill a later tone (or release the
+     * audio focus a later adhan is holding). */
+    private var toneGeneration = 0
 
     private val handler = Handler(Looper.getMainLooper())
 
@@ -277,15 +315,13 @@ class AdhanBannerActivity : AppCompatActivity(), RemoteBus.Listener {
             try {
                 val player = MediaPlayer().apply {
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
-                        setAudioAttributes(
-                            AudioAttributes.Builder()
-                                .setUsage(AudioAttributes.USAGE_ALARM)
-                                .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
-                                .build()
-                        )
+                        // Same attributes as the audio-focus request,
+                        // so the system treats this as the media
+                        // playback that took transient-exclusive focus.
+                        setAudioAttributes(adhanAudioAttributes())
                     } else {
                         @Suppress("DEPRECATION")
-                        setAudioStreamType(AudioManager.STREAM_ALARM)
+                        setAudioStreamType(AudioManager.STREAM_MUSIC)
                     }
                     setDataSource(AdhanAlert.audioFile(this@AdhanBannerActivity).absolutePath)
                     setOnCompletionListener { dismiss() }
@@ -310,6 +346,12 @@ class AdhanBannerActivity : AppCompatActivity(), RemoteBus.Listener {
                 } catch (e: Exception) {
                     -1
                 }
+                // Take transient-exclusive focus right before playback
+                // so the system can duck/mute other audio (game/HDMI
+                // sound included, where the set honours it). Denied or
+                // ineffective focus never blocks the adhan.
+                requestAdhanAudioFocus()
+                player.setVolume(1.0f, 1.0f)
                 player.start()
                 return if (durationMs > 0) {
                     durationMs + AUTO_DISMISS_BUFFER_MS
@@ -329,25 +371,45 @@ class AdhanBannerActivity : AppCompatActivity(), RemoteBus.Listener {
 
     /** Short attention tone — the fallback when the adhan file cannot
      * be played. Never throws; a tone failure just leaves the visual
-     * banner, which is still an alert. */
+     * banner, which is still an alert. Takes the same transient-
+     * exclusive focus as the adhan, released when the tone ends
+     * (not held for the banner's whole 45 s). */
     private fun playFallbackTone() {
+        if (dismissed) return
+        if (toneGenerator != null) stopTone()
+        requestAdhanAudioFocus()
         try {
-            val tone = ToneGenerator(AudioManager.STREAM_ALARM, 80)
+            val tone = ToneGenerator(AudioManager.STREAM_MUSIC, 80)
             toneGenerator = tone
+            val generation = ++toneGeneration
             tone.startTone(ToneGenerator.TONE_CDMA_ALERT_CALL_GUARD, 2000)
-            handler.postDelayed({ stopTone() }, 2500)
+            handler.postDelayed(
+                { if (generation == toneGeneration) stopTone() },
+                2500
+            )
         } catch (e: Exception) {
-            // Tone failed too: visual banner only.
+            // Tone failed too: visual banner only — and never leave
+            // focus held for a tone that never sounded.
+            stopTone()
+            releaseAdhanAudioFocus()
         }
     }
 
     private fun stopTone() {
+        // Invalidate any delayed stop scheduled by this tone, so it
+        // cannot fire later against a newer tone/adhan.
+        toneGeneration++
+        val hadTone = toneGenerator != null
         try {
             toneGenerator?.stopTone()
             toneGenerator?.release()
         } catch (e: Exception) {
         }
         toneGenerator = null
+        // Only the tone that held focus releases it here; a stale
+        // delayed stop (hadTone == false) must not release focus a
+        // later adhan is holding. stopSound() releases regardless.
+        if (hadTone) releaseAdhanAudioFocus()
     }
 
     private fun stopSound() {
@@ -360,6 +422,104 @@ class AdhanBannerActivity : AppCompatActivity(), RemoteBus.Listener {
         }
         mediaPlayer = null
         stopTone()
+        // Every exit path funnels through here (completion, cap
+        // timer, Back, onNewIntent restart, onDestroy): focus is
+        // always abandoned, so other audio can never stay ducked.
+        releaseAdhanAudioFocus()
+    }
+
+    /** The one set of attributes shared by the player and the focus
+     * request: media/music, so the system sees a media takeover. */
+    private fun adhanAudioAttributes(): AudioAttributes =
+        AudioAttributes.Builder()
+            .setUsage(AudioAttributes.USAGE_MEDIA)
+            .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+            .build()
+
+    /**
+     * Request transient-exclusive audio focus for the adhan. Best
+     * effort only: a denied request, a missing AudioManager, or any
+     * exception leaves playback to proceed exactly as before — the
+     * adhan is never blocked or delayed on focus. Idempotent while
+     * focus is already held.
+     */
+    private fun requestAdhanAudioFocus() {
+        if (audioFocusHeld) return
+        try {
+            val manager = audioManager
+                ?: (getSystemService(Context.AUDIO_SERVICE) as? AudioManager)
+                    ?.also { audioManager = it }
+                ?: return
+            val result = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                val request = AudioFocusRequest.Builder(
+                    AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_EXCLUSIVE
+                )
+                    .setAudioAttributes(adhanAudioAttributes())
+                    .setAcceptsDelayedFocusGain(false)
+                    // The adhan must not be ducked by the system if
+                    // something else asks for focus mid-playback;
+                    // only Back stops it (see the header comment).
+                    .setWillPauseWhenDucked(true)
+                    .setOnAudioFocusChangeListener(
+                        audioFocusChangeListener, handler
+                    )
+                    .build()
+                val r = manager.requestAudioFocus(request)
+                if (r == AudioManager.AUDIOFOCUS_REQUEST_GRANTED ||
+                    r == AudioManager.AUDIOFOCUS_REQUEST_DELAYED
+                ) {
+                    audioFocusRequest = request
+                }
+                r
+            } else {
+                @Suppress("DEPRECATION")
+                manager.requestAudioFocus(
+                    audioFocusChangeListener,
+                    AudioManager.STREAM_MUSIC,
+                    AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_EXCLUSIVE
+                )
+            }
+            audioFocusHeld =
+                result == AudioManager.AUDIOFOCUS_REQUEST_GRANTED ||
+                    result == AudioManager.AUDIOFOCUS_REQUEST_DELAYED
+            audioFocusLost = false
+        } catch (e: Exception) {
+            audioFocusRequest = null
+            audioFocusHeld = false
+        }
+    }
+
+    /**
+     * Abandon audio focus. Idempotent and safe to call from every
+     * exit path, including when focus was never granted. State is
+     * cleared BEFORE abandoning so a re-entrant call cannot leak or
+     * double-abandon.
+     */
+    private fun releaseAdhanAudioFocus() {
+        val request = audioFocusRequest
+        val wasHeld = audioFocusHeld
+        audioFocusRequest = null
+        audioFocusHeld = false
+        audioFocusLost = false
+        if (!wasHeld && request == null) return
+        try {
+            val manager = audioManager
+                ?: (getSystemService(Context.AUDIO_SERVICE) as? AudioManager)
+                    ?.also { audioManager = it }
+                ?: return
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                val focusRequest = request as? AudioFocusRequest
+                if (focusRequest != null) {
+                    manager.abandonAudioFocusRequest(focusRequest)
+                    return
+                }
+            }
+            @Suppress("DEPRECATION")
+            manager.abandonAudioFocus(audioFocusChangeListener)
+        } catch (e: Exception) {
+            // Abandon failed at the system level: our state is already
+            // cleared, and process/activity teardown reclaims focus.
+        }
     }
 
     /** Stop the adhan, dismiss the banner and return focus to the
